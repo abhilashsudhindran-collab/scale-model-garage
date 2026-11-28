@@ -55,6 +55,9 @@ def main():
         page.evaluate(SEED)
         page.goto(base + '#/'); page.wait_for_selector('.tile')
         page.goto(base + '#/dash'); page.wait_for_selector('.card.hero')
+        for _ in range(30):  # s1-0.61.0: the headline counts up (~1 s) when Moments are on
+            if txt('.card.hero .big') == '7': break
+            page.wait_for_timeout(100)
         check(txt('.card.hero .big') == '7', f"headline counts 7 boxes, archived one excluded ({txt('.card.hero .big')})")
         hero = txt('.card.hero')
         check('boxes catalogued' in hero and '1,000' not in hero and 'rough progress' in hero and '7 different models' in hero and '3 storage boxes in use' in hero, 'headline: progress, models, storage boxes')

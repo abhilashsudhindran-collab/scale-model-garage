@@ -11,6 +11,7 @@ import { getConfig, seedLocal } from './setup.js';
 import { newId, isId } from './ids.js';
 import { resolveName, moreBrands, KNOWN_BRANDS, looksLike, normName } from './brands.js';
 import { COLOUR_FAMILIES, familyFrom, familyLabel, familySwatch } from './colours.js';
+import { weekStats, nextMilestone, questList, shelfDots } from './dashfun.js';
 import { newTimer, touch, seconds, paceFromTimes } from './timing.js';
 import { straighten, validQuad } from './crop.js';
 import { toCsv, zip, collectionRows } from './export.js';
@@ -24,13 +25,13 @@ import { suggestLine, cleanLineName } from './lines.js';
 import { extractCodes, imagesOnly } from './share.js';
 import { recheckTargets, runRecheck, recheckSummary } from './recheck.js';
 import { EVENT_TYPES, DISPOSALS, eventLabel, copyMoney, splitByPrice, totals as moneyTotals, num as moneyNum } from './money.js';
-import { driveIn, packed as packedMoment, checkMilestone, lightsHtml, motionOn } from './moments.js';
+import { driveIn, packed as packedMoment, checkMilestone, lightsHtml, motionOn, MILESTONES } from './moments.js';
 import { backupIfDue, backupNow, lastBackup, listBackups, restoreBackup, photoBackupLocal, photoBackupFromSheet, recordPhotoBackup } from './backup.js';
 import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.js';
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
 
-export const APP_VERSION = 's1-0.60.0';
+export const APP_VERSION = 's1-0.61.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -38,6 +39,7 @@ const ICON = {
   edit: '<path d="M4 20h4l10.5-10.5-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
   trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/>',
   camera: '<path d="M4 8.5h3.2l1.8-2.5h6l1.8 2.5H20V19H4z"/><circle cx="12" cy="13.2" r="3.4"/>',
+  flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
   box: '<path d="M3.5 7.5 12 3.5l8.5 4v9L12 20.5l-8.5-4z"/><path d="M3.5 7.5 12 11.5l8.5-4M12 11.5v9"/>',
   car: '<path d="M3 15.5V12l2.2-4.5h13.6L21 12v3.5"/><path d="M3 15.5h18M6.5 18.5a1.5 1.5 0 1 0 0-.01M17.5 18.5a1.5 1.5 0 1 0 0-.01M5.5 11.5h13"/>',
 };
@@ -567,6 +569,70 @@ function barList(rows, { onTap } = {}) {
 const tally = (items, keyOf) => { const m = new Map(); for (const it of items) { const k = keyOf(it); m.set(k, (m.get(k) || 0) + 1); } return [...m.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))); };
 const topN = (entries, n) => entries.length <= n + 1 ? entries : [...entries.slice(0, n), ['Other', entries.slice(n).reduce((t, e) => t + e[1], 0), '__other']];
 
+// --- Dashboard delight (direction A, s1-0.61.0) ---
+function countUp(el, to) {
+  const t0 = performance.now(), dur = 900;
+  const step = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / dur)), e = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(to * e).toLocaleString('en-IN'); if (k < 1) requestAnimationFrame(step); }; // always ends on the real number (the view is built off-screen first)
+  requestAnimationFrame(step); // the real number shows until the first frame
+}
+function fillRing(ring, to) {
+  const t0 = performance.now(), dur = 1100;
+  const step = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / dur)), e = 1 - Math.pow(1 - k, 3); ring.style.setProperty('--p', String(Math.round(to * e))); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+// Storage boxes as a shelf: each box fills with dots in its cars' colours; tap = lift + details + Open
+async function heroShelf(copies, byId, goGarage, animate) {
+  const names = await boxNames();
+  const byBox = new Map();
+  for (const i of copies) { const k = i.storage_location; if (!k) continue; (byBox.get(k) || byBox.set(k, []).get(k)).push(byId.get(i.model_id)?.colour_family || ''); }
+  for (const r of await store.list('storage_boxes')) if (!r.deleted_at && r.box_label && !byBox.has(r.box_label)) byBox.set(r.box_label, []);
+  const keys = [...byBox.keys()].sort((a, b) => (parseInt(a.replace(/\D/g, ''), 10) || 0) - (parseInt(b.replace(/\D/g, ''), 10) || 0));
+  if (!keys.length) return null;
+  const sw = (c) => familySwatch(c) || 'var(--line)';
+  const info = h('div', { class: 'shelfinfo', hidden: true, 'aria-live': 'polite' });
+  const tiles = keys.map((k, idx) => {
+    const cols = byBox.get(k), rec = names.get(k.toLowerCase());
+    const state = rec?.box_packed_at ? 'packed ✓' : cols.length ? 'still filling' : 'empty, ready to fill';
+    const tile = h('button', { type: 'button', class: 'shelfbox', 'aria-label': `${k}, ${plural(cols.length, 'car', 'cars')}, ${state}`, onclick: () => {
+      const was = tile.classList.contains('sel');
+      tiles.forEach(t => t.classList.remove('sel'));
+      if (was) { info.hidden = true; return; }
+      tile.classList.add('sel');
+      info.replaceChildren(h('div', {}, h('b', {}, `${k}${rec?.box_name ? ` · ${rec.box_name}` : ''}`), h('div', { class: 'muted small' }, `${plural(cols.length, 'car', 'cars')} · ${state}`)),
+        h('button', { type: 'button', class: 'small', onclick: () => goGarage('all', k) }, 'Open ›'));
+      info.hidden = false;
+    } },
+      h('span', { class: 'dots' }, shelfDots(cols, sw).map((c, j) => h('span', { class: animate ? 'dot pop' : 'dot', style: `background:${c};animation-delay:${idx * 50 + j * 30}ms` }))),
+      h('span', { class: 'lab' }, k.replace(/^box\s*/i, '')));
+    return tile;
+  });
+  return h('div', { class: 'shelfwrap' }, h('div', { class: 'muted small' }, 'Your shelf · tap a box'), h('div', { class: 'shelfgrid' }, tiles), info);
+}
+// Today's quests (real counts; a quest is done only when its count is 0) + the next milestone
+async function questsAndMilestone(v, { active, copies, goGarage, named }) {
+  const ids = await store.list('product_identifiers');
+  const withBc = new Set(ids.filter(i => !i.deleted_at && i.identifier_type === 'barcode' && String(i.value_raw || '').trim()).map(i => i.model_id));
+  const noBarcode = active.filter(r => !withBc.has(r.id) && r.data.barcode_absent !== 'yes').length;
+  const noColour = active.filter(r => !r.data.colour_family).length;
+  const names = await boxNames();
+  const perBox = new Map(); copies.forEach(i => { if (i.storage_location) perBox.set(i.storage_location, (perBox.get(i.storage_location) || 0) + 1); });
+  const open = [...perBox.entries()].filter(([k]) => !names.get(k.toLowerCase())?.box_packed_at).sort((a, b) => b[1] - a[1]);
+  const quests = questList({ unnamed: active.length - named, noBarcode, noColour, nextBox: open[0] ? { label: open[0][0], cars: open[0][1] } : null });
+  const go = { name: () => { location.hash = '#/name'; }, barcode: () => goGarage('nobarcode'), colour: () => goGarage('nocolour'), pack: () => (open[0] ? goGarage('all', open[0][0]) : goGarage('all')) };
+  const done = quests.filter(q => q.done).length;
+  v.append(h('div', { class: 'card quests' },
+    h('div', { class: 'row', style: 'align-items:baseline' }, h('h3', { style: 'flex:1;margin:0' }, "Today's quests"), h('span', { class: 'muted small' }, `${done} of ${quests.length} done`)),
+    quests.map(q => h('button', { type: 'button', class: `quest${q.done ? ' done' : ''}`, onclick: go[q.key] },
+      h('span', { class: 'qcheck', 'aria-hidden': 'true' }, q.done ? '✓' : ''),
+      h('span', { class: 'qtx' }, h('b', {}, q.title), h('span', { class: 'muted small' }, q.sub)),
+      q.done ? null : h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')))));
+  const ms = nextMilestone(copies.length, MILESTONES, copies.map(i => i.created_at));
+  v.append(h('div', { class: 'card milestone' },
+    h('span', { class: 'msic', 'aria-hidden': 'true' }, icon('flag')),
+    h('div', {}, h('b', {}, `Next milestone: ${ms.target.toLocaleString('en-IN')} cars`),
+      h('div', { class: 'small' }, `${ms.toGo.toLocaleString('en-IN')} to go${ms.weeks ? ` · about ${plural(ms.weeks, 'week', 'weeks')} at your recent pace` : ''}`))));
+}
+
 async function renderDash(v) {
   const [models, inventory, photos, ref, ids] = await Promise.all([store.listRecords('models'), store.list('inventory'), store.list('photos'), refData(), store.list('product_identifiers')]);
   const brandName = Object.fromEntries(ref.brands.map(b => [b.brand_id, b.name]));
@@ -584,11 +650,18 @@ async function renderDash(v) {
     v.append(h('div', { class: 'card' }, h('p', {}, 'Nothing catalogued yet.'), h('a', { href: '#/run', class: 'btn wide' }, icon('camera'), 'Start a photo run')));
     return;
   }
-  // Headline
+  // Headline: direction A "Living shelf" (s1-0.61.0, B 29 Nov): count-up, this week, storage boxes as a shelf
   const storage = copies.map(i => i.storage_location).filter(Boolean);
+  const animate = motionOn() && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (!animate) v.classList.add('still'); // Moments off or reduced motion: no count-up, fills or bar growth
+  const wk = weekStats(copies.map(i => i.created_at));
+  const bigNum = h('div', { class: 'big' }, copies.length.toLocaleString('en-IN'));
+  if (animate) countUp(bigNum, copies.length);
   v.append(h('div', { class: 'card hero' },
-    h('div', { class: 'big' }, copies.length.toLocaleString('en-IN')),
+    bigNum,
     h('div', {}, plural(copies.length, 'box', 'boxes').replace(/^[\d,]+ /, '') + ' catalogued'),
+    wk.thisWeek ? h('div', { class: 'wkline' }, `+${wk.thisWeek.toLocaleString('en-IN')} this week${wk.best ? ' · best week yet' : ''}`) : null,
+    await heroShelf(copies, byId, goGarage, animate),
     h('div', { class: 'bar', role: 'progressbar', 'aria-valuenow': String(pct), 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-label': 'rough progress' }, h('span', { style: `width:${Math.max(pct, 1)}%` })),
     h('div', { class: 'muted small' }, 'Bar = rough progress, based on your guess in Settings'),
     h('div', { class: 'muted' }, `${plural(active.length, 'different model', 'different models')} · ${plural(new Set(storage).size, 'storage box', 'storage boxes')} in use`)));
@@ -604,6 +677,7 @@ async function renderDash(v) {
     tile('✎', 'need a name', active.length - named, 'warn', () => { location.hash = '#/name'; }),
     tile('⚑', 'need review', review, 'warn', () => goGarage('review')),
     tile('⇅', 'waiting to sync', pending, 'info', () => goGarage('pending'))));
+  await questsAndMilestone(v, { active, copies, goGarage, named });
 
   // Wishlist (s1-0.42.0). Hidden until after the shop check (B, 26 Nov): set WISHLIST_ON to true to bring the card back.
   if (WISHLIST_ON) {
@@ -653,7 +727,7 @@ async function renderDash(v) {
       const go = (k) => (k === 'noname' ? (location.hash = '#/name') : goGarage(k));
       v.append(h('div', { class: 'card health' },
         h('div', { class: 'hl-top' },
-          h('div', { class: 'hl-ring', style: `--p:${hs.score}`, role: 'img', 'aria-label': `Data health ${hs.score}%` }, h('b', {}, `${hs.score}%`)),
+          (() => { const ring = h('div', { class: 'hl-ring', style: `--p:${hs.score}`, role: 'img', 'aria-label': `Data health ${hs.score}%` }, h('b', {}, `${hs.score}%`)); if (animate) fillRing(ring, hs.score); return ring; })(),
           h('div', { class: 'hl-tx' }, h('h3', {}, 'Data health'), h('b', {}, healthWord(hs.score)),
             h('span', { class: 'muted small' }, `${hs.complete} of ${plural(hs.total, 'car has', 'cars have')} everything · ${parts.length} things checked per car`))),
         hs.weakest.length ? h('div', { class: 'checklist' }, hs.weakest.slice(0, 3).map(p => h('button', { type: 'button', class: 'checkrow', onclick: () => go(fixOf[p.key]) },
@@ -722,6 +796,7 @@ async function renderDash(v) {
       const pct = copies.length ? Math.round(100 * carsPacked / copies.length) : 0;
       return h('div', { class: 'packing' },
         h('div', { class: 'row', style: 'align-items:baseline' }, h('b', { style: 'flex:1' }, `📦 Packed: ${packed.length} of ${plural(used.length, 'box', 'boxes')}`), h('span', { class: 'muted' }, `${pct}% of cars`)),
+        h('div', { class: 'packsegs', role: 'img', 'aria-label': `${packed.length} of ${used.length} boxes packed` }, used.map(([k]) => h('span', { class: names.get(k.toLowerCase())?.box_packed_at ? 'on' : '' }))),
         h('div', { class: 'packbar', role: 'img', 'aria-label': `${carsPacked} of ${copies.length} cars packed` }, h('span', { style: `width:${pct}%` })),
         h('div', { class: 'muted small' }, `${plural(carsPacked, 'car', 'cars')} packed · ${loose} still to pack${noBox ? ` (${noBox} of them not in a storage box yet)` : ''}`));
     })(),

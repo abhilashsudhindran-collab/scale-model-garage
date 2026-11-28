@@ -893,3 +893,38 @@ body.helper #navname, body.helper .card.purchases, body.helper .moneyblk { displ
 .moment { pointer-events: none; }
 .toast { pointer-events: none; top: calc(66px + env(safe-area-inset-top)); bottom: auto; }
 body:has(.m-drive) .toast, body:has(.m-pack) .toast { top: calc(66px + 84px + env(safe-area-inset-top)); }
+
+/* Dashboard delight, direction A "Living shelf" (s1-0.61.0) */
+.card.hero .wkline { color: var(--accent); font-weight: 600; margin-top: 2px; }
+.shelfwrap { margin: 12px 0 4px; }
+.shelfgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; margin-top: 6px; }
+.shelfbox { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 76px; padding: 4px 2px 6px; border-radius: 12px;
+  background: var(--surface2); border: 2px solid transparent; color: var(--text); cursor: pointer; transition: transform .25s, border-color .25s, background .25s; }
+.shelfbox .dots { display: flex; flex-wrap: wrap; gap: 2px; justify-content: center; align-content: flex-end; height: 46px; padding: 4px; }
+.shelfbox .dot { width: 10px; height: 6px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+.shelfbox .lab { font-size: .8rem; font-weight: 700; }
+.shelfbox.sel { background: var(--accent-soft, var(--surface2)); border-color: var(--accent); transform: translateY(-4px); }
+.shelfinfo { margin-top: 10px; background: var(--accent-soft, var(--surface2)); border-radius: 14px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+@keyframes dotpop { 0% { transform: scale(.4); opacity: 0 } 70% { transform: scale(1.15); opacity: 1 } 100% { transform: none } }
+.shelfbox .dot.pop { animation: dotpop .45s cubic-bezier(.2,.8,.2,1) both; }
+.card.quests .quest { width: 100%; min-height: 56px; display: flex; align-items: center; gap: 12px; background: none; border: 0; border-top: 1px solid var(--line);
+  padding: 10px 0; text-align: left; color: var(--text); cursor: pointer; font: inherit; }
+.card.quests .quest:first-of-type { margin-top: 6px; }
+.quest .qcheck { width: 26px; height: 26px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; border: 2px solid var(--line); background: var(--surface); }
+.quest.done .qcheck { background: var(--accent); border-color: var(--accent); }
+.quest .qtx { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.quest.done .qtx b { text-decoration: line-through; color: var(--muted); }
+.card.milestone { display: flex; align-items: center; gap: 14px; background: var(--ink, #1f1d1a); color: #f6f3ee; }
+.card.milestone .small { color: #cfcac0; margin-top: 2px; }
+.card.milestone .msic { width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--accent); display: grid; place-items: center; color: #fff; }
+.card.milestone .msic svg { width: 22px; height: 22px; stroke: #fff; }
+.packsegs { display: flex; gap: 4px; margin: 6px 0 2px; }
+.packsegs span { flex: 1; height: 8px; border-radius: 4px; background: var(--surface2); }
+.packsegs span.on { background: var(--accent); }
+@keyframes bargrow { from { transform: scaleX(0) } to { transform: none } }
+.view-dash .bars .bt > span { transform-origin: left; animation: bargrow .8s cubic-bezier(.2,.8,.2,1) both; }
+@media (prefers-reduced-motion: reduce) { .shelfbox, .shelfbox .dot.pop, .view-dash .bars .bt > span { animation: none; transition: none; } }
+.still .bars .bt > span, .still .dot.pop { animation: none; }
+.shelfinfo[hidden] { display: none; }
+.card.quests .quest { border-radius: 0; box-shadow: none; background: transparent; }
+.shelfbox .dot { width: 12px; height: 8px; }

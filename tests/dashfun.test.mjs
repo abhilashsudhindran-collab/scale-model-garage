@@ -1,0 +1,32 @@
+// s1-0.61.0: Dashboard direction A helpers — this week, best week, next milestone + pace, quests, shelf dots.
+import assert from 'node:assert/strict';
+import { weekStats, nextMilestone, questList, shelfDots } from '../js/dashfun.js';
+const now = new Date('2026-11-29T12:00:00Z');
+const ago = (d) => new Date(now.getTime() - d * 86400000).toISOString();
+// this week vs earlier blocks
+assert.deepEqual(weekStats([ago(1), ago(2), ago(3)], now), { thisWeek: 3, best: false }, 'first week ever is not "best week yet"');
+assert.deepEqual(weekStats([ago(1), ago(2), ago(3), ago(9), ago(10)], now), { thisWeek: 3, best: true });
+assert.deepEqual(weekStats([ago(1), ago(9), ago(10)], now), { thisWeek: 1, best: false });
+assert.deepEqual(weekStats([ago(9), 'bad', ''], now), { thisWeek: 0, best: false }, 'nothing this week; bad dates ignored');
+// milestone + pace
+const M = [25, 50, 100, 250, 500, 750, 1000, 1500, 2000, 3000];
+let ms = nextMilestone(312, M, [ago(1), ago(2), ago(8), ago(9)], now);
+assert.equal(ms.target, 500); assert.equal(ms.toGo, 188); assert.equal(ms.weeks, 94, 'pace = 2 a week over active weeks');
+assert.equal(nextMilestone(40, M, [], now).weeks, null, 'no recent pace → no week estimate');
+assert.equal(nextMilestone(50, M, [], now).target, 100, 'exactly on a milestone → the next one');
+assert.equal(nextMilestone(3200, M, [], now).target, 4000, 'beyond the list → next thousand');
+// quests: done only at zero
+let q = questList({ unnamed: 7, noBarcode: 14, noColour: 3, nextBox: { label: 'Box 6', cars: 18 } });
+assert.deepEqual(q.map(x => x.key), ['name', 'barcode', 'pack']); assert.ok(q.every(x => !x.done));
+assert.match(q[0].title, /Name 7 cars/); assert.match(q[1].title, /Add 14 barcodes/); assert.match(q[2].title, /Pack Box 6/);
+q = questList({ unnamed: 0, noBarcode: 1, noColour: 2, nextBox: null });
+assert.ok(q[0].done && !q[1].done); assert.match(q[1].title, /Add 1 barcode$/); assert.equal(q[2].key, 'colour');
+q = questList({ unnamed: 0, noBarcode: 0, noColour: 0, nextBox: null });
+assert.ok(q.every(x => x.done), 'all done');
+// shelf dots: max 12, most common colour first, blanks neutral
+const sw = (c) => c ? 'C:' + c : 'none';
+assert.deepEqual(shelfDots([], sw), []);
+let d = shelfDots(['red', 'red', 'blue'], sw); assert.deepEqual(d, ['C:red', 'C:red', 'C:blue']);
+d = shelfDots(Array(40).fill('red').concat(Array(8).fill('')), sw);
+assert.equal(d.length, 12); assert.equal(d[0], 'C:red'); assert.ok(d.filter(x => x === 'C:red').length >= 9 && d.includes('none'));
+console.log('dashfun: all checks passed');
