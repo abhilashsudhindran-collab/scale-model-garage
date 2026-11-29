@@ -33,7 +33,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
 
-export const APP_VERSION = 's1-0.71.0';
+export const APP_VERSION = 's1-0.71.1';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -3822,16 +3822,25 @@ async function auditCard() {
   const msg = h('p', { class: 'muted', id: 'auditMsg' });
   const nPhotos = (await store.list('photos')).filter(p => p.original_file_id).length;
   const files = h('input', { type: 'checkbox', 'aria-label': 'Also check photo files', checked: nPhotos <= 400 ? true : undefined });
-  const btn = h('button', { type: 'button', class: 'quiet wide', disabled: hasToken() ? undefined : true, onclick: async () => {
+  // Sign-in renewed first, like Sync (B, 29 Nov: the check stopped with "sign-in expired"); renewed once more if it
+  // runs out during a long photo check, then the check starts again.
+  const btn = h('button', { type: 'button', class: 'quiet wide', onclick: async () => {
     btn.disabled = true; btn.textContent = 'Checking…';
+    const run = () => runAudit({ checkFiles: files.checked, progress: (t) => { msg.textContent = t; } });
     try {
-      const a = await runAudit({ checkFiles: files.checked, progress: (t) => { msg.textContent = t; } });
+      if (!hasToken()) { msg.textContent = 'Renewing your Google sign-in…'; await signIn(); }
+      let a;
+      try { a = await run(); }
+      catch (e) { if (e.status !== 401 && hasToken()) throw e; msg.textContent = 'Sign-in ran out during the check. Renewing and starting again…'; await signIn(); a = await run(); }
       await meta.set('lastAudit', a); msg.textContent = ''; res.replaceChildren(auditSummary(a));
-    } catch (e) { msg.textContent = ''; toast(`Check stopped: ${e.message}`, 5000, 'bad'); }
+    } catch (e) {
+      msg.textContent = last ? `This check didn't finish. The result below is the last complete one.` : '';
+      toast(`Check stopped: ${e.message}`, 5000, 'bad');
+    }
     btn.disabled = false; btn.textContent = 'Check again';
   } }, last ? 'Check again' : 'Check that everything reached Google');
   card.append(h('label', { style: 'display:flex;gap:8px;align-items:center;margin:0 0 8px' }, files, `Also check ${plural(nPhotos, 'photo file', 'photo files')} on Drive${nPhotos > 400 ? ' (slower: one Drive request per photo)' : ''}`), btn, msg, res);
-  if (!hasToken()) card.append(h('p', { class: 'muted small' }, 'Sign in above to run the check.'));
+  if (!hasToken()) card.append(h('p', { class: 'muted small' }, 'Google may show a quick sign-in when the check starts.'));
   return card;
 }
 
