@@ -33,7 +33,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
 
-export const APP_VERSION = 's1-0.72.0';
+export const APP_VERSION = 's1-0.72.1';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -1743,7 +1743,7 @@ function shotActionsRow(after) {
       h('button', { type: 'button', class: 'small ghost', onclick: () => { shotSel = null; route(); } }, 'Cancel')));
 }
 // One photo for the box in progress (shared by Quick capture and Photo run). Returns true when a photo was added.
-async function takeCapPhoto(role, say = () => {}) {
+async function takeCapPhoto(role, say = () => {}, { deferDraft = false } = {}) {
   capTouch();
   const [f] = await pickPhoto({ camera: true });
   if (!f) return false;
@@ -1759,17 +1759,20 @@ async function takeCapPhoto(role, say = () => {}) {
   cap.photos[role] = entry;
   entry.ready = (async () => {
     try {
+      // s1-0.72.1 (B, 29 Nov: "a slight delay after the barcode picture"): the barcode is read while the copies are
+      // made, not after them. The barcode close-up usually carries the barcode (audit C2). A scanned or typed barcode is never overwritten.
+      const scanning = role === 'box_rear' && (!cap.barcode || cap.barcode.source === 'rear_photo')
+        ? scanPhoto(f).catch(e => { console.warn('barcode from rear photo:', e); return null; }) : null;
       entry.prep = await preparePhoto(f);
       const prepMs = performance.now() - t0;
-      // The barcode close-up usually carries the barcode: read it (audit C2). A scanned or typed barcode is never overwritten.
       let found = false;
-      if (role === 'box_rear' && mine === cap && cap.photos[role] === entry && (!cap.barcode || cap.barcode.source === 'rear_photo')) {
-        try {
-          const r = await scanPhoto(f);
-          if (r && cap.photos[role] === entry) { const raw = String(r.value).trim(); cap.barcode = { raw, cmp: barcodeCmp(raw), format: r.format, source: 'rear_photo', checkOk: gtinCheckOk(raw) }; found = true; }
-        } catch (e) { console.warn('barcode from rear photo:', e); }
+      if (scanning) {
+        const r = await scanning;
+        if (r && mine === cap && cap.photos[role] === entry && (!cap.barcode || cap.barcode.source === 'rear_photo')) { const raw = String(r.value).trim(); cap.barcode = { raw, cmp: barcodeCmp(raw), format: r.format, source: 'rear_photo', checkOk: gtinCheckOk(raw) }; found = true; }
       }
-      if (mine === cap && cap.photos[role] === entry) await saveDraft();
+      // The photo that completes a Photo run car is saved with the car a moment later, so no draft copy is written
+      // and then deleted (deferDraft). If the run stops to ask something, the draft is written then.
+      if (mine === cap && cap.photos[role] === entry && !deferDraft) await saveDraft();
       logPhotoTiming(role, prepMs, performance.now() - t0);
       if (found && location.hash.startsWith('#/add')) route(); // Quick capture shows the barcode it read
     } catch (e) {
@@ -1956,9 +1959,13 @@ async function renderRun(v) {
       h('button', { type: 'button', class: 'wide ghost', style: 'margin-top:8px', onclick: () => { runLast.seqSkip = true; runFocusNext = true; route(); } }, `Skip ${seqPending.map(r => EXTRA_LABEL[r]).join(' and ')} for this car`));
   }
   if (next && !cap.runDecision && !seqPending.length) {
-    v.append(h('button', { class: 'wide runshot', onclick: async () => { runSetOpen = false; runFocusNext = true; if (await takeCapPhoto(next, (t) => { say.textContent = t; })) await afterRunPhoto(); } }, icon('camera'), SHOT_ROLES[next].label));
+    const lastStep = next === steps[steps.length - 1];
+    v.append(h('button', { class: 'wide runshot', onclick: async () => { runSetOpen = false; runFocusNext = true; if (await takeCapPhoto(next, (t) => { say.textContent = t; }, { deferDraft: lastStep })) await afterRunPhoto(); } }, icon('camera'), SHOT_ROLES[next].label));
     if (next === 'box_art') v.append(h('button', { class: 'wide ghost', style: 'margin-top:8px', onclick: async () => { cap.artSkipped = true; await afterRunPhoto(); } }, 'Skip box art'));
   }
+  // While a finished car is read and saved (s1-0.72.1), a line stands where the next button will appear.
+  if (!next && !cap.runDecision && Object.keys(cap.photos).length) v.append(h('div', { class: 'banner info savingcar' },
+    Object.values(cap.photos).some(p => !p.prep) ? `Reading the barcode and saving car ${cap.count + 1}…` : `Saving car ${cap.count + 1}…`));
   v.append(strip);
   // Layout (s1-0.72.0, B 29 Nov): the next button sits near the top; the car just done follows, then the photo tiles of
   // the car in progress, then the extra-photo buttons, import and "just bought" below.
@@ -2043,11 +2050,11 @@ async function renderRun(v) {
     const need = ['box_front', 'box_rear', ...(cap.sealed && !cap.artSkipped ? ['box_art'] : [])];
     if (need.some(r => !cap.photos[r])) { route(); return; }
     if (Object.values(cap.photos).some(p => !p.prep)) { route(); try { await capReady(); } catch { return; } } // shows the photo, then finishes reading it
-    if ((perCar && !cap.brandId) || (scalePer && !cap.scaleId)) { route(); return; } // ask what the box doesn't decide
+    if ((perCar && !cap.brandId) || (scalePer && !cap.scaleId)) { saveDraftSoon(); route(); return; } // ask what the box doesn't decide
     const [models, ids] = await Promise.all([store.list('models'), store.list('product_identifiers')]);
     const ns = assignNamespace(ref.brands.find(b => b.brand_id === cap.brandId) || brand, null);
     const r = checkDuplicate({ model_id: cap.modelId, brand_id: cap.brandId, code_namespace_id: ns.id, namespace_status: ns.status, product_code: '', display_name: '' }, models, ids, cap.barcode ? [cap.barcode.cmp] : []);
-    if (r.possible.length) { cap.runDecision = r.possible; route(); return; }
+    if (r.possible.length) { cap.runDecision = r.possible; saveDraftSoon(); route(); return; }
     await saveRunBox();
   }
 }
@@ -2173,7 +2180,7 @@ async function saveRunBox() {
   runSaving = true;
   const label = `car ${cap.count + 1}`;
   const id = cap.modelId;
-  try { await saveCapture(); if (await store.get('models', id)) runLast = { id, label }; }
+  try { if (await saveCapture()) { if (await store.get('models', id)) runLast = { id, label }; } else saveDraftSoon(); }
   finally { runSaving = false; }
   route();
 }
