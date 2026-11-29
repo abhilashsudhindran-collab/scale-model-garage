@@ -12,6 +12,7 @@ import { newId, isId } from './ids.js';
 import { resolveName, moreBrands, KNOWN_BRANDS, looksLike, normName } from './brands.js';
 import { COLOUR_FAMILIES, familyFrom, familyLabel, familySwatch } from './colours.js';
 import { weekStats, nextMilestone, questList, shelfDots } from './dashfun.js';
+import { boxColour, lidText } from './boxlook.js';
 import { newTimer, touch, seconds, paceFromTimes } from './timing.js';
 import { straighten, validQuad } from './crop.js';
 import { toCsv, zip, collectionRows } from './export.js';
@@ -31,7 +32,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
 
-export const APP_VERSION = 's1-0.61.0';
+export const APP_VERSION = 's1-0.62.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -356,17 +357,24 @@ function packButton(label, rec) {
     : h('button', { type: 'button', class: 'quiet wide', style: 'margin-top:6px', onclick: async () => { await setPacked(label, true); route(); } }, '📦 Mark as packed');
 }
 // A storage box drawn like the real see-through box (B's sketch, 24 Nov): count big inside; size, number and name below.
-const BOX_SVG = '<svg viewBox="0 0 100 66" aria-hidden="true">'
-  + '<path class="rim" d="M2 11 L5 5 H95 L98 11 Z" />'            // wide lip, like the SAMLA lid edge
-  + '<path class="body" d="M8 11 L13 57 H87 L92 11" />'                          // gently tapering body
-  + '<path class="rib" d="M19 14 L22 50 M81 14 L78 50" />'          // vertical ribs near each end
-  + '<path d="M16 57 V61 H27 V57 M73 57 V61 H84 V57" />'            // small feet
-  + '</svg>';
-function boxShape(count) {
-  const el = h('span', { class: 'boxshape' });
-  el.innerHTML = BOX_SVG; // fixed markup, no user data
-  el.append(h('b', {}, typeof count === 'number' ? count.toLocaleString('en-IN') : count));
-  return el;
+// Style 3 "Colour + peek" (s1-0.62.0): coloured lid with the box number (and size), cars inside as dots in their
+// saved colours, filling up to how full the box is for its size. Used on every shelf.
+const BOX_CAP = { S: 6, M: 12, L: 20, XL: 30 };
+function boxLook(label, colours = [], size = '', { plus = false } = {}) {
+  const c = plus ? '' : boxColour(label);
+  const cap = BOX_CAP[size] || 12, fill = Math.max(colours.length ? 1 : 0, Math.min(16, Math.round(colours.length / cap * 16)));
+  const dots = shelfDots(colours.slice(0, 200), (f) => familySwatch(f) || 'var(--line)', fill || 1).slice(0, fill);
+  return h('span', { class: `boxlook${plus ? ' plus' : ''}`, style: c ? `--bx:${c}` : '' },
+    h('span', { class: 'lid' }, h('b', {}, plus ? '＋' : lidText(label)), size && !plus ? h('em', {}, size) : null),
+    h('span', { class: 'tub' }, dots.map((d, i) => h('span', { class: motionOn() ? 'dot pop' : 'dot', style: `background:${d};animation-delay:${i * 25}ms` }))));
+}
+// Saved colour families of the owned cars in each storage box, for the box drawings.
+async function boxCarColours() {
+  const [models, inventory] = await Promise.all([store.list('models'), store.list('inventory')]);
+  const col = new Map(models.filter(m => !m.deleted_at).map(m => [m.model_id, m.colour_family || '']));
+  const out = new Map();
+  for (const i of inventory) { if (i.ownership_status !== 'Owned' || !i.storage_location || !col.has(i.model_id)) continue; const k = i.storage_location; (out.get(k) || out.set(k, []).get(k)).push(col.get(i.model_id)); }
+  return out;
 }
 
 // Storage boxes in use (from owned copies of models not archived), in number order.
@@ -441,15 +449,16 @@ function boxPicker(current, used, names, pick) {
 let brandNameCache = {}, scaleLabelCache = {};
 // Box settings stay as B left them (open while he's setting a box up), instead of folding mid-way.
 const boxSettingsOpen = new Map();
-function shelfEl(boxes, names, onTap, { selected = '', scroll = false, onNew = null } = {}) {
+function shelfEl(boxes, names, onTap, { selected = '', scroll = false, onNew = null, colours = new Map() } = {}) {
   return h('div', { class: `shelf${scroll ? ' scrollrow' : ''}${selected && boxes.some(([k]) => k.toLowerCase() === selected.toLowerCase()) ? ' hassel' : ''}` }, ...boxes.map(([k, n]) => {
     const r = names.get(k.toLowerCase()) || {};
     const sel = selected && selected.toLowerCase() === k.toLowerCase();
-    return h('button', { type: 'button', class: `boxtile${sel ? ' sel' : ''}`, 'aria-pressed': sel ? 'true' : 'false', onclick: () => onTap(k, sel), 'aria-label': `${k}${r.box_name ? ', ' + r.box_name : ''}${r.box_size ? ', size ' + r.box_size : ''}: ${plural(n, 'car', 'cars')}` },
-      boxShape(n), sel ? h('span', { class: 'selck', 'aria-hidden': 'true' }, '✓') : null,
-      h('span', { class: 'bxl' }, r.box_size ? h('em', {}, r.box_size) : null, k, r.box_packed_at ? h('b', { class: 'packedmark', title: `Packed ${packedDate(r)}` }, ' ✓') : null),
+    return h('button', { type: 'button', class: `boxtile${sel ? ' sel' : ''}`, style: `--bxsel:${boxColour(k)}`, 'aria-pressed': sel ? 'true' : 'false', onclick: () => onTap(k, sel), 'aria-label': `${k}${r.box_name ? ', ' + r.box_name : ''}${r.box_size ? ', size ' + r.box_size : ''}: ${plural(n, 'car', 'cars')}` },
+      boxLook(k, colours.get(k) || [], r.box_size || ''), sel ? h('span', { class: 'selck', 'aria-hidden': 'true' }, '✓') : null,
+      /^box\s*\d+$/i.test(k.trim()) ? null : h('span', { class: 'bxname' }, k),
+      h('span', { class: 'bxl' }, plural(n, 'car', 'cars'), r.box_packed_at ? h('b', { class: 'packedmark', title: `Packed ${packedDate(r)}` }, ' ✓') : null),
       (() => { const t = r.box_name || [r.box_brand === 'mixed' ? 'Mixed' : brandNameCache[r.box_brand], r.box_scale === 'mixed' ? '' : scaleLabelCache[r.box_scale]].filter(Boolean).join(' · '); return t ? h('i', {}, t) : null; })());
-  }), onNew ? h('button', { type: 'button', class: 'boxtile newbox', onclick: onNew, 'aria-label': 'Add a new storage box' }, boxShape('＋'), h('span', { class: 'bxl' }, 'New box')) : null);
+  }), onNew ? h('button', { type: 'button', class: 'boxtile newbox', onclick: onNew, 'aria-label': 'Add a new storage box' }, boxLook('', [], '', { plus: true }), h('span', { class: 'bxl' }, 'New box')) : null);
 }
 
 // Long Dashboard lists show the first few, then 'Show all N' (usability review UR-0.1 S2, B 27 Nov: "123").
@@ -593,7 +602,7 @@ async function heroShelf(copies, byId, goGarage, animate) {
   const tiles = keys.map((k, idx) => {
     const cols = byBox.get(k), rec = names.get(k.toLowerCase());
     const state = rec?.box_packed_at ? 'packed ✓' : cols.length ? 'still filling' : 'empty, ready to fill';
-    const tile = h('button', { type: 'button', class: 'shelfbox', 'aria-label': `${k}, ${plural(cols.length, 'car', 'cars')}, ${state}`, onclick: () => {
+    const tile = h('button', { type: 'button', class: 'shelfbox', style: `--bxsel:${boxColour(k)}`, 'aria-label': `${k}, ${plural(cols.length, 'car', 'cars')}, ${state}`, onclick: () => {
       const was = tile.classList.contains('sel');
       tiles.forEach(t => t.classList.remove('sel'));
       if (was) { info.hidden = true; return; }
@@ -602,8 +611,9 @@ async function heroShelf(copies, byId, goGarage, animate) {
         h('button', { type: 'button', class: 'small', onclick: () => goGarage('all', k) }, 'Open ›'));
       info.hidden = false;
     } },
-      h('span', { class: 'dots' }, shelfDots(cols, sw).map((c, j) => h('span', { class: animate ? 'dot pop' : 'dot', style: `background:${c};animation-delay:${idx * 50 + j * 30}ms` }))),
-      h('span', { class: 'lab' }, k.replace(/^box\s*/i, '')));
+      boxLook(k, cols, rec?.box_size || ''),
+      /^box\s*\d+$/i.test(k.trim()) ? null : h('span', { class: 'bxname' }, k),
+      h('span', { class: 'lab' }, plural(cols.length, 'car', 'cars')));
     return tile;
   });
   return h('div', { class: 'shelfwrap' }, h('div', { class: 'muted small' }, 'Your shelf · tap a box'), h('div', { class: 'shelfgrid' }, tiles), info);
@@ -786,7 +796,7 @@ async function renderDash(v) {
   const names = await boxNames();
   const noBox = copies.filter(i => !i.storage_location).length;
   v.append(h('div', { class: 'card' }, h('h3', {}, 'Storage boxes · tap to open'), boxes.length > 3 ? h('p', { class: 'muted small', style: 'margin:-4px 0 6px' }, `${plural(boxes.length, 'box', 'boxes')} · swipe for more`) : null,
-    shelfEl(boxes, names, (k) => goGarage('all', k), { scroll: true, onNew: async () => goGarage('all', await newBox()) }),
+    shelfEl(boxes, names, (k) => goGarage('all', k), { scroll: true, colours: await boxCarColours(), onNew: async () => goGarage('all', await newBox()) }),
     (() => { // packing progress (D30)
       const used = boxes.filter(([, n]) => n > 0);
       if (!used.length) return null;
@@ -1229,7 +1239,7 @@ async function renderGarage(v) {
     const sel = (garageSearch.trim().match(/^box\s*[a-z0-9-]+$/i) || [''])[0];
     v.append(h('div', { class: 'shelfhome' }, h('div', { class: 'row' }, h('h3', {}, 'Storage boxes'), sel ? h('button', { type: 'button', class: 'quiet small', onclick: () => { garageSearch = ''; route(); } }, 'Show all') : null),
       shelfEl(used, names, (k, isSel) => { garageFilter = 'all'; garageSearch = isSel ? '' : k; route(); },
-        { selected: sel, scroll: true, onNew: async () => { const label = await newBox(); garageFilter = 'all'; garageSearch = label; toast(`${label} added`); route(); } })));
+        { selected: sel, scroll: true, colours: await boxCarColours(), onNew: async () => { const label = await newBox(); garageFilter = 'all'; garageSearch = label; toast(`${label} added`); route(); } })));
     if (sel) setTimeout(() => document.querySelector('.shelfhome .boxtile.sel')?.scrollIntoView({ inline: 'center', block: 'nearest' }), 0);
   }
   if (!garageSearch.trim() && garageFilter === 'all') { const cd = await carOfTheDay(active.map(r => r.data), photos, names); if (cd) v.append(cd); }
@@ -2590,7 +2600,7 @@ async function renderBoxSheet(v, id) {
   const boxUrl = `${location.origin}${location.pathname}#/box/${encodeURIComponent(label.replace(/^Box\s*/i, ''))}`;
   import('./qr.js').then(({ qrSvg }) => { qrBox.innerHTML = qrSvg(boxUrl, { label: `QR code: open ${label} in Scale Model Garage` }); qrBox.dataset.url = boxUrl; })
     .catch((e) => { console.warn('qr', e); qrBox.remove(); });
-  sheet.append(h('div', { class: 'boxlabel' }, qrBox,
+  sheet.append(h('div', { class: 'boxlabel', style: `--bx:${boxColour(label)}` }, qrBox,
     h('div', { class: 'bl-num' }, label.toUpperCase()),
     rec?.box_name ? h('div', { class: 'bl-name' }, rec.box_name) : null,
     h('div', { class: 'bl-meta' }, [plural(total, 'car', 'cars'), brandsLine, scalesLine].filter(Boolean).join(' · ')),

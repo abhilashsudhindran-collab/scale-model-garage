@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.61.0
+## Status: Stage 1 (quick-capture slice), version s1-0.62.0
+
+**s1-0.62.0 (29 Nov 2026): storage boxes you can tell apart (style 3, "Colour + peek").** Every box now has a coloured lid with its big box number (and size), and you can see its cars inside as little colour dots, with "N cars" underneath. Box 1 is green, 2 blue, 3 orange, 4 plum, then the colours repeat; the number stays the real identifier. Same look on the Garage shelf, the Dashboard shelf and the storage boxes card, and the printed box label gets a matching colour band. New js/boxlook.js.
 
 **s1-0.61.0 (29 Nov 2026): a livelier Dashboard (direction A, "Living shelf").** B picked direction A from the delight canvas. The headline counts up to your car count, says "+N this week" (and "best week yet" when it is), and shows your storage boxes as a shelf: each box fills with little dots in its cars' saved colours; tap a box to lift it and see its cars and state, then Open. New "Today's quests" turns the top real gaps into three rows (name with Gemini, missing barcodes, the next box to pack) that tick themselves only when the count reaches zero; a "Next milestone" card uses the app's own milestones with a rough weeks-to-go from the recent pace. The data health ring fills, brand bars grow in, packing shows one segment per box. Moments Off (Settings) or the phone's reduced-motion setting makes everything still. Nothing removed. New js/dashfun.js.
 

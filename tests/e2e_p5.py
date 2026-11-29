@@ -72,7 +72,7 @@ def main():
         sc = [r.inner_text().replace('\n', ' ') for r in page.query_selector_all('.card:has(h3:text("By scale")) .barrow')]
         check(sc[0] == '1:64 4' and len(sc) == 3, f'by scale ({sc})')
         tiles = [t.inner_text().replace('\n', ' ') for t in page.query_selector_all('.boxtile:not(.newbox)')]
-        check(tiles == ['3 Box 3', '2 Box 12', '1 Box 30'], f'storage boxes in number order, count inside ({tiles})')
+        check(tiles == ['3 3 cars', '12 2 cars', '30 1 car'], f'storage boxes in number order: number on the lid, car count under ({tiles})')
         check(page.is_visible('text=1 of them not in a storage box yet'), 'cars without a storage box are counted (in the packing line)')
         check(not page.is_visible('text=Last 7 days'), 'no "last 7 days" chart (B: not useful)')
         st = [r.inner_text().replace('\n', ' ') for r in page.query_selector_all('.card:has(h3:text("Box state")) .barrow')]
@@ -82,7 +82,7 @@ def main():
 
         # Taps lead to the matching lists
         page.evaluate('window.scrollTo(0, 0)')
-        page.locator('.boxtile', has_text='Box 12').click(); page.wait_for_selector('.tile')
+        page.locator('.boxtile:is([aria-label^="Box 12,"],[aria-label^="Box 12:"])').click(); page.wait_for_selector('.tile')
         names = [t.inner_text() for t in page.query_selector_all('.tile')]
         check(len(names) == 2 and all('Box 12' in n for n in names), f'tapping Box 12 shows only what is in Box 12 ({len(names)} tiles)')
         card = txt('.boxcard')
@@ -98,8 +98,8 @@ def main():
         page.locator('.boxcard').get_by_role('button', name='L', exact=True).click(); page.wait_for_timeout(500)
         page.screenshot(path=f'{SHOTS}/03-box12.png')
         page.goto(base + '#/dash'); page.wait_for_selector('.boxtile')
-        t12 = page.locator('.boxtile', has_text='Box 12').inner_text().replace('\n', ' ')
-        check(t12.replace(' ', '') == '2LBox12LeMansracers', f'dashboard tile: count inside, size, number, name ({t12!r})')
+        t12 = page.locator('.boxtile:is([aria-label^="Box 12,"],[aria-label^="Box 12:"])').inner_text().replace('\n', ' ')
+        check(t12.replace(' ', '') == '12L2carsLeMansracers', f'dashboard tile: number and size on the lid, car count, name ({t12!r})')
         page.locator('.card:has(.shelf)').screenshot(path=f'{SHOTS}/05-shelf.png')
         page.goto(base + '#/dash'); page.wait_for_selector('.boxtile')
         page.locator('.boxtile').first.click(); page.wait_for_selector('.tile')
@@ -120,12 +120,12 @@ def main():
         page.goto(base + '#/'); page.wait_for_selector('.shelfhome'); page.fill('input[type=search]', ''); page.wait_for_timeout(200)
         page.goto(base + '#/dash'); page.goto(base + '#/'); page.wait_for_selector('.shelfhome .boxtile')
         home = [t.inner_text().replace('\n', ' ').replace(' ', '') for t in page.query_selector_all('.shelfhome .boxtile')]
-        check(len(home) == 4 and home[1].startswith('2LBox12') and home[-1] == '＋Newbox', f'home screen shows the shelf + New box ({home})')
+        check(len(home) == 4 and home[1].startswith('12L2cars') and home[-1] == '＋Newbox', f'home screen shows the shelf + New box ({home})')
         allt = len(page.query_selector_all('.tile'))
-        page.locator('.shelfhome .boxtile', has_text='Box 30').click(); page.wait_for_selector('.boxcard')
+        page.locator('.shelfhome .boxtile:is([aria-label^="Box 30,"],[aria-label^="Box 30:"])').click(); page.wait_for_selector('.boxcard')
         check(len(page.query_selector_all('.tile')) == 1 and page.locator('.shelfhome .boxtile.sel').count() == 1, 'tap a box on the home shelf: only its cars, box highlighted')
         page.screenshot(path=f'{SHOTS}/06-home-shelf.png')
-        page.locator('.shelfhome .boxtile', has_text='Box 30').click(); page.wait_for_timeout(300)
+        page.locator('.shelfhome .boxtile:is([aria-label^="Box 30,"],[aria-label^="Box 30:"])').click(); page.wait_for_timeout(300)
         check(len(page.query_selector_all('.tile')) == allt and page.query_selector('.boxcard') is None, 'tap it again: everything shown')
         # Photo run: jump to any box in use with one tap (no "box full" needed)
         page.goto(base + '#/run'); page.wait_for_selector('text=Photo run')
@@ -199,7 +199,7 @@ def main():
         c32 = txt('.boxcard')
         check('3 cars inside' in c32 and 'Bburago 1' in c32 and 'Hot Wheels 1' in c32 and 'Mini GT 1' in c32, f'mixed box: each car saved with its own brand ({c32[:70]!r})')
         page.goto(base + '#/'); page.wait_for_selector('.shelfhome .boxtile')
-        check('Mixed' in page.locator('.shelfhome .boxtile', has_text='Box 32').inner_text(), 'unnamed mixed box tile says "Mixed"')
+        check('Mixed' in page.locator('.shelfhome .boxtile:is([aria-label^="Box 32,"],[aria-label^="Box 32:"])').inner_text(), 'unnamed mixed box tile says "Mixed"')
 
         # Brand and scale per box: "Mixed brands, only 1:43" and "only Bburago, mixed scales"
         def shoot_car():
@@ -235,7 +235,7 @@ def main():
           return [one('Box 33'), one('Box 34')]; })()""")
         check(got == ['Mini GT 1:43', 'Bburago 1:18'], f'cars saved with box scale/brand + the one picked ({got})')
         page.goto(base + '#/'); page.wait_for_selector('.shelfhome .boxtile')
-        t33 = page.locator('.shelfhome .boxtile', has_text='Box 33').inner_text(); t34 = page.locator('.shelfhome .boxtile', has_text='Box 34').inner_text()
+        t33 = page.locator('.shelfhome .boxtile:is([aria-label^="Box 33,"],[aria-label^="Box 33:"])').inner_text(); t34 = page.locator('.shelfhome .boxtile:is([aria-label^="Box 34,"],[aria-label^="Box 34:"])').inner_text()
         check('Mixed · 1:43' in t33 and 'Bburago' in t34, f'tiles describe the box ({t33!r}, {t34!r})')
 
         # Removing boxes: empty = straight away; with cars = asks, cars move to "No box yet"; Restore puts them back
@@ -244,11 +244,11 @@ def main():
         page.on('dialog', on_dialog)
         new_box(35)
         page.get_by_role('button', name='Remove Box 35').click(); page.wait_for_timeout(600)
-        check(not dialogs and page.locator('.shelfhome .boxtile', has_text='Box 35').count() == 0, 'empty box removed without a question')
-        page.locator('.shelfhome .boxtile', has_text='Box 31').click(); page.wait_for_selector('.boxcard')
+        check(not dialogs and page.locator('.shelfhome .boxtile:is([aria-label^="Box 35,"],[aria-label^="Box 35:"])').count() == 0, 'empty box removed without a question')
+        page.locator('.shelfhome .boxtile:is([aria-label^="Box 31,"],[aria-label^="Box 31:"])').click(); page.wait_for_selector('.boxcard')
         page.get_by_role('button', name='Remove Box 31').click(); page.wait_for_timeout(800)
         check(len(dialogs) == 1 and '1 car' in dialogs[0] and 'stay in your collection' in dialogs[0], f'box with a car: asks first ({dialogs[-1][:50] if dialogs else None!r})')
-        check(page.locator('.shelfhome .boxtile', has_text='Box 31').count() == 0, 'Box 31 gone from the shelf')
+        check(page.locator('.shelfhome .boxtile:is([aria-label^="Box 31,"],[aria-label^="Box 31:"])').count() == 0, 'Box 31 gone from the shelf')
         page.get_by_role('button', name='By box', exact=True).click(); page.wait_for_timeout(300)
         nobox = [g.inner_text().upper() for g in page.query_selector_all('h3.group') if g.inner_text().upper().startswith('NO BOX YET')]
         check(nobox and '2 MODELS' in nobox[0], f'its car is kept, now under "No box yet" ({nobox})')
@@ -259,8 +259,8 @@ def main():
         check('Box 31' in rem and '1 car was inside' in rem and 'Box 35' in rem, f'Dashboard lists removed boxes ({rem[:80]!r})')
         page.screenshot(path=f'{SHOTS}/12-removed.png', full_page=True)
         page.locator('.row.removed', has_text='Box 31').get_by_role('button', name='Restore').click(); page.wait_for_timeout(800)
-        page.goto(base + '#/'); page.wait_for_selector('.shelfhome .boxtile:has-text("Box 31")')
-        page.locator('.shelfhome .boxtile', has_text='Box 31').click(); page.wait_for_selector('.boxcard')
+        page.goto(base + '#/'); page.wait_for_selector('.shelfhome .boxtile:is([aria-label^="Box 31,"],[aria-label^="Box 31:"])')
+        page.locator('.shelfhome .boxtile:is([aria-label^="Box 31,"],[aria-label^="Box 31:"])').click(); page.wait_for_selector('.boxcard')
         check('1 car inside · Hot Wheels 1' in txt('.boxcard'), 'Restore: Box 31 is back with its car')
         log = page.evaluate("(async () => (await (await import('./js/store.js')).list('change_log')).filter(c => /box (removed|restored)|removed in app|restored in app/.test(c.reason)).length)()")
         check(log >= 4, f'every step is in the change log ({log} entries)')
