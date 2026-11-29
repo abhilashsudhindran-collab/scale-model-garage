@@ -185,6 +185,7 @@ def main():
         check('Mixed brands' in txt('.runsum'), 'mixed box: run shows "Mixed brands"')
         brands_seen = []
         for want in ['Bburago', 'Hot Wheels']:
+            if page.locator('.keptrow').count(): page.locator('.keptrow').get_by_role('button', name='Change').click(); page.wait_for_timeout(300)  # s1-0.70.0: brand is kept; these tests pick a brand per car
             for label, f in [('Box front', 'f'), ('Barcode close-up', 'r')]:
                 with page.expect_file_chooser() as fc: page.get_by_role('button', name=f'{label}').click()
                 fc.value.set_files(f'{tmp}/{f}.jpg'); page.wait_for_timeout(700)
@@ -217,6 +218,7 @@ def main():
         page.locator('.boxcard .chip', has_text='Only 1:43').click(); page.wait_for_timeout(400)
         page.get_by_role('button', name='Fill Box 33').click(); page.wait_for_selector('text=Filling Box 33')
         check('Mixed brands · 1:43' in txt('.runsum'), f"run: Mixed brands · 1:43 ({txt('.runsum')[:40]!r})")
+        if page.locator('.keptrow').count(): page.locator('.keptrow').get_by_role('button', name='Change').click(); page.wait_for_timeout(300)  # s1-0.70.0: brand is kept; these tests pick a brand per car
         shoot_car(); page.wait_for_selector('text=Which brand is this car?', timeout=8000)
         check(not page.is_visible('text=Which scale?'), 'only the brand is asked (scale fixed by the box)')
         page.screenshot(path=f'{SHOTS}/11-mixed-143.png')
