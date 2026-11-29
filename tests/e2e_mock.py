@@ -58,8 +58,12 @@ class FakeGoogle:
             if method == 'GET' and rest == '':
                 return ok({'sheets': [{'properties': {'title': t, 'sheetId': i}} for i, t in enumerate(book)]})
             if method == 'POST' and rest == ':batchUpdate':
+                titles = list(book)
                 for r in json.loads(body)['requests']:
-                    book[r['addSheet']['properties']['title']] = []
+                    if 'addSheet' in r: book[r['addSheet']['properties']['title']] = []
+                    elif 'deleteDimension' in r:
+                        rg = r['deleteDimension']['range']; rows = book[titles[rg['sheetId']]]
+                        del rows[rg['startIndex']:rg['endIndex']]
                 return ok({})
             if method == 'GET' and rest == '/values:batchGet':
                 out = []
