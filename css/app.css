@@ -945,3 +945,4 @@ body:has(.m-drive) .toast, body:has(.m-pack) .toast { top: calc(66px + 84px + en
 .boxlabel .bl-num { color: var(--bx, var(--text)); }
 @media print { .boxlabel { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 .boxtile .bxname, .shelfbox .bxname { font-size: .78rem; font-weight: 700; max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aicard { scroll-margin-top: 72px; }
