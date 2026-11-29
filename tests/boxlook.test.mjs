@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import { BOX_COLOURS, boxNumber, boxColour, lidText, contrastWithWhite } from '../js/boxlook.js';
+assert.equal(BOX_COLOURS.length, 4);
+for (const [, hex] of BOX_COLOURS) assert.ok(contrastWithWhite(hex) >= 4.5, `${hex} white text contrast`);
+assert.equal(boxNumber('Box 12'), 12); assert.equal(boxNumber('Shelf A'), null);
+assert.equal(boxColour('Box 1'), BOX_COLOURS[0][1]); assert.equal(boxColour('Box 2'), BOX_COLOURS[1][1]);
+assert.equal(boxColour('Box 5'), BOX_COLOURS[0][1]); assert.equal(boxColour('box 4'), BOX_COLOURS[3][1]);
+assert.equal(boxColour('Shelf A'), boxColour('Shelf A'));
+assert.ok(BOX_COLOURS.some(([, x]) => x === boxColour('Shelf A')));
+assert.equal(typeof lidText('Box 7'), 'string'); assert.ok(lidText('Box 7').includes('7'));
+console.log('boxlook ok');
