@@ -2,7 +2,7 @@
 // Nothing here changes data; each item says what it is and the screen offers a fix. Dismissing ("Not a problem")
 // is keyed so that the item comes back if the underlying value changes (e.g. a different code is typed).
 import { looksLike } from './brands.js';
-import { codeCmp, barcodeCmp } from './rules.js';
+import { codeCmp, barcodeCmp, sharedBarcodes } from './rules.js';
 
 export const shapeOf = (c) => String(c || '').trim().toUpperCase().replace(/\s+/g, '').replace(/[A-Z]/g, 'A').replace(/[0-9]/g, '9');
 const UNSURE_NOTE = /wasn't sure of the code/i;
@@ -44,7 +44,8 @@ export function buildReview({ models, brands, ids = [], sugg = {}, dismissed = {
   const groups = new Map(); const put = (k, mid) => (groups.get(k) || groups.set(k, new Set()).get(k)).add(mid);
   for (const m of models) { const c = codeCmp(m.product_code); if (c) put(`c:${m.brand_id || '?'}:${c}`, m.model_id); }
   const live = new Set(models.map(m => m.model_id));
-  for (const i of ids) if (!i.deleted_at && i.identifier_type === 'barcode' && live.has(i.model_id) && (i.value_cmp || i.value_raw)) put(`b:${i.value_cmp || barcodeCmp(i.value_raw)}`, i.model_id);
+  const shared = sharedBarcodes(models, ids); // series-wide barcodes (different codes) are not duplicates
+  for (const i of ids) if (!i.deleted_at && i.identifier_type === 'barcode' && live.has(i.model_id) && (i.value_cmp || i.value_raw) && !shared.has(i.value_cmp || barcodeCmp(i.value_raw))) put(`b:${i.value_cmp || barcodeCmp(i.value_raw)}`, i.model_id);
   const seen = new Set(); const byId = new Map(models.map(m => [m.model_id, m]));
   for (const [k, set] of groups) {
     if (set.size < 2) continue;

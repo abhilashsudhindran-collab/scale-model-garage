@@ -12,7 +12,7 @@ const models = [
   { model_id: 'f', brand_id: 'hw', product_code: 'JKY27', display_name: 'Honda' },
   { model_id: 'g', brand_id: 'hw', product_code: 'jky27', display_name: 'Honda again' },
 ];
-const ids = [{ identifier_type: 'barcode', model_id: 'a', value_cmp: '111' }, { identifier_type: 'barcode', model_id: 'b', value_cmp: '111' }];
+const ids = [{ identifier_type: 'barcode', model_id: 'a', value_cmp: '111' }, { identifier_type: 'barcode', model_id: 'e', value_cmp: '111' }];
 const sugg = { e: { notes: ["AI wasn't sure of the code (it said: \"MGT00733 or similar\"). Read it from the box."] } };
 const r = buildReview({ models, brands, ids, sugg });
 const kinds = r.map(i => i.kind);
@@ -20,7 +20,10 @@ eq(kinds, ['brand', 'dupe', 'dupe', 'alike', 'unsure', 'shape'], 'all five kinds
 eq(r.find(i => i.kind === 'brand').title, 'Brand not checked: Minigt', 'unchecked brand in use');
 eq(r.find(i => i.kind === 'alike').title, 'Same brand? Mini GT / Minigt', 'look-alike brands');
 eq(r.find(i => i.kind === 'shape').model_id, 'd', 'KHMG123 is unusual next to three MGT codes');
-eq(r.filter(i => i.kind === 'dupe').map(i => i.model_ids.join('+')).sort(), ['a+b', 'f+g'], 'same barcode, and same brand+code (case ignored)');
+eq(r.filter(i => i.kind === 'dupe').map(i => i.model_ids.join('+')).sort(), ['a+e', 'f+g'], 'same barcode (one car has no code yet), and same brand+code (case ignored)');
+// s1-0.65.0: a barcode on cars with different codes is shared (importer sticker): not a duplicate
+const shared = [{ identifier_type: 'barcode', model_id: 'a', value_cmp: '222' }, { identifier_type: 'barcode', model_id: 'b', value_cmp: '222' }];
+eq(buildReview({ models, brands, ids: shared, sugg }).filter(i => i.kind === 'dupe').map(i => i.model_ids.join('+')), ['f+g'], 'shared barcode (MGT00988 vs MGT00999) is not flagged');
 const dismissedShape = r.find(i => i.kind === 'shape').key;
 eq(buildReview({ models, brands, ids, sugg, dismissed: { [dismissedShape]: 1 } }).some(i => i.kind === 'shape'), false, '"Not a problem" hides it');
 const changed = models.map(m => (m.model_id === 'd' ? { ...m, product_code: 'KHMG124' } : m));
