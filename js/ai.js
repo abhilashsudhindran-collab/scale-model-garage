@@ -163,8 +163,10 @@ function parseTable(text, expected) {
   for (const it of out) for (const c of new Set(it.codeParts.map(x => x.toUpperCase()))) (boxesWith.get(c) || boxesWith.set(c, new Set()).get(c)).add(it.n);
   for (const it of out) {
     if (!it.code || it.codeParts.length < 2) continue;
-    const own = it.codeParts.filter(c => boxesWith.get(c.toUpperCase()).size < 2);
-    if (own.length && own.length < it.codeParts.length) it.code = own[0];
+    const own = [...new Set(it.codeParts.filter(c => boxesWith.get(c.toUpperCase()).size < 2).map(c => c.toUpperCase()))];
+    if (own.length === 1) { it.code = it.codeParts.find(c => c.toUpperCase() === own[0]); continue; }
+    // Can't tell which is the pack's own code (e.g. one box in the round): never guessed
+    if (own.length > 1) { it.notes.unshift(`AI gave two codes (${it.codeParts.slice(0, 3).join(', ')}): one is probably the series code. Type the pack's own code from the card.`); it.code = ''; }
   }
   // Packs and sets (B, 29 Nov): Gemini writes one row per car, all with the same Box number. They become ONE entry
   // for the box: names joined with " & ", the code they agree on, the first car's colour (all colours in a note),

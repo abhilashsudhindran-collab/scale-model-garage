@@ -32,7 +32,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
 
-export const APP_VERSION = 's1-0.66.0';
+export const APP_VERSION = 's1-0.67.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -2133,6 +2133,7 @@ async function prepareAiBatch(todo, ref, { extras = false } = {}) {
   const combined = aiCombine();
   const pick = todo.slice(0, batchSize());
   const photos = await store.list('photos');
+  const redo = await meta.get('aiRedo', {}); // redo cars go without their saved name, for a fresh reading
   const files = [], boxes = [], ids = [], photoIds = [];
   for (const m of pick) {
     const mine = photos.filter(p => p.model_id === m.model_id);
@@ -2144,7 +2145,7 @@ async function prepareAiBatch(todo, ref, { extras = false } = {}) {
     if (!ff) continue; // a box without a usable photo can't be read
     if (combined) files.push(await combinePair(ff, rf || ff, `box${k}.jpg`)); else files.push(ff, rf || ff);
     photoIds.push(front.photo_id, (rf ? rear : front).photo_id); ids.push(m.model_id); // pairs kept in AI_LOG either way
-    boxes.push({ brand: ref.brands.find(b => b.brand_id === m.brand_id)?.name, scale: ref.scales.find(x => x.scale_id === m.scale_id)?.label, name: m.display_name || '' });
+    boxes.push({ brand: ref.brands.find(b => b.brand_id === m.brand_id)?.name, scale: ref.scales.find(x => x.scale_id === m.scale_id)?.label, name: redo[m.model_id] ? '' : (m.display_name || '') });
   }
   return { batchId: newId('ai_log'), ids, files, photoIds, combined, mode: extras ? 'extras' : 'names', prompt: buildPrompt(boxes, { extras, combined }) };
 }
@@ -2219,6 +2220,7 @@ async function nameList(cars, sugg, ref, models, inv, ids) {
     }
     return out;
   };
+  const redoNow = await meta.get('aiRedo', {});
   for (const m of cars) {
     const sg = sugg[m.model_id];
     const brand = ref.brands.find(b => b.brand_id === m.brand_id);
@@ -2234,32 +2236,40 @@ async function nameList(cars, sugg, ref, models, inv, ids) {
     if (back) { photoUrl(rear, 'display').then(u => { if (u) back.src = u; }); back.addEventListener('click', () => back.classList.toggle('big')); }
     const flip = rear ? h('button', { type: 'button', class: 'ghost small nl-flip', onclick: () => { showing = showing === 'front' ? 'rear' : 'front'; flip.textContent = showing === 'front' ? 'See barcode photo' : 'See front'; photoUrl(showing === 'front' ? front : rear, 'display').then(u => { if (u) img.src = u; }); } }, 'See back') : null;
     const dr = nameDrafts.get(m.model_id) || {};
-    const nameIn = h('input', { value: dr.name ?? (m.display_name || sg.name || ''), 'aria-label': 'Name', autocapitalize: 'words' });
-    const codeIn = h('input', { value: dr.code ?? (m.product_code || sg.code || ''), 'aria-label': 'Product code', autocapitalize: 'characters', placeholder: 'Code (optional)' });
+    const isRedo = !!redoNow[m.model_id];
+    const nameIn = h('input', { value: dr.name ?? (isRedo ? (sg.name || m.display_name || '') : (m.display_name || sg.name || '')), 'aria-label': 'Name', autocapitalize: 'words' });
+    const codeIn = h('input', { value: dr.code ?? (isRedo ? (sg.code || m.product_code || '') : (m.product_code || sg.code || '')), 'aria-label': 'Product code', autocapitalize: 'characters', placeholder: 'Code (optional)' });
     const tick = h('input', { type: 'checkbox', checked: dr.tick === false ? undefined : true, 'aria-label': 'Save this one' });
     const keep = () => nameDrafts.set(m.model_id, { name: nameIn.value, code: codeIn.value, tick: tick.checked });
     nameIn.addEventListener('input', keep); codeIn.addEventListener('input', keep); tick.addEventListener('change', keep);
-    const codeNote = m.product_code && sg.code && sg.code !== m.product_code ? `AI read "${sg.code}"; keeping the saved code.` : null;
+    const codeNote = isRedo ? (m.product_code && m.product_code !== (sg.code || m.product_code) ? `Saved code: ${m.product_code}` : null)
+      : m.product_code && sg.code && sg.code !== m.product_code ? `AI read "${sg.code}"; keeping the saved code.` : null;
     const chk = h('div', { class: 'nl-checks' });
     const drawChecks = () => chk.replaceChildren(...checksFor(m, codeIn.value).map(([k, t]) => h('div', { class: `nl-chip ${k}` }, k === 'ok' ? '✓ ' : k === 'warn' ? '⚠ ' : '', t)));
     drawChecks(); codeIn.addEventListener('input', drawChecks);
-    const nameNote = m.display_name && sg.name && normTxt(sg.name) !== normTxt(m.display_name) ? `Gemini read the name as "${sg.name}"; keeping yours.` : null;
+    const nameNote = isRedo ? (sg.name && normTxt(sg.name) !== normTxt(m.display_name) ? `Saved name: ${m.display_name}` : null)
+      : m.display_name && sg.name && normTxt(sg.name) !== normTxt(m.display_name) ? `Gemini read the name as "${sg.name}"; keeping yours.` : null;
     const notes = [...(sg.notes || []), brandNote(sg.brand, brand?.name), codeNote, nameNote].filter(Boolean);
     const fam = familyFrom(sg.colour);
+    // Redo rows: replace colour / note only when ticked (ticked when Gemini gave one that differs from the saved one)
+    const repColour = isRedo && fam ? h('input', { type: 'checkbox', 'aria-label': 'Use Gemini colour', checked: fam !== m.colour_family ? true : undefined }) : null;
+    const repNote = isRedo && sg.carNote ? h('input', { type: 'checkbox', 'aria-label': 'Use Gemini note', checked: sg.carNote !== m.car_note ? true : undefined }) : null;
     const card = h('div', { class: 'nl-row' },
       h('div', { class: 'nl-top' }, h('div', { class: 'nl-left' }, h('div', { class: 'nl-pair' }, img, back), h('span', { class: 'muted small' }, back ? 'Front · Barcode' : 'Front')),
         h('div', { class: 'nl-f' },
           h('div', { class: 'muted small' }, [brand?.name || (sg.brand ? `${sg.brand}?` : 'Brand not set'), ref.scales.find(x => x.scale_id === m.scale_id)?.label, inv.find(i => i.model_id === m.model_id && i.storage_location)?.storage_location].filter(Boolean).join(' · ')),
           nameIn, codeIn, chk,
-          fam ? h('div', { class: 'muted small' }, h('span', { class: 'cdot', style: `background:${familySwatch(fam)}` }), ` ${sg.colour}`) : null,
-          sg.carNote && !m.car_note ? h('div', { class: 'muted small nl-carnote' }, `Note: ${sg.carNote.length > 110 ? sg.carNote.slice(0, 108) + '…' : sg.carNote}`) : null,
+          isRedo ? h('div', { class: 'nl-redo' }, h('div', { class: 'nl-chip info' }, '✨ Redo: you pick what replaces the saved values'), repColour ? h('label', { class: 'nl-tick small' }, repColour, ' Use colour ', h('span', { class: 'cdot', style: `background:${familySwatch(fam)}` }), ` ${sg.colour}`, m.colour_family ? h('span', { class: 'muted' }, ` (saved: ${familyLabel(m.colour_family)})`) : null) : null,
+            repNote ? h('label', { class: 'nl-tick small' }, repNote, ` Use note: ${sg.carNote.length > 110 ? sg.carNote.slice(0, 108) + '…' : sg.carNote}`) : null) : null,
+          !isRedo && fam ? h('div', { class: 'muted small' }, h('span', { class: 'cdot', style: `background:${familySwatch(fam)}` }), ` ${sg.colour}`) : null,
+          !isRedo && sg.carNote && !m.car_note ? h('div', { class: 'muted small nl-carnote' }, `Note: ${sg.carNote.length > 110 ? sg.carNote.slice(0, 108) + '…' : sg.carNote}`) : null,
           ...notes.map(t => h('div', { class: 'muted small nl-note' }, t)))),
       h('div', { class: 'row', style: 'align-items:center;margin-top:8px' }, h('label', { class: 'nl-tick', style: 'flex:1;margin:0' }, tick, ' Save this one'),
         h('button', { type: 'button', class: 'ghost small', onclick: async () => { const rest = { ...(await meta.get('aiSuggest', {})) }; delete rest[m.model_id]; await meta.set('aiSuggest', rest); nameDrafts.delete(m.model_id); toast('Suggestion discarded. This car can go in the next Gemini batch.', 3000); route(); } }, 'Discard suggestion')));
     if (nameFlipIn && motionOn()) { card.classList.add('flipin'); card.style.animationDelay = `${rows.length * 120}ms`; }
     tick.addEventListener('change', () => card.classList.toggle('off', !tick.checked));
     if (!tick.checked) card.classList.add('off');
-    rows.push({ m, sg, nameIn, codeIn, tick });
+    rows.push({ m, sg, nameIn, codeIn, tick, isRedo, repColour, repNote });
     wrap.append(card);
   }
   const btn = h('button', { class: 'save', id: 'nameSaveAll', onclick: async () => {
@@ -2267,7 +2277,7 @@ async function nameList(cars, sugg, ref, models, inv, ids) {
     if (go.some(r => !r.nameIn.value.trim())) { toast('A ticked car has no name: type one or untick it', 3500, 'warn'); return; }
     if (!go.length) { toast('Nothing ticked', 2000, 'warn'); return; }
     btn.disabled = true; btn.textContent = 'Saving…';
-    for (const r of go) { const kept = r.m.display_name && r.nameIn.value.trim() === r.m.display_name; await applyName(r.m, r.nameIn.value.trim(), r.codeIn.value.trim(), kept ? { ...r.sg, name: r.m.display_name } : r.sg, ref, models, ids); nameDrafts.delete(r.m.model_id); }
+    for (const r of go) { const kept = r.m.display_name && r.nameIn.value.trim() === r.m.display_name; await applyName(r.m, r.nameIn.value.trim(), r.codeIn.value.trim(), kept ? { ...r.sg, name: r.m.display_name } : r.sg, ref, models, ids, r.isRedo ? { redo: true, colour: !!r.repColour?.checked, note: !!r.repNote?.checked } : {}); nameDrafts.delete(r.m.model_id); }
     nameAutoNext = true;
     toast(`Named ${plural(go.length, 'car', 'cars')} ✓${go.length < rows.length ? ` · ${rows.length - go.length} left for later` : ''}`, 3000);
     route(); autoSyncSoon();
@@ -2280,7 +2290,7 @@ async function nameList(cars, sugg, ref, models, inv, ids) {
   return wrap;
 }
 
-async function applyName(m, name, code, sg, ref, models, ids) {
+async function applyName(m, name, code, sg, ref, models, ids, redo = {}) {
   const brand = ref.brands.find(b => b.brand_id === m.brand_id);
   const ns = assignNamespace(brand, null);
   const patch = { display_name: name, product_code: code, product_code_cmp: codeCmp(code), code_namespace_type: ns.type, code_namespace_id: ns.id, namespace_status: ns.status };
@@ -2291,8 +2301,15 @@ async function applyName(m, name, code, sg, ref, models, ids) {
     if (r.status === 'duplicate') toast(`Same code as "${r.exact[0].display_name || r.exact[0].product_code}". Check both in the Garage.`, 5000, 'warn');
   }
   const fam = familyFrom(sg?.colour);
-  if (fam && !m.colour_family) { patch.colour_family = fam; patch.colour_name = sg.colour; }
-  if (sg?.carNote && !m.car_note && m.car_note_source !== 'hidden') { patch.car_note = sg.carNote; patch.car_note_source = 'gemini'; }
+  if (redo.redo) { // B picked on the check page; every replaced value is logged
+    if (name !== (m.display_name || '')) await store.logChange('models', m.model_id, 'display_name', m.display_name, name, 'redo with Gemini');
+    if (redo.colour && fam && fam !== m.colour_family) { await store.logChange('models', m.model_id, 'colour_family', m.colour_family, fam, 'redo with Gemini'); patch.colour_family = fam; patch.colour_name = sg.colour; }
+    if (redo.note && sg?.carNote && sg.carNote !== m.car_note) { await store.logChange('models', m.model_id, 'car_note', m.car_note, sg.carNote, 'redo with Gemini'); patch.car_note = sg.carNote; patch.car_note_source = 'gemini'; }
+    const rd = { ...(await meta.get('aiRedo', {})) }; delete rd[m.model_id]; await meta.set('aiRedo', rd);
+  } else {
+    if (fam && !m.colour_family) { patch.colour_family = fam; patch.colour_name = sg.colour; }
+    if (sg?.carNote && !m.car_note && m.car_note_source !== 'hidden') { patch.car_note = sg.carNote; patch.car_note_source = 'gemini'; }
+  }
   // Imported with "brands later": take the brand Gemini read, only when exactly one of B's brands is in it
   if (!m.brand_id && sg?.brand) {
     const hits = ref.brands.filter(b => normName(b.name).length >= 2 && normName(sg.brand).includes(normName(b.name)));
@@ -2324,7 +2341,9 @@ async function renderName(v) {
   const incomplete = live.filter(m => String(m.display_name || '').trim() && !asked[m.model_id] && (
     (!String(m.product_code || '').trim() && m.code_absent !== 'yes') || (!m.colour_family && !readings.get(m.model_id)?.family) || (!m.car_note && m.car_note_source !== 'hidden' && !readings.get(m.model_id)?.note)))
     .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
-  const todo = [...nameless, ...incomplete];
+  const redoMap = await meta.get('aiRedo', {});
+  const redoCars = live.filter(m => redoMap[m.model_id] && String(m.display_name || '').trim()).sort((a, b) => String(redoMap[a.model_id]).localeCompare(String(redoMap[b.model_id])));
+  const todo = [...nameless, ...redoCars, ...incomplete.filter(m => !redoMap[m.model_id])];
   v.append(h('div', { class: 'row' }, h('h2', {}, 'Name them'), h('div', { class: 'muted', style: 'text-align:right' }, [nameless.length ? `${plural(nameless.length, 'box needs', 'boxes need')} a name` : '', incomplete.length ? `${plural(incomplete.length, 'named car misses', 'named cars miss')} a code, colour or note` : ''].filter(Boolean).join(' · '))));
   const scoreCard = await geminiScoreCard(ref);
   // Cars Gemini already tried that still have no product code (B, 28 Nov): ask again, or type it from the box
@@ -2892,6 +2911,21 @@ async function renderItem(v, modelId) {
     h('button', { type: 'button', class: 'quiet small', onclick: () => { const d = $('#pdpDetails'); if (d) { d.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => d.querySelector('input')?.focus({ preventScroll: true }), 450); } } }, icon('edit'), 'Edit details'),
     owned.length ? h('button', { type: 'button', class: `quiet small ${moveBoxFor === modelId ? 'on' : ''}`, 'aria-expanded': moveBoxFor === modelId ? 'true' : 'false', onclick: () => { moveBoxFor = moveBoxFor === modelId ? null : modelId; route(); } }, icon('box'), 'Move box') : null,
     h('button', { type: 'button', class: 'ghost small', onclick: archiveModel }, icon('trash'), 'Remove')));
+  // Redo with Gemini (B, 29 Nov): a saved car goes back into the next Gemini round; the check page shows Gemini's new
+  // name, code, colour and note next to the saved ones, and B picks what replaces what. Nothing changes until Save.
+  if (!m.deleted_at) {
+    const redo = await meta.get('aiRedo', {});
+    v.append(redo[modelId]
+      ? h('div', { class: 'row redorow', style: 'align-items:center;margin-top:8px' }, h('span', { class: 'muted small', style: 'flex:1' }, '✨ In your next Gemini round'),
+          h('button', { type: 'button', class: 'small', onclick: () => { location.hash = '#/name'; } }, 'Go to Name'),
+          h('button', { type: 'button', class: 'ghost small', onclick: async () => { const r = { ...(await meta.get('aiRedo', {})) }; delete r[modelId]; await meta.set('aiRedo', r); const sg = { ...(await meta.get('aiSuggest', {})) }; delete sg[modelId]; await meta.set('aiSuggest', sg); toast('Taken out of the Gemini round'); route(); } }, 'Cancel'))
+      : h('button', { type: 'button', class: 'quiet small redobtn', style: 'margin-top:8px', onclick: async () => {
+          const r = { ...(await meta.get('aiRedo', {})) }; r[modelId] = store.nowIso(); await meta.set('aiRedo', r);
+          const a = { ...(await meta.get('aiAsked', {})) }; delete a[modelId]; await meta.set('aiAsked', a);
+          const sg = { ...(await meta.get('aiSuggest', {})) }; delete sg[modelId]; await meta.set('aiSuggest', sg);
+          toast('Goes in your next Gemini round. Nothing changes until you save.', 3500); location.hash = '#/name';
+        } }, '✨ Redo with Gemini'));
+  }
   // Move to another storage box (B, 24 Nov): pick an existing box, a new one, or none. One row per copy when there are several.
   if (!m.deleted_at && moveBoxFor === modelId && owned.length) {
     const [used, names] = await Promise.all([boxesInUse(), boxNames()]);

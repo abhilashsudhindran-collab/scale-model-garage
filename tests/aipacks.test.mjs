@@ -26,6 +26,9 @@ eq(single[0].notes.some(t => /pack or set/.test(t)), false, 'single cars are not
 // Two different codes for one pack: not guessed
 const two = parseAnswer(`| Box | Car name | Year | Product code | Brand | Colour | Note |\n|---|---|---|---|---|---|---|\n| Box 1 | Car A | - | HKF58 | Hot Wheels | Red | - |\n| Box 1 | Car B | - | HKF59 | Hot Wheels | Blue | - |`, 1).items;
 eq([two[0].name, two[0].code], ['Car A & Car B', ''], 'two different codes for one pack → no code, note');
+// One box only: "HBL96 / HKF30" can't be told apart → no code, note
+const one = parseAnswer(`| Box | Car name | Year | Product code | Brand | Colour | Note |\n|---|---|---|---|---|---|---|\n| Box 1 | Car A | - | HBL96 / HKF30 | Hot Wheels | Red | - |\n| Box 1 | Car B | - | HBL96 / HKF30 | Hot Wheels | Blue | - |`, 1).items;
+eq([one[0].code, one[0].notes.some(t => /two codes \(HBL96, HKF30\)/.test(t))], ['', true], 'one box with two codes: not guessed');
 // Prompt asks for one row per box
 eq(PROMPT_VERSION, 'names-v9', 'prompt version');
 eq(buildPrompt([{}]).includes('still ONE row for that box'), true, 'prompt explains packs');
