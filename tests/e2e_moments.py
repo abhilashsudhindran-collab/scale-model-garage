@@ -75,7 +75,7 @@ def main():
         page.wait_for_timeout(1900)
         check(page.locator('#status .lights').count() == 0 and 'All synced' in page.inner_text('#status'), 'lights clear back to "All synced"')
         # Off switch
-        page.goto(base + '#/settings'); page.locator('.card:has(h3:text("Look")) .chip', has_text='Off').click(); page.wait_for_timeout(300)
+        page.goto(base + '#/settings'); page.locator('.card:has(h3:text("Look")) .chip', has_text='Off').first.click(); page.wait_for_timeout(300)
         page.goto(base + '#/'); page.fill('input[type=search]', 'Box 2'); page.wait_for_selector('.boxcard')
         page.get_by_role('button', name='Open again').click(); page.wait_for_timeout(300)
         page.get_by_role('button', name='📦 Mark as packed').click(); page.wait_for_timeout(600)
