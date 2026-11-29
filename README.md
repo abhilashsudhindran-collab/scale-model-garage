@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.73.1
+## Status: Stage 1 (quick-capture slice), version s1-0.73.2
+
+**s1-0.73.2 (29 Nov 2026): Redo with Gemini goes first, in a fresh batch.** After "Redo with Gemini" on a car, the share still held a batch prepared earlier, without that car (B's pasted instructions listed 10 other boxes). Now Redo (and Cancel) throws away a prepared batch that hasn't been shared, and redo cars go first in the next round, ahead of unnamed boxes. A batch already shared and waiting for Gemini's answer is not touched.
 
 **s1-0.73.1 (29 Nov 2026): no more waiting on "Saving…" after Gemini; photos prepared faster.** After Save on the check page, the button stayed on "Saving…" while the next boxes' photos were prepared (B's screenshots). Now the page comes back as soon as the names are saved and the photos are got ready in the background ("Getting the next N boxes ready…"), then the share button appears. Also: (1) The photos of up to 4 boxes are fetched at the same time; the barcode-side copies usually come from Drive (the phone frees them after a sync) and were downloaded one after another. (2) In combined mode each half is enhanced right on the combined picture, so every photo is decoded and saved as a JPEG once instead of twice. Same pictures go to Gemini. Measured on desktop: 10 boxes with photos on the phone about 2.1 s → 1.3 s; with photo reading slowed to 1.5 s each (like downloads), 6 boxes were ready about 3.3 s after Save instead of ~18 s one after another. B's phone not measured.
 
