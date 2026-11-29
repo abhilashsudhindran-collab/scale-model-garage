@@ -32,7 +32,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
 
-export const APP_VERSION = 's1-0.67.0';
+export const APP_VERSION = 's1-0.68.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -2222,7 +2222,7 @@ async function nameList(cars, sugg, ref, models, inv, ids) {
   };
   const redoNow = await meta.get('aiRedo', {});
   for (const m of cars) {
-    const sg = sugg[m.model_id];
+    let sg = sugg[m.model_id];
     const brand = ref.brands.find(b => b.brand_id === m.brand_id);
     const ph = photos.filter(p => p.model_id === m.model_id && !p.deleted_at);
     const front = ph.find(p => p.photo_id === m.primary_photo_id) || ph.find(p => p.shot_role === 'box_front') || ph[0];
@@ -2237,6 +2237,10 @@ async function nameList(cars, sugg, ref, models, inv, ids) {
     const flip = rear ? h('button', { type: 'button', class: 'ghost small nl-flip', onclick: () => { showing = showing === 'front' ? 'rear' : 'front'; flip.textContent = showing === 'front' ? 'See barcode photo' : 'See front'; photoUrl(showing === 'front' ? front : rear, 'display').then(u => { if (u) img.src = u; }); } }, 'See back') : null;
     const dr = nameDrafts.get(m.model_id) || {};
     const isRedo = !!redoNow[m.model_id];
+    // A Gemini code already saved on another car (B, 29 Nov: "HBL96", a series code, already on the Morris Mini pack)
+    // isn't pre-filled: it may be a series code, or the same car (then +1 / merge). B decides.
+    const takenBy = sg.code ? liveModels.find(x => x.model_id !== m.model_id && codeCmp(x.product_code) === codeCmp(sg.code)) : null;
+    if (takenBy) sg = { ...sg, code: '', notes: [`Gemini read ${sg.code}, which is already on ${takenBy.display_name || 'another car'}. A series code? Type this box's own code. The same car? Use ＋1 or merge instead.`, ...(sg.notes || [])] };
     const nameIn = h('input', { value: dr.name ?? (isRedo ? (sg.name || m.display_name || '') : (m.display_name || sg.name || '')), 'aria-label': 'Name', autocapitalize: 'words' });
     const codeIn = h('input', { value: dr.code ?? (isRedo ? (sg.code || m.product_code || '') : (m.product_code || sg.code || '')), 'aria-label': 'Product code', autocapitalize: 'characters', placeholder: 'Code (optional)' });
     const tick = h('input', { type: 'checkbox', checked: dr.tick === false ? undefined : true, 'aria-label': 'Save this one' });

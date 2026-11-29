@@ -46,7 +46,8 @@ def main():
         check(rows.nth(0).locator('.nl-pair img').count() == 2, 'front and back side by side')
         t = [rows.nth(k).locator('.nl-checks').inner_text() for k in range(4)]
         for k, x in enumerate(t): print(f'   row {k}:', x.replace('\n', ' | '))
-        check('already in your garage: Owned car 4' in t[0], 'code already in the garage is flagged before saving')
+        # s1-0.68.0: a Gemini code already on another car is not pre-filled; the note names that car
+        check(rows.nth(0).locator('input[aria-label="Product code"]').input_value() == '' and 'already on Owned car 4' in rows.nth(0).inner_text(), 'code already in the garage: not pre-filled, flagged before saving')
         check('looks like your other' in t[1], 'normal code: looks like your other codes')
         check('Unusual for your' in t[2] and 'MGT0000' in t[2], 'odd code shape flagged with an example from your own codes')
         check('also on Owned car 4' in t[3], 'barcode shared with another car is flagged')

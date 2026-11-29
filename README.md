@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.67.0
+## Status: Stage 1 (quick-capture slice), version s1-0.68.0
+
+**s1-0.68.0 (29 Nov 2026): series codes from Gemini.** Gemini kept giving the Hot Wheels series code (HBL96) instead of the pack's own code. On the check page a Gemini code that is already saved on another car is no longer pre-filled; a note names that car (a series code? type this box's own code; the same car? use ＋1 or merge). The pack note now lists both car names, since the name box is too narrow to show them. Prompt names-v10 tells Gemini where the series code is (next to the hanger hole, "Asst.") and where the own code is (small on the back, often with a dash suffix like JKY27-4B10), and to write - if it can only see the series code.
 
 **s1-0.67.0 (29 Nov 2026): Redo with Gemini.** Any saved car can go back into the next Gemini round from its car page ("✨ Redo with Gemini"; Cancel takes it out). It's sent without its saved name, for a fresh reading. On the check page Gemini's new name and code are pre-filled with the saved ones shown beside them, and the colour and note are replaced only when ticked (ticked when Gemini's differ). Nothing changes until Save; replaced values are logged. Also: when Gemini gives two codes for one box and the app can't tell which is the series code (e.g. only one box in the round), it leaves the code empty and says so instead of guessing.
 
