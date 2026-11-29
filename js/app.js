@@ -32,7 +32,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
 
-export const APP_VERSION = 's1-0.62.0';
+export const APP_VERSION = 's1-0.63.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -233,6 +233,16 @@ document.addEventListener('visibilitychange', async () => {
   if (document.hidden || isSyncing() || syncBusy || !navigator.onLine || !hasToken()) return;
   const p = await store.pendingSummary(); if (p.boxes || p.other) autoSyncSoon();
 });
+// Gemini round (B, 29 Nov): after sharing, and every time you come back to the app from Gemini while its reply is
+// still to paste, the page jumps to the paste box instead of leaving you where you were.
+let pasteJump = false;
+function showPasteBox() {
+  const card = document.querySelector('.aicard:has(.pastehint)');
+  if (!card || document.activeElement?.closest?.('.aicard')) return false;
+  card.scrollIntoView({ block: 'start', behavior: motionOn() ? 'smooth' : 'auto' });
+  return true;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && location.hash.startsWith('#/name')) setTimeout(showPasteBox, 150); });
 let autoTimer = null;
 function autoSyncSoon() { if (helperInfo) return; clearTimeout(autoTimer); autoTimer = setTimeout(() => { if (navigator.onLine && hasToken()) runSync(false); }, 2500); }
 
@@ -2364,7 +2374,7 @@ async function renderName(v) {
         }
         const log = await store.create('ai_log', { ai_log_id: aiPrep.batchId, capture_session_id: aiPrep.batchId, ai_tool: 'gemini_or_claude_app (copy-paste)', prompt_version: PROMPT_VERSION + (aiPrep.combined ? COMBINED_SUFFIX : ''), input_photo_ids: aiPrep.photoIds.join(','), processed_at: store.nowIso() });
         await meta.set('aiBatch', { logId: log.ai_log_id, ids: aiPrep.ids, mode: aiPrep.mode, prompt: aiPrep.prompt });
-        aiPrep = null; toast(copied ? 'Shared ✓ If the instructions are missing, paste them (already copied).' : 'Shared', 4000); route();
+        aiPrep = null; pasteJump = true; toast(copied ? 'Shared ✓ If the instructions are missing, paste them (already copied).' : 'Shared', 4000); route();
       } }, canFiles ? 'Share to Gemini or Claude' : 'Copy instructions and get the photos'),
       h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: async () => { toast(await copyText(aiPrep.prompt) ? 'Instructions copied' : 'Could not copy', 2000); } }, 'Copy the instructions only'),
       h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: () => { aiPrep = null; route(); } }, 'Cancel'));
@@ -2388,6 +2398,7 @@ async function renderName(v) {
   }
   if (batch?.mode === 'extras' || aiPrep?.mode === 'extras') aiCard.querySelector('h3').textContent = '🎉 Notes & colours from Gemini';
   v.append(aiCard);
+  if (batch && pasteJump) { pasteJump = false; setTimeout(showPasteBox, 120); }
   if (!todo.length) { if (scoreCard) v.append(scoreCard); return; }
 
   // Check all suggestions on one page (faster rounds, 25 Nov): one look per car, one Save for the batch.
@@ -2447,7 +2458,9 @@ async function renderName(v) {
   nameIn.addEventListener('input', () => $('#nameSave')?.classList.toggle('quiet', !nameIn.value.trim()));
   // (Notes & colours now come in the same Gemini round as names and codes, s1-0.39.0)
   if (scoreCard) v.append(scoreCard);
-  setTimeout(() => nameIn.focus(), 50);
+  // While a Gemini round is on (photos ready to share, or a reply waiting to paste) the name box doesn't grab focus:
+  // focusing it scrolled the page down past the paste box (B, 29 Nov screenshot).
+  if (!batch && !aiPrep) setTimeout(() => nameIn.focus(), 50);
 }
 
 async function savePhotoRecords(modelId, photos) {
