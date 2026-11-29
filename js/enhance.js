@@ -56,14 +56,17 @@ export function svgFilter(p) {
 export function applyToImageData(img, p, { sharpen = 0.35 } = {}) {
   const { data, width: w, height: h } = img, t = transfer(p);
   const lut = t.map(c => { const a = new Uint8ClampedArray(256); for (let v = 0; v < 256; v++) { const y = clamp(v / 255 * c.slope + c.intercept, 0, 1); a[v] = Math.round(Math.pow(y, c.gamma) * 255); } return a; });
-  for (let i = 0; i < data.length; i += 4) { data[i] = lut[0][data[i]]; data[i + 1] = lut[1][data[i + 1]]; data[i + 2] = lut[2][data[i + 2]]; }
+  const [l0, l1, l2] = lut;
+  for (let i = 0; i < data.length; i += 4) { data[i] = l0[data[i]]; data[i + 1] = l1[data[i + 1]]; data[i + 2] = l2[data[i + 2]]; }
   if (sharpen > 0 && w > 2 && h > 2) {
-    const src = new Uint8ClampedArray(data);
-    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
-      const i = (y * w + x) * 4;
-      for (let c = 0; c < 3; c++) {
-        const blur = (src[i - 4 + c] + src[i + 4 + c] + src[i - w * 4 + c] + src[i + w * 4 + c]) / 4;
-        data[i + c] = src[i + c] + sharpen * (src[i + c] - blur);
+    // Unsharp mask on the 4 neighbours, written out per channel. The array clamps every value to 0-255 on write.
+    const src = new Uint8ClampedArray(data), W = w * 4, k = sharpen, q = sharpen / 4;
+    for (let y = 1; y < h - 1; y++) {
+      let i = (y * w + 1) * 4;
+      for (let x = 1; x < w - 1; x++, i += 4) {
+        let v = src[i]; data[i] = v + k * v - q * (src[i - 4] + src[i + 4] + src[i - W] + src[i + W]);
+        v = src[i + 1]; data[i + 1] = v + k * v - q * (src[i - 3] + src[i + 5] + src[i + 1 - W] + src[i + 1 + W]);
+        v = src[i + 2]; data[i + 2] = v + k * v - q * (src[i - 2] + src[i + 6] + src[i + 2 - W] + src[i + 2 + W]);
       }
     }
   }

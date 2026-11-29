@@ -33,7 +33,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
 
-export const APP_VERSION = 's1-0.73.0';
+export const APP_VERSION = 's1-0.73.1';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -126,16 +126,21 @@ function applyEnhance(img) {
 const reEnhanceAll = () => document.querySelectorAll('img').forEach(applyEnhance);
 document.addEventListener('load', (e) => applyEnhance(e.target), true);
 // The photo files sent to Gemini get the same correction applied to their pixels, plus light sharpening.
+const enhanceFor = (pid) => enhanceOn() && !enhanceOffSet().has(pid);
+// Enhance one part of a canvas in place (the photo drawn at x, y, w, h), with settings worked out from that part.
+function enhanceRegion(g, x, y, w, hh) {
+  const sw = 64, sh = Math.max(1, Math.round(64 * hh / w));
+  const sc = document.createElement('canvas'); sc.width = sw; sc.height = sh; sc.getContext('2d').drawImage(g.canvas, x, y, w, hh, 0, 0, sw, sh);
+  const pr = enhanceParams(sc.getContext('2d').getImageData(0, 0, sw, sh).data, { tint: enhanceTint() }) || { lo: 0, gain: 1, wb: [1, 1, 1], gamma: 1, contrast: 1 };
+  g.putImageData(applyToImageData(g.getImageData(x, y, w, hh), pr), x, y);
+}
 async function enhancedFile(blob, pid, name) {
-  if (!enhanceOn() || enhanceOffSet().has(pid) || typeof createImageBitmap !== 'function') return null;
+  if (!enhanceFor(pid) || typeof createImageBitmap !== 'function') return null;
   try {
     const bm = await createImageBitmap(blob);
-    const sw = 64, sh = Math.max(1, Math.round(64 * bm.height / bm.width));
-    const sc = document.createElement('canvas'); sc.width = sw; sc.height = sh; sc.getContext('2d').drawImage(bm, 0, 0, sw, sh);
-    const pr = enhanceParams(sc.getContext('2d').getImageData(0, 0, sw, sh).data, { tint: enhanceTint() }) || { lo: 0, gain: 1, wb: [1, 1, 1], gamma: 1, contrast: 1 };
     const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height;
-    const g = c.getContext('2d'); g.drawImage(bm, 0, 0);
-    g.putImageData(applyToImageData(g.getImageData(0, 0, c.width, c.height), pr), 0, 0);
+    const g = c.getContext('2d'); g.drawImage(bm, 0, 0); bm.close?.();
+    enhanceRegion(g, 0, 0, c.width, c.height);
     const out = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
     return out ? new File([out], name, { type: 'image/jpeg' }) : null;
   } catch (e) { console.warn('enhance for Gemini', e); return null; }
@@ -2129,10 +2134,10 @@ function inBackground(task, onDone) {
 // swallows a tap (found by a test on 29 Nov).
 let lastTouch = 0;
 document.addEventListener('pointerdown', () => { lastTouch = Date.now(); }, true);
-function quietRoute() {
+function quietRoute(page = '#/run') {
   const wait = 700 - (Date.now() - lastTouch);
-  if (wait > 0) { setTimeout(quietRoute, wait + 50); return; }
-  if (location.hash.startsWith('#/run')) route();
+  if (wait > 0) { setTimeout(() => quietRoute(page), wait + 50); return; }
+  if (location.hash.startsWith(page)) route();
 }
 async function addSidePhoto(modelId, role) {
   const [f] = await pickPhoto({ camera: true }); if (!f) return null;
@@ -2201,6 +2206,20 @@ const nameSkipped = new Set();
 // Only display copies (no location data) are shared; originals never leave Drive. The pasted answer is
 // untrusted text: parsed and validated in ai.js, used only to pre-fill fields; B saves each one himself.
 let aiPrep = null; // { batchId, ids, files, prompt } prepared in memory for the share tap
+// s1-0.73.1 (B, 29 Nov: "Saving…" stayed for a long time after Save): the next boxes' photos are prepared in the
+// background. The page comes back as soon as the names are saved; the share button appears when the photos are ready.
+let aiPreparing = null;
+function prepareInBackground(list, ref) {
+  if (aiPreparing) return aiPreparing;
+  aiPreparing = prepareAiBatch(list, ref)
+    .then(r => {
+      if (r.combined !== aiCombine()) { nameAutoNext = true; return; } // the photo mode was switched meanwhile: prepare again
+      aiPrep = r.ids.length ? r : null; if (!r.ids.length) toast('No photos found to send', 3000, 'warn');
+    },
+      e => toast(`Photos not prepared: ${e.message}`, 4000, 'bad'))
+    .finally(() => { aiPreparing = null; quietRoute('#/name'); });
+  return aiPreparing;
+}
 // Suggestions read by an older version of the reader are read again from the raw answer kept in AI_LOG
 // (B, 24 Nov: wrong suggestions from out-of-order Gemini replies would otherwise stay on those cars).
 const READER_VERSION = 7; // 7: code copied with its printed suffix (JKY27-4B10 → code + second code), s1-0.69.0 // 6: packs (one row per car, same box) become one entry; series code dropped from "HBL96 / HKF58" (B, 29 Nov) // 5: "Item" = box column; same code on 2 boxes = assortment (B, 24 Nov 23:01) // 4: tables read by their headings (B's real Gemini reply, 24 Nov 22:47) // 3: "1995 Presentation" is not a code; barcode digits dropped (B, 24 Nov 22:38)
@@ -2306,10 +2325,15 @@ async function geminiScoreCard(ref) {
     h('p', { class: 'muted small' }, `Counts the ${plural(sc.n, 'car', 'cars')} you named from a Gemini answer, comparing Gemini's reply (read with today's reader) with what you saved.`));
 }
 const aiState = async () => ({ batch: await meta.get('aiBatch', null), sugg: await meta.get('aiSuggest', {}) });
-async function photoFileFor(p, name) {
+// The display copy of a photo: on the phone, or fetched from Drive (barcode-side copies are freed after a sync).
+async function photoBlobFor(p) {
   let b = await blobs.get(`${p.photo_id}:display`);
   if (!b && p.display_file_id && navigator.onLine && hasToken()) { try { b = await drive.download(p.display_file_id); } catch (e) { console.warn('display download', e.message); } }
   if (!b) b = await blobs.get(`${p.photo_id}:thumb`);
+  return b || null;
+}
+async function photoFileFor(p, name, blob) {
+  const b = blob || await photoBlobFor(p);
   if (!b) return null;
   return (await enhancedFile(b, p.photo_id, name)) || new File([b], name, { type: 'image/jpeg' });
 }
@@ -2325,7 +2349,9 @@ function combineChips() {
 const batchSize = () => (aiCombine() ? MAX_BATCH_COMBINED : MAX_BATCH);
 // Front on the left, back on the right, same height (up to the display copy's 1600 px), one JPEG. No location data
 // (made from the display copies, which have none).
-async function combinePair(frontFile, rearFile, name) {
+// s1-0.73.1 (B, 29 Nov: "it takes a while to prepare the photos"): each half is enhanced right on the combined
+// picture, so every photo is decoded once and the result saved as a JPEG once (it was saved, reopened and saved again).
+async function combinePair(frontFile, rearFile, name, enh = [false, false]) {
   const [a, b] = await Promise.all([createImageBitmap(frontFile), createImageBitmap(rearFile)]);
   const H = Math.min(1600, Math.max(a.height, b.height));
   const wa = Math.round(a.width * H / a.height), wb = Math.round(b.width * H / b.height), gap = 16;
@@ -2333,6 +2359,7 @@ async function combinePair(frontFile, rearFile, name) {
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
   g.drawImage(a, 0, 0, wa, H); g.drawImage(b, wa + gap, 0, wb, H);
   a.close?.(); b.close?.();
+  try { if (enh[0]) enhanceRegion(g, 0, 0, wa, H); if (enh[1]) enhanceRegion(g, wa + gap, 0, wb, H); } catch (e) { console.warn('enhance for Gemini', e); }
   const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
   return new File([blob], name, { type: 'image/jpeg' });
 }
@@ -2342,18 +2369,30 @@ async function prepareAiBatch(todo, ref, { extras = false } = {}) {
   const photos = await store.list('photos');
   const redo = await meta.get('aiRedo', {}); // redo cars go without their saved name, for a fresh reading
   const files = [], boxes = [], ids = [], photoIds = [];
-  for (const m of pick) {
+  const plan = pick.map(m => {
     const mine = photos.filter(p => p.model_id === m.model_id);
     const front = mine.find(p => p.photo_id === m.primary_photo_id) || mine.find(p => p.shot_role === 'box_front');
     // A Code close-up (s1-0.69.0) is sent instead of the whole back: one big, clear code reads far better
     const codeShot = mine.filter(p => p.shot_role === 'label' && !p.deleted_at).sort((a, b) => String(b.captured_at || b.created_at || '').localeCompare(String(a.captured_at || a.created_at || '')))[0];
-    const rear = codeShot || mine.find(p => p.shot_role === 'box_rear');
+    return { m, front, codeShot, rear: codeShot || mine.find(p => p.shot_role === 'box_rear') };
+  });
+  // s1-0.73.1: the photos of up to 4 boxes are fetched at the same time (barcode-side copies usually come from Drive,
+  // which took one download after another); the boxes are then put together in their order.
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(4, plan.length) }, async () => {
+    while (next < plan.length) { const x = plan[next++]; [x.fb, x.rb] = await Promise.all([x.front ? photoBlobFor(x.front) : null, x.rear ? photoBlobFor(x.rear) : null]); }
+  }));
+  for (const { m, front, codeShot, rear, fb, rb } of plan) {
+    if (!fb) continue; // a box without a usable photo can't be read
     const k = ids.length + 1;
-    const ff = front && await photoFileFor(front, `box${k}-front.jpg`);
-    const rf = rear && await photoFileFor(rear, `box${k}-back.jpg`);
-    if (!ff) continue; // a box without a usable photo can't be read
-    if (combined) files.push(await combinePair(ff, rf || ff, `box${k}.jpg`)); else files.push(ff, rf || ff);
-    photoIds.push(front.photo_id, (rf ? rear : front).photo_id); ids.push(m.model_id); // pairs kept in AI_LOG either way
+    if (combined) {
+      const ff = new File([fb], `box${k}-front.jpg`, { type: 'image/jpeg' }), rf = rb ? new File([rb], `box${k}-back.jpg`, { type: 'image/jpeg' }) : ff;
+      files.push(await combinePair(ff, rf, `box${k}.jpg`, [enhanceFor(front.photo_id), enhanceFor((rb ? rear : front).photo_id)]));
+    } else {
+      const ff = await photoFileFor(front, `box${k}-front.jpg`, fb), rf = rb ? await photoFileFor(rear, `box${k}-back.jpg`, rb) : ff;
+      files.push(ff, rf);
+    }
+    photoIds.push(front.photo_id, (rb ? rear : front).photo_id); ids.push(m.model_id); // pairs kept in AI_LOG either way
     boxes.push({ brand: ref.brands.find(b => b.brand_id === m.brand_id)?.name, scale: ref.scales.find(x => x.scale_id === m.scale_id)?.label, name: redo[m.model_id] ? '' : (m.display_name || ''), codeShot: !!codeShot });
   }
   return { batchId: newId('ai_log'), ids, files, photoIds, combined, mode: extras ? 'extras' : 'names', prompt: buildPrompt(boxes, { extras, combined }) };
@@ -2635,21 +2674,13 @@ async function renderName(v) {
       h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: () => { aiPrep = null; route(); } }, 'Cancel'));
   } else {
     const left = todo.filter(x => !sugg[x.model_id]);
-    if (nameAutoNext && left.length) { // straight after "Save all": the next photos are got ready without a tap
-      nameAutoNext = false;
-      aiPrep = await prepareAiBatch(left, ref);
-      if (aiPrep.ids.length) { route(); return; }
-      aiPrep = null;
-    }
+    if (nameAutoNext && left.length) prepareInBackground(left, ref); // straight after "Save all": the next photos are got ready without a tap
     nameAutoNext = false;
+    const nNext = Math.min(batchSize(), left.length) || 0;
     aiCard.append(h('p', { class: 'muted' }, nSugg ? `${plural(nSugg, 'box has', 'boxes have')} an AI suggestion waiting below.` : 'One round: share the photos, paste Gemini\'s answer, check, save. Each car gets its name, code, colour and note together; nothing is saved until you check it.'),
       combineChips(),
-      h('button', { type: 'button', class: nSugg ? 'quiet wide' : 'wide', onclick: async (e) => {
-        e.target.disabled = true; e.target.textContent = 'Preparing photos…';
-        aiPrep = await prepareAiBatch(todo.filter(x => !sugg[x.model_id]), ref);
-        if (!aiPrep.ids.length) { aiPrep = null; toast('No photos found to send', 3000, 'warn'); }
-        route();
-      } }, `Do the next ${plural(Math.min(batchSize(), todo.filter(x => !sugg[x.model_id]).length) || 0, 'box', 'boxes')} with Gemini`));
+      aiPreparing ? h('button', { type: 'button', class: 'wide aiprepping', disabled: true, 'aria-busy': 'true' }, `Getting the next ${plural(nNext, 'box', 'boxes')} ready…`)
+        : h('button', { type: 'button', class: nSugg ? 'quiet wide' : 'wide', onclick: () => { prepareInBackground(left, ref); route(); } }, `Do the next ${plural(nNext, 'box', 'boxes')} with Gemini`));
   }
   if (batch?.mode === 'extras' || aiPrep?.mode === 'extras') aiCard.querySelector('h3').textContent = '🎉 Notes & colours from Gemini';
   v.append(aiCard);
