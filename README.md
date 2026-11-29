@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.72.1
+## Status: Stage 1 (quick-capture slice), version s1-0.72.2
+
+**s1-0.72.2 (29 Nov 2026): full-screen photos and quicker saving on the naming check.** Tapping a photo on the Gemini check page opened it small (B's screenshot). It now opens full screen: tap to zoom in and drag to look around, tap again to fit, Front/Barcode buttons to switch, × or Back to close. Also: saving after Gemini froze (B's screenshot): every write (about 8 per car) made the sync pill recount the whole collection; writes close together now share one recount (Save 10 on a 450-car test garage, desktop: 0.86 s → 0.24 s; phone not measured). Fixed: "No barcode read" showed even when a barcode had been scanned.
 
 **s1-0.72.1 (29 Nov 2026): quicker after the barcode photo.** After the barcode photo the app used to prepare the photo, then read the barcode, then write a safety copy and delete it again a moment later when the car saved. Now the barcode is read while the photo is prepared, the throwaway copy is skipped (it is still written if the run stops to ask, e.g. the brand), and a "Reading the barcode and saving car N…" line shows where the next button will appear. The camera app's own hand-back time is outside the app.
 
