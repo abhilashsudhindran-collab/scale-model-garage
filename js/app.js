@@ -33,7 +33,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
 
-export const APP_VERSION = 's1-0.71.1';
+export const APP_VERSION = 's1-0.72.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -1884,20 +1884,47 @@ async function renderRun(v) {
   const say = h('p', { class: 'muted', id: 'runSay' });
   v.append(h('div', { class: 'runhead' }, h('b', {}, `Car ${cap.count + 1} of this run`), ` · ${brand ? brand.name : 'brand after photos'} · ${scale ? scale.label : 'scale after photos'}${cap.box ? ` · Box ${cap.box}` : ''}`));
   // Extra sides (B, 28 Nov): optional photos of the car just saved, before the next car is started
+  // The car just saved, as tiles (s1-0.72.0, B 29 Nov): every photo of it so far; tap one to retake or remove it.
+  // Shown until the next car's first photo; then it shrinks to one line.
+  const lastPhotos = runLast ? (await store.list('photos')).filter(p => p.model_id === runLast.id && !p.deleted_at)
+    .sort((a, b) => (['box_front', 'box_rear'].indexOf(a.shot_role) + 1 || 9) - (['box_front', 'box_rear'].indexOf(b.shot_role) + 1 || 9) || String(a.captured_at || a.created_at || '').localeCompare(String(b.captured_at || b.created_at || ''))) : [];
+  if (runLast && lastPhotos.length && Object.keys(cap.photos).length) v.append(h('p', { class: 'muted small lastline' }, `${runLast.label[0].toUpperCase()}${runLast.label.slice(1)} saved ✓ · ${plural(lastPhotos.length, 'photo', 'photos')}${sidePending ? ` · saving ${plural(sidePending, 'more photo', 'more photos')}…` : ''}`));
+  if (runLast && lastPhotos.length && !Object.keys(cap.photos).length && !cap.runDecision) {
+    const strip = h('div', { class: 'shots lastset' });
+    for (const p of lastPhotos) {
+      const img = h('img', { alt: '' }); photoUrl(p).then(u => { if (u) img.src = u; });
+      const label = EXTRA_LABEL[p.shot_role] || SHOT_ROLES[p.shot_role]?.label || p.shot_role;
+      const short = { box_front: 'front', box_rear: 'barcode', box_art: 'box art', label: 'code close-up' }[p.shot_role] || label.toLowerCase();
+      const tile = h('button', { type: 'button', class: 'shot done', 'aria-label': `Retake or remove: ${short}`, onclick: () => {
+        const menu = h('div', { class: 'shotsel' },
+          h('button', { type: 'button', class: 'small', onclick: async () => { try { await retakeSavedPhoto(runLast.id, p, label); } catch (e) { toast(`Not retaken: ${e.message}`, 4000, 'bad'); } route(); } }, 'Retake'),
+          h('button', { type: 'button', class: 'small ghost', onclick: async () => { if (!confirm(`Remove the ${label} photo from ${runLast.label}?`)) return; await removeSavedPhoto(runLast.id, p); if (runLast.seqDone) runLast.seqDone = runLast.seqDone.filter(r => r !== p.shot_role); toast(`${label} removed`); route(); } }, 'Remove'),
+          h('button', { type: 'button', class: 'small ghost', onclick: () => menu.remove() }, 'Cancel'));
+        strip.querySelector('.shotsel')?.remove(); strip.after(menu);
+      } }, img, h('span', { class: 'cap' }, `${label} ✓`));
+      strip.append(tile);
+    }
+    v.append(h('div', { class: 'card lastcar' },
+      h('div', { class: 'small', style: 'font-weight:700' }, `${runLast.label[0].toUpperCase()}${runLast.label.slice(1)} · saved ✓`),
+      h('div', { class: 'muted small', style: 'margin:2px 0 8px' }, 'Tap a photo to retake or remove it. Next car starts with its Box front.'), strip,
+      sidePending ? h('div', { class: 'muted small sidesaving', style: 'margin-top:6px' }, `Saving ${plural(sidePending, 'photo', 'photos')}…`) : null));
+  } else if (runLast && sidePending && !Object.keys(cap.photos).length && !cap.runDecision) {
+    v.append(h('p', { class: 'muted small sidesaving' }, `${runLast.label[0].toUpperCase()}${runLast.label.slice(1)}: saving ${plural(sidePending, 'photo', 'photos')}…`));
+  }
   if (runLast && !Object.keys(cap.photos).length && !cap.runDecision) v.append(h('div', { class: 'card extras' },
     h('div', { class: 'small', style: 'font-weight:700' }, `＋ Another side of ${runLast.label}? (optional)`),
     h('div', { class: 'muted small', style: 'margin:2px 0 8px' }, 'Only if it shows something new: a car name, a small code (Code close-up: the code filling about a quarter of the photo; Gemini reads it instead of the whole back), damage. Plain box with just a logo? Take "Car inside": it becomes the main photo. Any photo can supply a missing barcode.'),
     h('div', { class: 'chips' }, EXTRA_SIDES.map(([role, label]) => h('button', { type: 'button', class: 'chip', onclick: async (e) => {
-      e.currentTarget.disabled = true;
+      e.currentTarget.disabled = true; runFocusNext = true;
       try { const r = await addSidePhoto(runLast.id, role); if (r) { runLast.extras = (runLast.extras || 0) + 1;
         if ((runLast.seqFrom === 'teach' || !runSeq().length) && EXTRA_LABEL[role]) { runLast.taken = [...(runLast.taken || []), role]; setRunSeq(runLast.taken); runLast.seqFrom = 'teach'; }
-        else if ((runSeq().includes(role))) runLast.seqDone = [...(runLast.seqDone || []), role]; toast(`${label} added to ${runLast.label}${role === 'car_inside' ? ' · now its main photo' : ''}${r.barcode ? ` · barcode ${r.barcode} read ✓` : ''}`, 3500); } }
+        else if ((runSeq().includes(role))) runLast.seqDone = [...(runLast.seqDone || []), role]; toast(`${label} added to ${runLast.label}${role === 'car_inside' ? ' · now its main photo' : ''}`, 2500); } }
       catch (err) { toast(`Photo not added: ${err.message}`, 4000, 'bad'); }
       route();
     } }, icon('camera'), label))),
     runLast.extras ? h('div', { class: 'muted small', style: 'margin-top:6px' }, `${plural(runLast.extras, 'extra photo', 'extra photos')} added ✓`) : null));
   v.append(h('a', { href: '#/import', class: 'btn ghost small importlink' }, '📥 Shot them with the camera app? Import from gallery'));
-  { const bc = boughtCard(); if (bc) v.append(bc); }
+  const runBought = boughtCard(); if (runBought) v.append(runBought);
   const strip = h('div', { class: 'shots' });
   for (const role of ['box_front', 'box_rear', ...(cap.sealed ? ['box_art'] : [])]) {
     const p = cap.photos[role];
@@ -1921,18 +1948,22 @@ async function renderRun(v) {
   if (seqPending.length) {
     const role = seqPending[0];
     v.append(h('button', { class: 'wide runshot seqshot', onclick: async (e) => {
-      e.currentTarget.disabled = true;
-      try { const r = await addSidePhoto(runLast.id, role); if (r) { runLast.seqDone = [...(runLast.seqDone || []), role]; runLast.extras = (runLast.extras || 0) + 1; toast(`${EXTRA_LABEL[role]} added to ${runLast.label}${r.barcode ? ` · barcode ${r.barcode} read ✓` : ''}`); } }
+      e.currentTarget.disabled = true; runFocusNext = true;
+      try { const r = await addSidePhoto(runLast.id, role); if (r) { runLast.seqDone = [...(runLast.seqDone || []), role]; runLast.extras = (runLast.extras || 0) + 1; toast(`${EXTRA_LABEL[role]} added to ${runLast.label}`, 2000); } }
       catch (err) { toast(`Photo not added: ${err.message}`, 4000, 'bad'); }
       route();
     } }, icon('camera'), `${EXTRA_LABEL[role]} of ${runLast.label}`),
-      h('button', { type: 'button', class: 'wide ghost', style: 'margin-top:8px', onclick: () => { runLast.seqSkip = true; route(); } }, `Skip ${seqPending.map(r => EXTRA_LABEL[r]).join(' and ')} for this car`));
+      h('button', { type: 'button', class: 'wide ghost', style: 'margin-top:8px', onclick: () => { runLast.seqSkip = true; runFocusNext = true; route(); } }, `Skip ${seqPending.map(r => EXTRA_LABEL[r]).join(' and ')} for this car`));
   }
   if (next && !cap.runDecision && !seqPending.length) {
-    v.append(h('button', { class: 'wide runshot', onclick: async () => { runSetOpen = false; if (await takeCapPhoto(next, (t) => { say.textContent = t; })) await afterRunPhoto(); } }, icon('camera'), SHOT_ROLES[next].label));
+    v.append(h('button', { class: 'wide runshot', onclick: async () => { runSetOpen = false; runFocusNext = true; if (await takeCapPhoto(next, (t) => { say.textContent = t; })) await afterRunPhoto(); } }, icon('camera'), SHOT_ROLES[next].label));
     if (next === 'box_art') v.append(h('button', { class: 'wide ghost', style: 'margin-top:8px', onclick: async () => { cap.artSkipped = true; await afterRunPhoto(); } }, 'Skip box art'));
   }
   v.append(strip);
+  // Layout (s1-0.72.0, B 29 Nov): the next button sits near the top; the car just done follows, then the photo tiles of
+  // the car in progress, then the extra-photo buttons, import and "just bought" below.
+  { const lc = v.querySelector('.card.lastcar'); if (lc) strip.before(lc);
+    for (const el of [runBought, v.querySelector('a.importlink'), v.querySelector('.card.extras')]) if (el && v.contains(el)) strip.after(el); }
   { const row = shotActionsRow(afterRunPhoto); if (row) v.append(row); }
   const nPhotos = Object.keys(cap.photos).length;
   if (nPhotos && !runSaving) v.append(h('div', { class: 'row shotacts' },
@@ -2005,6 +2036,8 @@ async function renderRun(v) {
   } }, `Undo last car (${runLast.label})`));
   v.append(h('p', { class: 'muted', style: 'margin-top:14px' }, h('a', { href: '#/name' }, 'Name the boxes from this run →')));
 
+  focusRunAction(v);
+
   async function afterRunPhoto() { runWork = afterRunPhotoInner(); await runWork; }
   async function afterRunPhotoInner() {
     const need = ['box_front', 'box_rear', ...(cap.sealed && !cap.artSkipped ? ['box_art'] : [])];
@@ -2023,8 +2056,77 @@ const EXTRA_SIDES = [['label', 'Code close-up'], ['car_inside', 'Car inside'], [
 const EXTRA_LABEL = Object.fromEntries(EXTRA_SIDES);
 const runSeq = () => { try { const v = JSON.parse(localStorage.getItem('smg.runSeq') || '[]'); return Array.isArray(v) ? v.filter(r => EXTRA_LABEL[r]) : []; } catch { return []; } };
 const setRunSeq = (roles) => { if (roles.length) localStorage.setItem('smg.runSeq', JSON.stringify([...new Set(roles)])); else localStorage.removeItem('smg.runSeq'); };
+// Retake a photo of a car already saved (s1-0.72.0, B 29 Nov): new photo in the same role, the old one removed
+// (hidden; a copy already in Drive stays there), main photo moved over, a missing barcode read from it. Logged.
+async function retakeSavedPhoto(modelId, old, label) {
+  const [f] = await pickPhoto({ camera: true }); if (!f) return null;
+  inBackground(() => saveRetake(modelId, old, f), (r) => toast(`${label} retaken${r?.barcode ? ` · barcode ${r.barcode} read ✓` : r?.dropped.length ? ' · no barcode read from the new photo (the old one was removed)' : ''}`, 3500));
+  return { queued: true };
+}
+async function saveRetake(modelId, given, f) {
+  const old = (await currentPhoto(modelId, given)) || given;
+  const prep = await preparePhoto(f);
+  const photoId = newId('photos');
+  const items = await savePhotoRecords(modelId, { [old.shot_role]: { photoId, prep, capturedAt: new Date().toISOString() } });
+  items[0].fields.is_primary = old.is_primary || 'no';
+  await store.createMany(items);
+  await store.archive('photos', old.photo_id);
+  if (!old.original_file_id) for (const vv of ['original', 'display', 'thumb']) await blobs.remove(`${old.photo_id}:${vv}`);
+  const m = await store.get('models', modelId);
+  if (m?.primary_photo_id === old.photo_id) await store.update('models', modelId, { primary_photo_id: photoId });
+  await store.logChange('photos', old.photo_id, 'deleted_at', '', `retaken as ${photoId}`, 'photo retaken in Photo run');
+  // A barcode read from the photo being replaced goes with it (it may be another box's), then the new photo is read.
+  // Typed or camera-scanned barcodes are never touched.
+  const fromOld = (await store.list('product_identifiers')).filter(i => i.model_id === modelId && i.identifier_type === 'barcode' && !i.deleted_at
+    && (i.evidence_photo_id === old.photo_id || (!i.evidence_photo_id && i.source === 'rear_photo' && old.shot_role === 'box_rear')));
+  for (const i of fromOld) { await store.archive('product_identifiers', i.identifier_id); await store.logChange('models', modelId, 'barcode', i.value_raw, '', 'its photo was retaken'); }
+  const barcode = await barcodeFromPhoto(modelId, f, photoId, old.shot_role);
+  autoSyncSoon();
+  return { photoId, barcode, dropped: fromOld.map(i => i.value_raw) };
+}
+// The tile may be a moment old (a retake finishing in the background): act on the car's current photo of that type.
+async function currentPhoto(modelId, old) {
+  const ps = (await store.list('photos')).filter(p => p.model_id === modelId && !p.deleted_at);
+  return ps.find(p => p.photo_id === old.photo_id) || ps.filter(p => p.shot_role === old.shot_role).sort((a, b) => String(b.captured_at || b.created_at || '').localeCompare(String(a.captured_at || a.created_at || '')))[0] || null;
+}
+async function removeSavedPhoto(modelId, given) {
+  const old = await currentPhoto(modelId, given); if (!old) return;
+  await store.archive('photos', old.photo_id);
+  if (!old.original_file_id) for (const vv of ['original', 'display', 'thumb']) await blobs.remove(`${old.photo_id}:${vv}`);
+  const m = await store.get('models', modelId);
+  if (m?.primary_photo_id === old.photo_id) {
+    const rest = (await store.list('photos')).filter(p => p.model_id === modelId && !p.deleted_at);
+    await store.update('models', modelId, { primary_photo_id: (rest.find(p => p.shot_role === 'box_front') || rest[0])?.photo_id || '' });
+  }
+  await store.logChange('photos', old.photo_id, 'deleted_at', '', 'removed', 'photo removed in Photo run');
+  autoSyncSoon();
+}
+// Extra photos are saved in the background (s1-0.72.0, B 29 Nov: the button stayed grey while each photo was prepared
+// and searched for a barcode). The camera returns and the next button is ready at once; photos are prepared, saved and
+// read for a barcode one at a time behind, with "Saving N photos…" shown until done.
+let sideChain = Promise.resolve(), sidePending = 0;
+function inBackground(task, onDone) {
+  sidePending++;
+  sideChain = sideChain.then(task).then(r => { try { onDone?.(r); } catch {} }, e => toast(`Photo not saved: ${e.message}`, 4000, 'bad'))
+    .finally(() => { sidePending--; if (location.hash.startsWith('#/run')) quietRoute(); });
+  return sideChain;
+}
+// A background save redraws the page only when the screen hasn't been touched for a moment, so a redraw never
+// swallows a tap (found by a test on 29 Nov).
+let lastTouch = 0;
+document.addEventListener('pointerdown', () => { lastTouch = Date.now(); }, true);
+function quietRoute() {
+  const wait = 700 - (Date.now() - lastTouch);
+  if (wait > 0) { setTimeout(quietRoute, wait + 50); return; }
+  if (location.hash.startsWith('#/run')) route();
+}
 async function addSidePhoto(modelId, role) {
   const [f] = await pickPhoto({ camera: true }); if (!f) return null;
+  const label = (EXTRA_LABEL[role] || SHOT_ROLES[role]?.label || 'extra').toLowerCase();
+  inBackground(() => saveSidePhoto(modelId, role, f), (barcode) => { if (barcode) toast(`Barcode ${barcode} read from the ${label} photo ✓`); });
+  return { queued: true };
+}
+async function saveSidePhoto(modelId, role, f) {
   const prep = await preparePhoto(f);
   const photoId = newId('photos');
   const items = await savePhotoRecords(modelId, { [role]: { photoId, prep, capturedAt: new Date().toISOString() } });
@@ -2032,9 +2134,8 @@ async function addSidePhoto(modelId, role) {
   await store.createMany(items);
   // A plain box (logo only, no picture of the car): the car itself becomes the main photo (B, 28 Nov)
   if (role === 'car_inside') { await store.update('models', modelId, { primary_photo_id: photoId }); await store.logChange('models', modelId, 'primary_photo_id', '', photoId, 'car inside the box made the main photo'); }
-  const barcode = await barcodeFromPhoto(modelId, f, photoId, role);
   autoSyncSoon();
-  return { photoId, barcode };
+  return barcodeFromPhoto(modelId, f, photoId, role);
 }
 // Any photo can supply a missing barcode (never replaces one, never on a box marked "no barcode").
 async function barcodeFromPhoto(modelId, file, photoId, role) {
@@ -2058,6 +2159,13 @@ async function addCopy(modelId, box) {
   await store.logChange('inventory', c.inventory_id, 'created', '', 'copy added', '＋1 copy');
   autoSyncSoon();
   return { n: owned.length + 1, box: c.storage_location || '' };
+}
+// After a photo in the Photo run, the next button is scrolled into view (B, 29 Nov: no scrolling down to find it).
+let runFocusNext = false;
+function focusRunAction(v) {
+  if (!runFocusNext) return; runFocusNext = false;
+  requestAnimationFrame(() => { const el = v.querySelector('.seqshot') || v.querySelector('button.runshot') || v.querySelector('.brandpick') || v.querySelector('.banner.warn');
+    el?.scrollIntoView({ block: 'center', behavior: motionOn() ? 'smooth' : 'auto' }); });
 }
 let runSaving = false; // a car is being saved: no second "Save" tap can start another save of the same car
 async function saveRunBox() {
@@ -2906,7 +3014,7 @@ async function saveCapture({ quiet = false } = {}) {
   if (boughtGet().on) rememberShop(boughtGet().source);
   const savedBox = cap.box;
   cap = freshCapture({ brandId: nextBrandId(), scaleId: nextScaleId(), count: cap.count + 1 });
-  if (!quiet) { toast(`Saved ✓ (${secs} s)${cap.box ? ` · Box ${cap.box}` : ''} — next car`); window.scrollTo(0, 0); route(); celebrateSave(savedBox); }
+  if (!quiet) { toast(`Saved ✓ (${secs} s)${cap.box ? ` · Box ${cap.box}` : ''} — next car`); if (location.hash.startsWith('#/run')) runFocusNext = true; else window.scrollTo(0, 0); route(); celebrateSave(savedBox); }
   autoSyncSoon();
   return true;
 }
@@ -2924,7 +3032,7 @@ async function saveCopyOf(m) {
   if (boughtGet().on) rememberShop(boughtGet().source);
   cap = freshCapture({ brandId: nextBrandId(), scaleId: nextScaleId(), count: cap.count + 1 });
   toast(`Added as another copy ✓ (${secs} s)`);
-  window.scrollTo(0, 0);
+  if (location.hash.startsWith('#/run')) runFocusNext = true; else window.scrollTo(0, 0);
   route(); autoSyncSoon();
 }
 

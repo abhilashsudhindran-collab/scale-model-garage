@@ -26,6 +26,10 @@ def main():
         ctx = b.new_context(viewport={'width': 400, 'height': 860})
         ctx.route('https://accounts.google.com/gsi/client', lambda r, q: r.fulfill(content_type='text/javascript', body=m.FAKE_GIS))
         page = ctx.new_page(); errors = []; page.on('pageerror', lambda e: errors.append(str(e))); page.on('dialog', lambda d: d.accept())
+        def idle():
+            for _ in range(80):
+                if page.locator('.sidesaving').count() == 0: return
+                page.wait_for_timeout(250)
         page.goto(base + '#/'); page.wait_for_selector('text=My Garage'); page.evaluate("localStorage.setItem('smg.motion', 'off')")
         k = [0]
         def pick(btn):
@@ -66,7 +70,7 @@ def main():
         pick(nxt); page.wait_for_selector('button.seqshot:has-text("Top of car 2")', timeout=15000)
         check(True, 'then Top of car 2')
         pick(page.locator('button.seqshot')); page.wait_for_selector('button.runshot:has-text("Box front")', timeout=15000)
-        check('box_back' in models()[1][1] and 'box_top' in models()[1][1], f'car 2 has its Back and Top photos ({models()[1][1]})')
+        idle(); check('box_back' in models()[1][1] and 'box_top' in models()[1][1], f'car 2 has its Back and Top photos ({models()[1][1]})')
 
         # Car 3: Skip the order for this one car
         shoot('Box front'); shoot('Barcode close-up'); saved_new()

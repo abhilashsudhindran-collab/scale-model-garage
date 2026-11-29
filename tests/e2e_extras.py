@@ -25,9 +25,13 @@ def main():
         ctx = b.new_context(viewport={'width': 400, 'height': 860}, is_mobile=True, has_touch=True)
         ctx.route('https://accounts.google.com/gsi/client', lambda r, q: r.fulfill(content_type='text/javascript', body=m.FAKE_GIS))
         page = ctx.new_page(); errors = []; page.on('pageerror', lambda e: errors.append(str(e))); page.on('dialog', lambda d: d.accept())
+        def idle():
+            for _ in range(80):
+                if page.locator('.sidesaving').count() == 0: return
+                page.wait_for_timeout(250)
         ev = lambda js: page.evaluate(f"(async () => {{ const st = await import('./js/store.js'); {js} }})()")
         def shoot(label, path):
-            with page.expect_file_chooser() as fc: page.get_by_role('button', name=label).click()
+            with page.expect_file_chooser() as fc: page.get_by_role('button', name=label, exact=True).click()
             fc.value.set_files(path)
         page.goto(base + '#/run'); page.wait_for_selector('text=Photo run')
         page.select_option('select[aria-label=Brand]', label='Hot Wheels'); page.wait_for_timeout(250)
@@ -46,7 +50,7 @@ def main():
         check([c.strip() for c in chips] == ['Code close-up', 'Car inside', 'Back', 'Bottom', 'Top', 'End', 'Damage'], f'side choices {chips}')
         mid = ev("return (await st.list('models'))[0].model_id;")
         check(ev(f"return (await st.list('product_identifiers')).filter(i => i.model_id === '{mid}').length;") == 0, 'car 1 has no barcode yet')
-        shoot('Bottom', f'{tmp}/bottom_bc.jpg'); page.wait_for_selector('text=1 extra photo added', timeout=15000)
+        shoot('Bottom', f'{tmp}/bottom_bc.jpg'); page.wait_for_selector('text=1 extra photo added', timeout=15000); idle()
         r = ev(f"""const ph = (await st.list('photos')).filter(p => p.model_id === '{mid}'); const ids = (await st.list('product_identifiers')).filter(i => i.model_id === '{mid}');
           return {{ roles: ph.map(p => p.shot_role).sort(), primary: ph.filter(p => p.is_primary === 'yes').map(p => p.shot_role), bars: ids.map(i => [i.value_cmp, i.source]),
             log: (await st.list('change_log')).filter(c => c.record_id === '{mid}' && c.field === 'barcode').map(c => c.reason) }};""")
@@ -54,12 +58,12 @@ def main():
         check(r['primary'] == ['box_front'], 'the front stays the main photo')
         check(len(r['bars']) == 1 and r['bars'][0][1] == 'extra_photo' and r['bars'][0][0].endswith(EAN[-12:]), f"barcode read from the bottom photo {r['bars']}")
         check(r['log'] == ['read from the box bottom photo'], f"logged {r['log']}")
-        shoot('Back', f'{tmp}/c.jpg'); page.wait_for_selector('text=2 extra photos added', timeout=15000)
+        shoot('Back', f'{tmp}/c.jpg'); page.wait_for_selector('text=2 extra photos added', timeout=15000); idle()
         n = ev(f"return (await st.list('product_identifiers')).filter(i => i.model_id === '{mid}').length;")
         check(n == 1, 'a second photo never adds or replaces a barcode')
         pe = page.evaluate("(() => { const t = document.querySelector('.toast'); return t ? [getComputedStyle(t).pointerEvents, Math.round(t.getBoundingClientRect().top)] : null; })()")
         check(pe is None or (pe[0] == 'none' and pe[1] < 300), f'messages sit at the top and never block a tap {pe}')
-        shoot('Car inside', f'{tmp}/a.jpg'); page.wait_for_selector('text=3 extra photos added', timeout=15000)
+        shoot('Car inside', f'{tmp}/a.jpg'); page.wait_for_selector('text=3 extra photos added', timeout=15000); idle()
         main = ev(f"const m = await st.get('models', '{mid}'); const p = (await st.list('photos')).find(x => x.photo_id === m.primary_photo_id); return p && p.shot_role;")
         check(main == 'car_inside', f'"Car inside" becomes the main photo ({main})')
         # Starting the next car hides the card (extras belong to the car just saved)
