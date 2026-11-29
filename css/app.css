@@ -952,3 +952,7 @@ body:has(.m-drive) .toast, body:has(.m-pack) .toast { top: calc(66px + 84px + en
 .nl-redo .nl-tick input { margin-top: 3px; flex: none; }
 .pdp-hero { position: relative; }
 .pdp-hero .enhtog { position: absolute; right: 10px; bottom: 10px; min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 0; background: rgba(255,255,255,.92); color: var(--text); font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+.lastcar .lastset { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 8px; }
+.lastcar .lastset .shot { min-height: 0; aspect-ratio: 3 / 4; padding: 0; overflow: hidden; position: relative; }
+.lastcar .lastset .shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lastcar .lastset .shot .cap { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,.9); font-size: .72rem; font-weight: 700; padding: 3px 2px; }
