@@ -3,7 +3,7 @@
 // then pastes the answer back. The answer is UNTRUSTED TEXT: parsed as data only, validated, and used
 // only to pre-fill fields as suggestions that B confirms or corrects. Nothing is saved automatically.
 
-export const PROMPT_VERSION = 'names-v10';
+export const PROMPT_VERSION = 'names-v11';
 // 5 boxes = 10 photos per share. B's phone (24 Nov 21:39) refused to share 20 photos at once (2 worked);
 // Chrome on Android appears to cap a share at about 10 files (not confirmed in its docs), so batches stay at 10 photos.
 export const MAX_BATCH = 5;
@@ -17,7 +17,7 @@ export function buildPrompt(boxes, { extras = false, combined = false } = {}) {
   // names-v8 (B, 25 Nov): Gemini made up its own table when the instructions didn't arrive, and left out Colour and
   // Note. The headings come first and last, with a full example row; the Note asks for the kind of fact B wants.
   const head = '| Box | Car name | Year | Product code | Brand | Colour | Note |';
-  const lines = boxes.map((b, i) => `Box ${i + 1}: ${combined ? `photo ${i + 1} = box front (left half) and box back (right half)` : `photo ${i * 2 + 1} = box front, photo ${i * 2 + 2} = box back`}${b.name ? ` (already named: ${b.name})` : ''}${b.brand ? ` (brand: ${b.brand}${b.scale ? `, ${b.scale}` : ''})` : ''}`);
+  const lines = boxes.map((b, i) => `Box ${i + 1}: ${combined ? `photo ${i + 1} = box front (left half) and ${b.codeShot ? 'a close-up of its product code' : 'box back'} (right half)` : `photo ${i * 2 + 1} = box front, photo ${i * 2 + 2} = ${b.codeShot ? 'a close-up of its product code' : 'box back'}`}${b.name ? ` (already named: ${b.name})` : ''}${b.brand ? ` (brand: ${b.brand}${b.scale ? `, ${b.scale}` : ''})` : ''}`);
   return [
     'Reply with ONE table only, with exactly these 7 column headings, in this order:',
     head,
@@ -31,6 +31,7 @@ export function buildPrompt(boxes, { extras = false, combined = false } = {}) {
     '',
     'Car name = the real car (make, model, version, livery), never the brand.',
     'A box with more than one car (a 2-pack or set): still ONE row for that box. Car name = every car, joined with " & " (e.g. "Morris Mini & \'67 Austin Mini Pickup"); Year = the first car\'s; Colour = each car\'s colour joined with " / "; Product code = the pack\'s own code.',
+    'Copy the product code character for character, including any dash and suffix printed with it (write "JKY27-4B10", not "JKY27").',
     'Product code = this car\'s own catalogue number exactly as printed (e.g. MGT00123-L, KHMG197, PR64-240, JKY27), usually on the box back or side. Not the barcode digits, and not an assortment or case code shared by a whole set (e.g. "Asst. HRT81" or the code at the top of a Hot Wheels card). If you cannot read it clearly, write -.',
     'Hot Wheels: the code next to the hanger hole at the top of the card (e.g. HBL96) and "Asst." codes are SERIES codes: never give them. The car\'s or pack\'s own code (5 characters, e.g. JKY27) is printed small on the back, often with a dash and a suffix (e.g. JKY27-4B10: give JKY27), sometimes sideways along an edge, and on an India import sticker as "Item No.". If you can only see the series code, write -. Two cars from one set never share a code.',
     'Colour = the main colour of the car itself (not the box).',
@@ -190,6 +191,12 @@ function parseTable(text, expected) {
     delete it.codeParts; delete it.cars;
   }
   out.length = 0; out.push(...merged);
+  // "JKY27-4B10" (s1-0.69.0): the car's code + a printed suffix (kept as the second code). Only this exact shape
+  // (3 letters + 2 digits, dash, 3–5 letters/digits), so Mini GT "-L"/"-R" and other brands' dashes are untouched.
+  for (const it of out) {
+    const mm = String(it.code || '').match(/^([A-Z]{3}\d{2})-([A-Z0-9]{3,5})$/i);
+    if (mm) { it.code = mm[1]; it.codeSuffix = mm[2]; }
+  }
   // The same code for two boxes in one answer is a set/assortment code (e.g. Hot Wheels "HRT81" on two different
   // cars), not either car's own code: never pre-filled, so it can't make two different cars look like duplicates.
   const seen = new Map();

@@ -43,7 +43,7 @@ def main():
         page.wait_for_selector('.card.extras'); page.wait_for_timeout(1500); page.screenshot(path=f'{tmp}/shot-extras.png')
         check(page.is_visible('text=＋ Another side of car 1? (optional)'), 'after car 1 saves: "＋ Another side of car 1?"')
         chips = page.locator('.card.extras .chip').all_inner_texts()
-        check([c.strip() for c in chips] == ['Car inside', 'Back', 'Bottom', 'Top', 'End', 'Damage'], f'side choices {chips}')
+        check([c.strip() for c in chips] == ['Code close-up', 'Car inside', 'Back', 'Bottom', 'Top', 'End', 'Damage'], f'side choices {chips}')
         mid = ev("return (await st.list('models'))[0].model_id;")
         check(ev(f"return (await st.list('product_identifiers')).filter(i => i.model_id === '{mid}').length;") == 0, 'car 1 has no barcode yet')
         shoot('Bottom', f'{tmp}/bottom_bc.jpg'); page.wait_for_selector('text=1 extra photo added', timeout=15000)

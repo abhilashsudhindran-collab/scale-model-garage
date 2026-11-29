@@ -32,7 +32,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
 
-export const APP_VERSION = 's1-0.68.0';
+export const APP_VERSION = 's1-0.69.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -1829,7 +1829,7 @@ async function renderRun(v) {
   // Extra sides (B, 28 Nov): optional photos of the car just saved, before the next car is started
   if (runLast && !Object.keys(cap.photos).length && !cap.runDecision) v.append(h('div', { class: 'card extras' },
     h('div', { class: 'small', style: 'font-weight:700' }, `＋ Another side of ${runLast.label}? (optional)`),
-    h('div', { class: 'muted small', style: 'margin:2px 0 8px' }, 'Only if it shows something new: a car name, a code, damage. Plain box with just a logo? Take "Car inside": it becomes the main photo. Any photo can supply a missing barcode.'),
+    h('div', { class: 'muted small', style: 'margin:2px 0 8px' }, 'Only if it shows something new: a car name, a small code (Code close-up: the code filling about a quarter of the photo; Gemini reads it instead of the whole back), damage. Plain box with just a logo? Take "Car inside": it becomes the main photo. Any photo can supply a missing barcode.'),
     h('div', { class: 'chips' }, EXTRA_SIDES.map(([role, label]) => h('button', { type: 'button', class: 'chip', onclick: async (e) => {
       e.currentTarget.disabled = true;
       try { const r = await addSidePhoto(runLast.id, role); if (r) { runLast.extras = (runLast.extras || 0) + 1; toast(`${label} added to ${runLast.label}${role === 'car_inside' ? ' · now its main photo' : ''}${r.barcode ? ` · barcode ${r.barcode} read ✓` : ''}`, 3500); } }
@@ -1938,7 +1938,7 @@ async function renderRun(v) {
   }
 }
 // Extra sides (s1-0.56.0, B 28 Nov): beyond the two required photos, only when a side shows something new.
-const EXTRA_SIDES = [['car_inside', 'Car inside'], ['box_back', 'Back'], ['box_bottom', 'Bottom'], ['box_top', 'Top'], ['box_side', 'End'], ['detail', 'Damage']];
+const EXTRA_SIDES = [['label', 'Code close-up'], ['car_inside', 'Car inside'], ['box_back', 'Back'], ['box_bottom', 'Bottom'], ['box_top', 'Top'], ['box_side', 'End'], ['detail', 'Damage']];
 async function addSidePhoto(modelId, role) {
   const [f] = await pickPhoto({ camera: true }); if (!f) return null;
   const prep = await preparePhoto(f);
@@ -1997,7 +1997,7 @@ const nameSkipped = new Set();
 let aiPrep = null; // { batchId, ids, files, prompt } prepared in memory for the share tap
 // Suggestions read by an older version of the reader are read again from the raw answer kept in AI_LOG
 // (B, 24 Nov: wrong suggestions from out-of-order Gemini replies would otherwise stay on those cars).
-const READER_VERSION = 6; // 6: packs (one row per car, same box) become one entry; series code dropped from "HBL96 / HKF58" (B, 29 Nov) // 5: "Item" = box column; same code on 2 boxes = assortment (B, 24 Nov 23:01) // 4: tables read by their headings (B's real Gemini reply, 24 Nov 22:47) // 3: "1995 Presentation" is not a code; barcode digits dropped (B, 24 Nov 22:38)
+const READER_VERSION = 7; // 7: code copied with its printed suffix (JKY27-4B10 → code + second code), s1-0.69.0 // 6: packs (one row per car, same box) become one entry; series code dropped from "HBL96 / HKF58" (B, 29 Nov) // 5: "Item" = box column; same code on 2 boxes = assortment (B, 24 Nov 23:01) // 4: tables read by their headings (B's real Gemini reply, 24 Nov 22:47) // 3: "1995 Presentation" is not a code; barcode digits dropped (B, 24 Nov 22:38)
 async function rereadSuggestions(ref) {
   const sugg = await meta.get('aiSuggest', {});
   const old = Object.entries(sugg).filter(([, sg]) => (sg.pv || 1) < READER_VERSION && sg.logId);
@@ -2013,7 +2013,7 @@ async function rereadSuggestions(ref) {
     const r = parseAnswer(log.ai_response_raw, order.length, names);
     for (const it of r.items) {
       const mid = order[it.n - 1];
-      if (mid && sugg[mid] && (sugg[mid].pv || 1) < READER_VERSION) { sugg[mid] = { name: it.name, code: it.code, brand: it.brand, colour: it.colour || '', carNote: it.carNote || '', notes: it.notes, logId, pv: READER_VERSION }; n++; }
+      if (mid && sugg[mid] && (sugg[mid].pv || 1) < READER_VERSION) { sugg[mid] = { name: it.name, code: it.code, codeSuffix: it.codeSuffix || '', brand: it.brand, colour: it.colour || '', carNote: it.carNote || '', notes: it.notes, logId, pv: READER_VERSION }; n++; }
     }
   }
   for (const [mid, sg] of Object.entries(sugg)) if ((sg.pv || 1) < READER_VERSION) sugg[mid] = { ...sg, pv: READER_VERSION }; // could not re-read: leave as is, once
@@ -2138,14 +2138,16 @@ async function prepareAiBatch(todo, ref, { extras = false } = {}) {
   for (const m of pick) {
     const mine = photos.filter(p => p.model_id === m.model_id);
     const front = mine.find(p => p.photo_id === m.primary_photo_id) || mine.find(p => p.shot_role === 'box_front');
-    const rear = mine.find(p => p.shot_role === 'box_rear');
+    // A Code close-up (s1-0.69.0) is sent instead of the whole back: one big, clear code reads far better
+    const codeShot = mine.filter(p => p.shot_role === 'label' && !p.deleted_at).sort((a, b) => String(b.captured_at || b.created_at || '').localeCompare(String(a.captured_at || a.created_at || '')))[0];
+    const rear = codeShot || mine.find(p => p.shot_role === 'box_rear');
     const k = ids.length + 1;
     const ff = front && await photoFileFor(front, `box${k}-front.jpg`);
     const rf = rear && await photoFileFor(rear, `box${k}-back.jpg`);
     if (!ff) continue; // a box without a usable photo can't be read
     if (combined) files.push(await combinePair(ff, rf || ff, `box${k}.jpg`)); else files.push(ff, rf || ff);
     photoIds.push(front.photo_id, (rf ? rear : front).photo_id); ids.push(m.model_id); // pairs kept in AI_LOG either way
-    boxes.push({ brand: ref.brands.find(b => b.brand_id === m.brand_id)?.name, scale: ref.scales.find(x => x.scale_id === m.scale_id)?.label, name: redo[m.model_id] ? '' : (m.display_name || '') });
+    boxes.push({ brand: ref.brands.find(b => b.brand_id === m.brand_id)?.name, scale: ref.scales.find(x => x.scale_id === m.scale_id)?.label, name: redo[m.model_id] ? '' : (m.display_name || ''), codeShot: !!codeShot });
   }
   return { batchId: newId('ai_log'), ids, files, photoIds, combined, mode: extras ? 'extras' : 'names', prompt: buildPrompt(boxes, { extras, combined }) };
 }
@@ -2253,7 +2255,11 @@ async function nameList(cars, sugg, ref, models, inv, ids) {
     drawChecks(); codeIn.addEventListener('input', drawChecks);
     const nameNote = isRedo ? (sg.name && normTxt(sg.name) !== normTxt(m.display_name) ? `Saved name: ${m.display_name}` : null)
       : m.display_name && sg.name && normTxt(sg.name) !== normTxt(m.display_name) ? `Gemini read the name as "${sg.name}"; keeping yours.` : null;
-    const notes = [...(sg.notes || []), brandNote(sg.brand, brand?.name), codeNote, nameNote].filter(Boolean);
+    // Hot Wheels codes (s1-0.69.0): copied with the printed suffix = Gemini really read it; a bare code is not confirmed
+    const isHW = /hot\s*wheels/i.test(brand?.name || sg.brand || '');
+    const confirmNote = !sg.code ? null : sg.codeSuffix ? `Code copied from the card as ${sg.code}-${sg.codeSuffix} ✓ (${sg.codeSuffix} is saved as the second code)`
+      : isHW && !m.product_code ? `⚠ Code not confirmed: Gemini didn't copy the printed suffix (like JKY27-4B10). Check ${sg.code} on the card.` : null;
+    const notes = [confirmNote, ...(sg.notes || []), brandNote(sg.brand, brand?.name), codeNote, nameNote].filter(Boolean);
     const fam = familyFrom(sg.colour);
     // Redo rows: replace colour / note only when ticked (ticked when Gemini gave one that differs from the saved one)
     const repColour = isRedo && fam ? h('input', { type: 'checkbox', 'aria-label': 'Use Gemini colour', checked: fam !== m.colour_family ? true : undefined }) : null;
@@ -2305,6 +2311,10 @@ async function applyName(m, name, code, sg, ref, models, ids, redo = {}) {
     if (r.status === 'duplicate') toast(`Same code as "${r.exact[0].display_name || r.exact[0].product_code}". Check both in the Garage.`, 5000, 'warn');
   }
   const fam = familyFrom(sg?.colour);
+  if (sg?.codeSuffix && code && codeCmp(code) === codeCmp(sg.code) && !ids.some(i => i.model_id === m.model_id && i.identifier_type === 'second_code' && !i.deleted_at)) {
+    await store.create('product_identifiers', { model_id: m.model_id, identifier_type: 'second_code', value_raw: sg.codeSuffix, value_cmp: codeCmp(sg.codeSuffix), source: 'gemini (checked by B)' });
+    await store.logChange('models', m.model_id, 'second_code', '', sg.codeSuffix, 'printed with the code (from Gemini, saved by B)');
+  }
   if (redo.redo) { // B picked on the check page; every replaced value is logged
     if (name !== (m.display_name || '')) await store.logChange('models', m.model_id, 'display_name', m.display_name, name, 'redo with Gemini');
     if (redo.colour && fam && fam !== m.colour_family) { await store.logChange('models', m.model_id, 'colour_family', m.colour_family, fam, 'redo with Gemini'); patch.colour_family = fam; patch.colour_name = sg.colour; }
@@ -2386,7 +2396,7 @@ async function renderName(v) {
             toast(`Notes and colours read for ${plural(r.items.length, 'car', 'cars')}: open a car to see its note; Garage → By colour → Use all`, 5000); route(); autoSyncSoon(); return;
           }
           const next = { ...(await meta.get('aiSuggest', {})) };
-          for (const it of r.items) next[batch.ids[it.n - 1]] = { name: it.name, code: it.code, brand: it.brand, colour: it.colour || '', carNote: it.carNote || '', notes: it.notes, logId: batch.logId, pv: READER_VERSION };
+          for (const it of r.items) next[batch.ids[it.n - 1]] = { name: it.name, code: it.code, codeSuffix: it.codeSuffix || '', brand: it.brand, colour: it.colour || '', carNote: it.carNote || '', notes: it.notes, logId: batch.logId, pv: READER_VERSION };
           await meta.set('aiSuggest', next);
           await store.update('ai_log', batch.logId, { ai_response_raw: ta.value.slice(0, 5000), suggested_values: JSON.stringify(r.items.map(it => ({ model_id: batch.ids[it.n - 1], name: it.name, code: it.code, brand: it.brand }))), processed_at: store.nowIso() });
           await meta.set('aiBatch', null);
