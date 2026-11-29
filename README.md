@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.65.0
+## Status: Stage 1 (quick-capture slice), version s1-0.66.0
+
+**s1-0.66.0 (29 Nov 2026): 2-packs and sets from Gemini.** For a box with two cars, Gemini wrote one row per car with the same Box number, and the app kept only the first car. Now the rows become one entry for the box: both names joined with " & ", the first car's colour (all colours noted), both notes, and a note saying it's a pack. A code written as "HBL96 / HKF58" keeps the pack's own code: a code Gemini gives for several different boxes (the series code) is dropped. Two different codes for one pack are never guessed. Prompt names-v9 asks for one row per box with names joined by " & "; suggestions still waiting are re-read once (reader 6). Cars already saved keep their names.
 
 **s1-0.65.0 (29 Nov 2026): shared barcodes.** Some packs carry an importer's sticker barcode that is the same across a whole series (B's Hot Wheels Car Culture 2-packs: the Minis pack and the Nissans pack share one). A barcode found on cars with different product codes is now "shared": it no longer counts as a duplicate clue on its own, and the product code decides. A second copy of the same pack is still caught by its code; a maker's own barcode works as before; the first time a barcode turns up with no code yet, the app still asks. Applies to the Photo run / Quick capture check, Needs review, the naming check, merge suggestions, the barcode re-check and "Do I own this?". The car page says when a barcode is shared. Worked out from the saved cars each time, so fixing a mistyped code undoes it.
 

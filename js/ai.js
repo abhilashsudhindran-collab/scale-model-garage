@@ -3,7 +3,7 @@
 // then pastes the answer back. The answer is UNTRUSTED TEXT: parsed as data only, validated, and used
 // only to pre-fill fields as suggestions that B confirms or corrects. Nothing is saved automatically.
 
-export const PROMPT_VERSION = 'names-v8';
+export const PROMPT_VERSION = 'names-v9';
 // 5 boxes = 10 photos per share. B's phone (24 Nov 21:39) refused to share 20 photos at once (2 worked);
 // Chrome on Android appears to cap a share at about 10 files (not confirmed in its docs), so batches stay at 10 photos.
 export const MAX_BATCH = 5;
@@ -30,6 +30,7 @@ export function buildPrompt(boxes, { extras = false, combined = false } = {}) {
     ...lines,
     '',
     'Car name = the real car (make, model, version, livery), never the brand.',
+    'A box with more than one car (a 2-pack or set): still ONE row for that box. Car name = every car, joined with " & " (e.g. "Morris Mini & \'67 Austin Mini Pickup"); Year = the first car\'s; Colour = each car\'s colour joined with " / "; Product code = the pack\'s own code.',
     'Product code = this car\'s own catalogue number exactly as printed (e.g. MGT00123-L, KHMG197, PR64-240, JKY27), usually on the box back or side. Not the barcode digits, and not an assortment or case code shared by a whole set (e.g. "Asst. HRT81" or the code at the top of a Hot Wheels card). If you cannot read it clearly, write -.',
     'Hot Wheels: the car\'s own code (5 characters, e.g. JKY27) is often on the back, and on an India import sticker as "Item No.". Two cars from one set never share a code.',
     'Colour = the main colour of the car itself (not the box).',
@@ -145,15 +146,48 @@ function parseTable(text, expected) {
     let code = '';
     // "(Asst. HRV11)" is the assortment, not the car: left out before picking the code
     const codeText = codeCell.replace(/\(?\s*(asst|assortment|case|set)\.?[^)]*\)?/gi, ' ');
-    const cand = (codeText.split(/[\s(]+/).find(w => looksLikeCode(w)) || '').replace(/[),.;]+$/, '');
+    // "HBL96 / HKF58": every code-like part is kept; one shared by several boxes (the series code) is dropped below
+    const codeParts = codeText.split(/[\s(/,;]+/).map(w => w.replace(/[),.;]+$/, '')).filter(w => looksLikeCode(w));
+    const cand = codeParts[0] || '';
     if (cand && UNSURE.test(codeCell)) notes.push(`AI wasn't sure of the code (it said: "${codeCell.slice(0, 60)}"). Read it from the box.`);
     else code = cand;
     const colour = get('colour');
     if (colour && !blank(colour)) notes.push(`Colour: ${colour.slice(0, 60)}`);
     if (!name) notes.push('no car name in the answer: type it from the box');
     const carNote = get('carnote', 2000);
-    out.push({ n, name: name.slice(0, 120), code, brand: blank(get('brand')) ? '' : get('brand'), colour: blank(colour) ? '' : colour.slice(0, 60), carNote: blank(carNote) ? '' : fitNote(clean(carNote, 2000)), notes });
+    out.push({ n, name: name.slice(0, 120), code, codeParts: code ? codeParts : [], brand: blank(get('brand')) ? '' : get('brand'), colour: blank(colour) ? '' : colour.slice(0, 60), carNote: blank(carNote) ? '' : fitNote(clean(carNote, 2000)), notes });
   }
+  // A code given for several different boxes is a series/assortment code (Hot Wheels "HBL96" on every Car Culture
+  // 2-pack, B 29 Nov): dropped from each code cell, so the pack's own code next to it ("HBL96 / HKF58") is kept.
+  const boxesWith = new Map();
+  for (const it of out) for (const c of new Set(it.codeParts.map(x => x.toUpperCase()))) (boxesWith.get(c) || boxesWith.set(c, new Set()).get(c)).add(it.n);
+  for (const it of out) {
+    if (!it.code || it.codeParts.length < 2) continue;
+    const own = it.codeParts.filter(c => boxesWith.get(c.toUpperCase()).size < 2);
+    if (own.length && own.length < it.codeParts.length) it.code = own[0];
+  }
+  // Packs and sets (B, 29 Nov): Gemini writes one row per car, all with the same Box number. They become ONE entry
+  // for the box: names joined with " & ", the code they agree on, the first car's colour (all colours in a note),
+  // both notes.
+  const merged = [];
+  for (const it of out) {
+    const first = merged.find(x => x.n === it.n);
+    if (!first) { merged.push({ ...it, cars: 1 }); continue; }
+    first.cars++;
+    if (it.name) first.name = first.name ? `${first.name} & ${it.name}` : it.name;
+    if (it.code && (!first.code || first.code.toUpperCase() === it.code.toUpperCase())) first.code = first.code || it.code;
+    else if (it.code && first.code) { first.notes.push(`AI gave two codes for this pack (${first.code}, ${it.code}). Check the box.`); first.code = ''; }
+    if (!first.brand && it.brand) first.brand = it.brand;
+    if (it.colour) { if (!first.colour) first.colour = it.colour; first.notes.push(`Colour: ${it.colour.slice(0, 60)}`); }
+    if (it.carNote) first.carNote = first.carNote ? fitNote(`${first.carNote} ${it.carNote}`) : it.carNote;
+    for (const nt of it.notes) if (!first.notes.includes(nt) && !/^Colour: /.test(nt) && !/no car name/.test(nt)) first.notes.push(nt);
+  }
+  for (const it of merged) {
+    it.name = it.name.slice(0, 160);
+    if (it.cars > 1) { it.notes.unshift(`${it.cars} cars in this box (pack or set): saved as one entry`); if (it.name) it.notes = it.notes.filter(x => !/no car name/.test(x)); }
+    delete it.codeParts; delete it.cars;
+  }
+  out.length = 0; out.push(...merged);
   // The same code for two boxes in one answer is a set/assortment code (e.g. Hot Wheels "HRT81" on two different
   // cars), not either car's own code: never pre-filled, so it can't make two different cars look like duplicates.
   const seen = new Map();
