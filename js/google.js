@@ -130,6 +130,8 @@ export const sheets = {
     method: 'POST', ...json({ properties: { title }, sheets: tabs.map(t => ({ properties: { title: t } })) }),
   }),
   meta: (id) => api(`${SHEETS}/${id}?fields=sheets.properties(title,sheetId)`),
+  // Structural changes (s1-0.73.0: deleting duplicate rows). requests = Sheets API batchUpdate requests.
+  structure: (id, requests) => api(`${SHEETS}/${id}:batchUpdate`, { method: 'POST', ...json({ requests }) }),
   addTabs: (id, titles) => api(`${SHEETS}/${id}:batchUpdate`, {
     method: 'POST', ...json({ requests: titles.map(title => ({ addSheet: { properties: { title } } })) }),
   }),

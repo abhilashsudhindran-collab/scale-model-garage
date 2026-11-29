@@ -10,7 +10,9 @@ import { records, blobs, meta } from './idb.js';
 import { ensureSetup, colLetter } from './setup.js';
 import { TABS, headersFor, SYNCED_ENTITIES, tabOfEntity, idColOfEntity, SHOT_ROLES } from './schema.js';
 import { md5Blob } from './md5.js';
-import { nowIso, notifyChange } from './store.js';
+import { nowIso, notifyChange, logChange } from './store.js';
+import { backupNow } from './backup.js';
+import { getConfig } from './setup.js';
 
 let running = null;
 export const isSyncing = () => !!running;
@@ -20,9 +22,70 @@ const rowToObj = (headers, row) => { const o = {}; headers.forEach((h, i) => { o
 
 export const PHOTO_POOL = 3;
 
+// One sync at a time across every window of the app on this phone (s1-0.73.0, B 29 Nov: Check sync found rows written
+// twice in the sheet). Two windows syncing at once could each find a car "not in the sheet yet" and both add it.
+// A second window now waits for the first to finish, then reads the sheet afresh.
+const withSyncLock = (fn) => (typeof navigator !== 'undefined' && navigator.locks?.request ? navigator.locks.request('smg-sync', () => fn()) : fn());
+
 export function syncNow(opts = {}) {
   if (running) return running;
-  running = doSync(opts).finally(() => { running = null; notifyChange(); });
+  running = withSyncLock(() => doSync(opts)).finally(() => { running = null; notifyChange(); });
+  return running;
+}
+
+// Pure: which rows of one tab are extra copies of the same id. Keeps the copy with the highest version (then the latest
+// updated_at, then the lowest row on the sheet, which is the newest append); returns the 1-based sheet rows to delete.
+export function duplicateRows(values, idCol) {
+  const headers = (values[0] || []).map(x => String(x ?? ''));
+  const vi = headers.indexOf('version'), ui = headers.indexOf('updated_at');
+  const groups = new Map();
+  for (let r = 1; r < values.length; r++) {
+    const id = String(values[r]?.[idCol] ?? '').trim(); if (!id) continue;
+    (groups.get(id) || groups.set(id, []).get(id)).push(r);
+  }
+  const out = [];
+  for (const [id, rows] of groups) {
+    if (rows.length < 2) continue;
+    const score = (r) => [Number(values[r]?.[vi]) || 0, String(values[r]?.[ui] ?? ''), r];
+    const keep = rows.reduce((a, b) => { const x = score(a), y = score(b); return (y[0] > x[0] || (y[0] === x[0] && (y[1] > x[1] || (y[1] === x[1] && y[2] > x[2])))) ? b : a; });
+    for (const r of rows) if (r !== keep) out.push({ id, row: r + 1, keptRow: keep + 1 });
+  }
+  return out;
+}
+
+// "Tidy duplicate rows" (s1-0.73.0): only on B's tap. Backs the sheet up first, then deletes the extra copies of rows
+// that appear twice (the kept copy is the newest). Holds the sync lock so no sync runs meanwhile. Logged in CHANGE_LOG.
+export function tidyDuplicateRows({ progress = () => {} } = {}) {
+  if (running) return Promise.reject(new Error('A sync is running. Try again when it has finished.'));
+  running = withSyncLock(async () => {
+    const config = await getConfig();
+    if (!config?.workbookId) throw new Error('Not set up yet: sign in and sync once first.');
+    if (!hasToken()) { progress('Signing in…'); await signIn(); }
+    progress('Backing up your sheet first…');
+    await backupNow(config);
+    progress('Reading your sheet…');
+    const tabs = SYNCED_ENTITIES.map(tabOfEntity);
+    const res = await sheets.batchGet(config.workbookId, tabs.map(t => `${t}!A1:ZZ`));
+    const info = await sheets.meta(config.workbookId);
+    const sheetIdOf = new Map((info.sheets || []).map(x => [x.properties.title, x.properties.sheetId]));
+    const byTab = {}; const requests = [];
+    tabs.forEach((tab, k) => {
+      const values = res.valueRanges?.[k]?.values || [];
+      const col = (values[0] || []).map(x => String(x ?? '')).indexOf(TABS[tab].id);
+      if (col < 0 || !sheetIdOf.has(tab)) return;
+      const extra = duplicateRows(values, col);
+      if (!extra.length) return;
+      byTab[tab] = extra;
+      // bottom-up, so deleting one row never moves the next one to delete
+      for (const x of [...extra].sort((a, b) => b.row - a.row)) requests.push({ deleteDimension: { range: { sheetId: sheetIdOf.get(tab), dimension: 'ROWS', startIndex: x.row - 1, endIndex: x.row } } });
+    });
+    if (requests.length) { progress(`Removing ${requests.length} extra ${requests.length === 1 ? 'row' : 'rows'}…`); await sheets.structure(config.workbookId, requests); }
+    for (const [tab, extra] of Object.entries(byTab)) {
+      const ids = [...new Set(extra.map(x => x.id))];
+      await logChange('sheet', tab, 'duplicate_rows_removed', String(extra.length), ids.slice(0, 40).join(', ') + (ids.length > 40 ? ` (+${ids.length - 40} more)` : ''), 'tidy duplicate rows (backup made first; newest copy kept)');
+    }
+    return { removed: requests.length, byTab: Object.fromEntries(Object.entries(byTab).map(([t, x]) => [t, x.length])) };
+  }).finally(() => { running = null; notifyChange(); });
   return running;
 }
 

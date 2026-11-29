@@ -43,10 +43,12 @@ export async function runAudit({ checkFiles = true, progress = () => {} } = {}) 
     const recs = await records.byEntity(entity); // starter brands/scales included: they are in the sheet too
     recsByEntity[entity] = recs;
     out.pending += recs.filter(r => r.dirty && !r.seed).length;
-    out.tabs[tab] = { entity, local: recs.length, ...compareTab(recs.filter(r => !r.dirty).map(r => r.id), sheetIds) };
+    // A photo removed or retaken before it was uploaded never goes to the sheet (s1-0.73.0: it was counted as missing).
+    const synced = recs.filter(r => !r.dirty && !(entity === 'photos' && !r.data.original_file_id));
+    out.tabs[tab] = { entity, local: recs.length, ...compareTab(synced.map(r => r.id), sheetIds) };
   }
   const photos = recsByEntity.photos || [];
-  out.photos.notUploaded = photos.filter(r => !r.data.original_file_id).length;
+  out.photos.notUploaded = photos.filter(r => !r.data.original_file_id && !r.data.deleted_at).length;
   if (checkFiles) {
     const todo = photos.filter(r => r.data.original_file_id);
     for (let i = 0; i < todo.length; i += 5) {

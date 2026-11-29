@@ -5,7 +5,7 @@ import { preparePhoto, pickPhoto } from './images.js';
 import { liveScan, scanPhoto } from './barcode.js';
 import { codeCmp, barcodeCmp, gtinCheckOk, assignNamespace, duplicateCheckStatus, checkDuplicate, searchMatch, sharedBarcodes } from './rules.js';
 import { SHOT_ROLES, CONDITIONS, SCHEMA_VERSION, TABS, SYNCED_ENTITIES, headersFor } from './schema.js';
-import { syncNow, isSyncing } from './sync.js';
+import { syncNow, isSyncing, tidyDuplicateRows } from './sync.js';
 import { getClientId, setClientId, hasToken, signIn, tokenMinutesLeft, drive } from './google.js';
 import { getConfig, seedLocal } from './setup.js';
 import { newId, isId } from './ids.js';
@@ -33,7 +33,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
 
-export const APP_VERSION = 's1-0.72.2';
+export const APP_VERSION = 's1-0.73.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -3979,8 +3979,26 @@ async function auditCard() {
   const last = await meta.get('lastAudit', null);
   const card = h('div', { class: 'card', id: 'auditCard' }, h('h3', {}, 'Check sync'),
     h('p', { class: 'muted' }, 'Compares this phone with your sheet and Drive: every car once, nothing missing, photo files intact.'));
-  const res = h('div', {}, last ? auditSummary(last) : '');
   const msg = h('p', { class: 'muted', id: 'auditMsg' });
+  const res = h('div', {});
+  // Rows written twice in the sheet (s1-0.73.0): removed only on B's tap, after a backup; the newest copy stays.
+  const showResult = (a) => {
+    res.replaceChildren(auditSummary(a));
+    const dupes = Object.values(a.tabs).reduce((n, t) => n + t.dupes.length, 0);
+    if (!dupes) return;
+    const tidy = h('button', { type: 'button', class: 'wide tidybtn', style: 'margin-top:8px', onclick: async () => {
+      if (!confirm(`Tidy the sheet?\n\nThe app first makes a backup copy of your sheet, then deletes the extra copy of each row that appears twice (the newest copy stays). Nothing on this phone changes. Then run Check again.`)) return;
+      tidy.disabled = true; tidy.textContent = 'Tidying…';
+      try {
+        const r = await tidyDuplicateRows({ progress: (t) => { msg.textContent = t; } });
+        msg.textContent = '';
+        toast(r.removed ? `Removed ${plural(r.removed, 'extra row', 'extra rows')} ✓ (backup made first). Checking again…` : 'No extra rows found any more ✓', 4000);
+        btn.click();
+      } catch (e) { msg.textContent = ''; toast(`Not tidied: ${e.message}`, 5000, 'bad'); tidy.disabled = false; tidy.textContent = `Tidy duplicate rows (${dupes})`; }
+    } }, `Tidy duplicate rows (${dupes})`);
+    res.append(h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'Rows written twice: nothing is lost, the app uses one copy. Tidying backs the sheet up first, then removes the extra copies.'), tidy);
+  };
+  if (last) showResult(last);
   const nPhotos = (await store.list('photos')).filter(p => p.original_file_id).length;
   const files = h('input', { type: 'checkbox', 'aria-label': 'Also check photo files', checked: nPhotos <= 400 ? true : undefined });
   // Sign-in renewed first, like Sync (B, 29 Nov: the check stopped with "sign-in expired"); renewed once more if it
@@ -3993,7 +4011,7 @@ async function auditCard() {
       let a;
       try { a = await run(); }
       catch (e) { if (e.status !== 401 && hasToken()) throw e; msg.textContent = 'Sign-in ran out during the check. Renewing and starting again…'; await signIn(); a = await run(); }
-      await meta.set('lastAudit', a); msg.textContent = ''; res.replaceChildren(auditSummary(a));
+      await meta.set('lastAudit', a); msg.textContent = ''; showResult(a);
     } catch (e) {
       msg.textContent = last ? `This check didn't finish. The result below is the last complete one.` : '';
       toast(`Check stopped: ${e.message}`, 5000, 'bad');

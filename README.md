@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.72.2
+## Status: Stage 1 (quick-capture slice), version s1-0.73.0
+
+**s1-0.73.0 (29 Nov 2026): one sync at a time, Check sync fix, tidy duplicate rows.** B's Check sync found rows written twice in the sheet (2 cars, 19 photo records) and 6 photo records "not in the sheet". (1) **Sync lock:** with the app open in several windows, only one syncs at a time; the other waits, then reads the sheet afresh (likely cause of the doubles; not proven). (2) **Check sync fix:** photos removed or retaken before they were uploaded are no longer counted as missing or waiting. (3) **Tidy duplicate rows:** shown in Check sync when rows appear twice; on tap it backs the sheet up first, deletes only the extra copies (the newest copy, by version, stays), logs it in the change log, then checks again. Nothing on the phone changes.
 
 **s1-0.72.2 (29 Nov 2026): full-screen photos and quicker saving on the naming check.** Tapping a photo on the Gemini check page opened it small (B's screenshot). It now opens full screen: tap to zoom in and drag to look around, tap again to fit, Front/Barcode buttons to switch, × or Back to close. Also: saving after Gemini froze (B's screenshot): every write (about 8 per car) made the sync pill recount the whole collection; writes close together now share one recount (Save 10 on a 450-car test garage, desktop: 0.86 s → 0.24 s; phone not measured). Fixed: "No barcode read" showed even when a barcode had been scanned.
 

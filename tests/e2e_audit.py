@@ -75,6 +75,47 @@ def main():
         page.get_by_role('button', name='Check again').click(); page.wait_for_timeout(500); page.wait_for_selector('#auditCard button:not([disabled])', timeout=30000)
         when = page.inner_text('.auditres').splitlines()[-1]
         check(page.evaluate("(async () => (await import('./js/google.js')).hasToken())()") and 'Checked' in when and 'Check stopped' not in page.inner_text('body'), f'expired sign-in renewed, check ran ({when})')
+        # s1-0.73.0: a photo removed before it was uploaded is not counted as missing
+        page.evaluate("""(async () => { const idb = await import('./js/idb.js'); const st = await import('./js/store.js');
+          const m0 = (await st.list('models'))[0]; const p = await st.create('photos', { model_id: m0.model_id, shot_role: 'box_back', deleted_at: st.nowIso() });
+          const r = await idb.records.get('photos', p.photo_id); await idb.records.put({ ...r, dirty: 0 }); })()""")
+        # a PHOTOS row written twice, the second copy older (lower version) than the first
+        ph_rows = sh['PHOTOS']; dup = list(ph_rows[1]); vcol = ph_rows[0].index('version'); dup[vcol] = '0'; ph_rows.append(dup)
+        page.goto(base + '#/settings'); page.wait_for_selector('#auditCard')
+        page.get_by_role('button', name='Check again').click(); page.wait_for_timeout(500); page.wait_for_selector('.tidybtn', timeout=30000)
+        txt = page.inner_text('.auditres')
+        check('photo record is on this phone but not in the sheet' not in txt and '5 problems found' in txt, f'removed-before-upload photo not counted; 2 duplicates + 3 others ({txt.splitlines()[0]})')
+        check('Tidy duplicate rows (2)' in page.inner_text('#auditCard'), 'Tidy duplicate rows (2) offered')
+        backups_before = sum(1 for f in fake.files.values() if f['appProperties'].get('smgRole') != 'workbook' and 'backup' in f['name'].lower())
+        page.locator('.tidybtn').click(); page.wait_for_selector('text=Removed 2 extra rows', timeout=30000)
+        page.wait_for_timeout(500); page.wait_for_selector('#auditCard button:not([disabled])', timeout=30000); page.wait_for_timeout(800)
+        backups_after = sum(1 for f in fake.files.values() if f['appProperties'].get('smgRole') != 'workbook' and 'backup' in f['name'].lower())
+        check(backups_after == backups_before + 1, f'backup made before tidying ({backups_before} → {backups_after})')
+        ids = lambda tab: [r[0] for r in sh[tab][1:]]
+        check(len(ids('MODELS')) == len(set(ids('MODELS'))) == 2 and len(ids('PHOTOS')) == len(set(ids('PHOTOS'))), 'no id twice in MODELS or PHOTOS any more')
+        kept = [r for r in sh['PHOTOS'][1:] if r[0] == dup[0]][0]
+        check(str(kept[vcol]) != '0', 'the newer copy (higher version) was kept')
+        log = page.evaluate("(async () => (await (await import('./js/store.js')).list('change_log')).filter(c => c.field === 'duplicate_rows_removed').map(c => c.record_id).sort())()")
+        check(log == ['MODELS', 'PHOTOS'], f'logged in the change log ({log})')
+        txt = page.inner_text('.auditres')
+        check('appears twice' not in txt and '3 problems found' in txt and page.locator('.tidybtn').count() == 0, f'checked again: duplicates gone, other problems still shown ({txt.splitlines()[0]})')
+        # s1-0.73.0: one sync at a time across windows. Window 1 holds the sync lock; window 2's sync must wait for it.
+        page2 = ctx.new_page(); page2.goto(base + '#/'); page2.wait_for_selector('#status')
+        page2.evaluate("(async () => (await import('./js/google.js')).signIn())()"); page2.wait_for_timeout(300)
+        check(page2.evaluate("(async () => (await import('./js/google.js')).hasToken())()"), 'window 2 signed in')
+        page.evaluate("""(async () => { const st = await import('./js/store.js'); await st.create('models', { display_name: 'Lock test car' }); })()""")
+        page.evaluate("navigator.locks.request('smg-sync', () => new Promise(r => { window.__release = r; })); 0")
+        page.wait_for_timeout(200)
+        reads = lambda: sum(1 for c in fake.calls if c.endswith('values:batchGet'))
+        r0 = reads()
+        page2.evaluate("(async () => { const s = await import('./js/sync.js'); window.__p = s.syncNow({}).then(() => 'ok', e => String(e)); })()")
+        page2.wait_for_timeout(1200)
+        check(reads() == r0, f'window 2 waits while window 1 holds the sync ({r0} → {reads()} sheet reads)')
+        page.evaluate('window.__release()')
+        res2 = page2.evaluate('window.__p')
+        n = sum(1 for r in sh['MODELS'][1:] if 'Lock test car' in r)
+        check(res2 == 'ok' and reads() > r0 and n == 1, f'then window 2 syncs: the new car is in the sheet once ({res2}, {n})')
+        page2.close()
         check(not errors, f'no page errors {errors[:2]}')
         b.close()
     httpd.shutdown()
