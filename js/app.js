@@ -33,7 +33,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
 
-export const APP_VERSION = 's1-0.73.1';
+export const APP_VERSION = 's1-0.73.2';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -2208,11 +2208,21 @@ const nameSkipped = new Set();
 let aiPrep = null; // { batchId, ids, files, prompt } prepared in memory for the share tap
 // s1-0.73.1 (B, 29 Nov: "Saving…" stayed for a long time after Save): the next boxes' photos are prepared in the
 // background. The page comes back as soon as the names are saved; the share button appears when the photos are ready.
-let aiPreparing = null;
+let aiPreparing = null, aiPrepGen = 0;
+// A prepared batch that hasn't been shared yet is thrown away when the round should change (s1-0.73.2, B 29 Nov:
+// after "Redo with Gemini" the share still held an older batch without that car). The next one is prepared afresh.
+function dropPreparedBatch() {
+  const had = !!aiPreparing || !!(aiPrep && aiPrep.mode === 'names');
+  aiPrepGen++;
+  if (aiPrep && aiPrep.mode === 'names') aiPrep = null;
+  if (had) nameAutoNext = true; // only a batch that was thrown away is prepared again by itself
+}
 function prepareInBackground(list, ref) {
   if (aiPreparing) return aiPreparing;
+  const gen = aiPrepGen;
   aiPreparing = prepareAiBatch(list, ref)
     .then(r => {
+      if (gen !== aiPrepGen) { nameAutoNext = true; return; } // the round changed meanwhile (e.g. Redo): prepare again
       if (r.combined !== aiCombine()) { nameAutoNext = true; return; } // the photo mode was switched meanwhile: prepare again
       aiPrep = r.ids.length ? r : null; if (!r.ids.length) toast('No photos found to send', 3000, 'warn');
     },
@@ -2605,7 +2615,8 @@ async function renderName(v) {
     .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
   const redoMap = await meta.get('aiRedo', {});
   const redoCars = live.filter(m => redoMap[m.model_id] && String(m.display_name || '').trim()).sort((a, b) => String(redoMap[a.model_id]).localeCompare(String(redoMap[b.model_id])));
-  const todo = [...nameless, ...redoCars, ...incomplete.filter(m => !redoMap[m.model_id])];
+  // Cars sent back with "Redo with Gemini" go first: B asked for them just now (s1-0.73.2)
+  const todo = [...redoCars, ...nameless, ...incomplete.filter(m => !redoMap[m.model_id])];
   v.append(h('div', { class: 'row' }, h('h2', {}, 'Name them'), h('div', { class: 'muted', style: 'text-align:right' }, [nameless.length ? `${plural(nameless.length, 'box needs', 'boxes need')} a name` : '', incomplete.length ? `${plural(incomplete.length, 'named car misses', 'named cars miss')} a code, colour or note` : ''].filter(Boolean).join(' · '))));
   const scoreCard = await geminiScoreCard(ref);
   // Cars Gemini already tried that still have no product code (B, 28 Nov): ask again, or type it from the box
@@ -3172,12 +3183,13 @@ async function renderItem(v, modelId) {
     v.append(redo[modelId]
       ? h('div', { class: 'row redorow', style: 'align-items:center;margin-top:8px' }, h('span', { class: 'muted small', style: 'flex:1' }, '✨ In your next Gemini round'),
           h('button', { type: 'button', class: 'small', onclick: () => { location.hash = '#/name'; } }, 'Go to Name'),
-          h('button', { type: 'button', class: 'ghost small', onclick: async () => { const r = { ...(await meta.get('aiRedo', {})) }; delete r[modelId]; await meta.set('aiRedo', r); const sg = { ...(await meta.get('aiSuggest', {})) }; delete sg[modelId]; await meta.set('aiSuggest', sg); toast('Taken out of the Gemini round'); route(); } }, 'Cancel'))
+          h('button', { type: 'button', class: 'ghost small', onclick: async () => { const r = { ...(await meta.get('aiRedo', {})) }; delete r[modelId]; await meta.set('aiRedo', r); const sg = { ...(await meta.get('aiSuggest', {})) }; delete sg[modelId]; await meta.set('aiSuggest', sg); dropPreparedBatch(); toast('Taken out of the Gemini round'); route(); } }, 'Cancel'))
       : h('button', { type: 'button', class: 'quiet small redobtn', style: 'margin-top:8px', onclick: async () => {
           const r = { ...(await meta.get('aiRedo', {})) }; r[modelId] = store.nowIso(); await meta.set('aiRedo', r);
           const a = { ...(await meta.get('aiAsked', {})) }; delete a[modelId]; await meta.set('aiAsked', a);
           const sg = { ...(await meta.get('aiSuggest', {})) }; delete sg[modelId]; await meta.set('aiSuggest', sg);
-          toast('Goes in your next Gemini round. Nothing changes until you save.', 3500); location.hash = '#/name';
+          dropPreparedBatch();
+          toast('Goes first in your next Gemini round. Nothing changes until you save.', 3500); location.hash = '#/name';
         } }, '✨ Redo with Gemini'));
   }
   // Move to another storage box (B, 24 Nov): pick an existing box, a new one, or none. One row per copy when there are several.
