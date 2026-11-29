@@ -33,7 +33,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
 
-export const APP_VERSION = 's1-0.72.1';
+export const APP_VERSION = 's1-0.72.2';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -195,6 +195,13 @@ async function quickBrands(all) {
 
 // ---------- status bar ----------
 // Header pill (audit S1, S2): counts boxes, and says plainly when a sign-in is needed. Tap = sync.
+let statusTimer = null;
+let statusAgain = false; // first write updates the pill at once; further writes in the next quarter second share one more update
+function refreshStatusSoon() {
+  if (statusTimer) { statusAgain = true; return; }
+  refreshStatus().catch(() => {});
+  statusTimer = setTimeout(() => { statusTimer = null; if (statusAgain) { statusAgain = false; refreshStatusSoon(); } }, 250);
+}
 async function refreshStatus() {
   if (helperInfo) return refreshHelperStatus();
   const [c, p, config] = await Promise.all([store.counts(), store.pendingSummary(), getConfig()]);
@@ -2406,8 +2413,8 @@ async function nameList(cars, sugg, ref, models, inv, ids) {
       else if (sharedBc.has(barcodeCmp(bc)) || !clash.length) out.push(['info', `Barcode ${bc} is shared with ${plural(others.length, 'other car', 'other cars')} that ${others.length === 1 ? 'has' : 'have'} a different code: not a duplicate clue`]);
       else out.push(['warn', `Barcode ${bc} is also on ${nameOf(clash[0])}: same car?`]);
     } else if (m.barcode_absent === 'yes') out.push(['info', 'No barcode on this box']);
-    if (m.code_absent === 'yes' && !String(m.product_code || '').trim()) out.push(['info', 'No product code on this box']);
     else out.push(['info', 'No barcode read']);
+    if (m.code_absent === 'yes' && !String(m.product_code || '').trim()) out.push(['info', 'No product code on this box']);
     const c = String(code || '').trim();
     if (c && m.brand_id) {
       const mine = (brandCodes.get(m.brand_id) || []).filter(x => x.model_id !== m.model_id);
@@ -2432,10 +2439,12 @@ async function nameList(cars, sugg, ref, models, inv, ids) {
     const img = h('img', { alt: 'Box front', class: 'nl-ph' });
     if (front) photoUrl(front, 'display').then(u => { if (u) img.src = u; });
     let showing = 'front';
-    img.addEventListener('click', () => img.classList.toggle('big'));
+    // Tap a photo: it opens full screen (s1-0.72.2, B 29 Nov: "the image opening is too small, we can't see the car")
+    const pics = [front && { photo: front, label: 'Front' }, rear && { photo: rear, label: 'Barcode' }].filter(Boolean);
+    img.addEventListener('click', () => openPhotoViewer(pics, showing === 'front' ? 0 : pics.length - 1));
     // the back (where the code is) beside the front, so it can be checked without a tap
     const back = rear ? h('img', { alt: 'Box back', class: 'nl-ph nl-back' }) : null;
-    if (back) { photoUrl(rear, 'display').then(u => { if (u) back.src = u; }); back.addEventListener('click', () => back.classList.toggle('big')); }
+    if (back) { photoUrl(rear, 'display').then(u => { if (u) back.src = u; }); back.addEventListener('click', () => openPhotoViewer(pics, pics.length - 1)); }
     const flip = rear ? h('button', { type: 'button', class: 'ghost small nl-flip', onclick: () => { showing = showing === 'front' ? 'rear' : 'front'; flip.textContent = showing === 'front' ? 'See barcode photo' : 'See front'; photoUrl(showing === 'front' ? front : rear, 'display').then(u => { if (u) img.src = u; }); } }, 'See back') : null;
     const dr = nameDrafts.get(m.model_id) || {};
     const isRedo = !!redoNow[m.model_id];
@@ -3749,6 +3758,43 @@ async function mergePanel(m, ref) {
     q, list, h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: () => { mergeFor = null; route(); } }, 'Cancel'));
 }
 
+// ---------- Full-screen photo viewer (s1-0.72.2) ----------
+// Opened on the page itself (document.body), so no card animation or filter can shrink it. The photo fills the
+// screen; tap it to zoom in (drag to look around), tap again to fit; Front/Barcode switch; × or Back closes.
+function openPhotoViewer(pics, start = 0) {
+  if (!pics.length) return;
+  document.querySelector('.pviewer')?.remove();
+  let i = Math.max(0, Math.min(start, pics.length - 1)), zoomed = false;
+  const img = h('img', { alt: '', class: 'pv-img' });
+  const stage = h('div', { class: 'pv-stage' }, img);
+  const label = h('span', { class: 'pv-label' });
+  const tabs = pics.length > 1 ? h('div', { class: 'pv-tabs' }, pics.map((p, k) => h('button', { type: 'button', class: 'chip', 'aria-pressed': 'false', onclick: (e) => { e.stopPropagation(); show(k); } }, p.label))) : null;
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop); if (history.state?.pviewer) history.back(); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight' && pics.length > 1) show((i + 1) % pics.length); else if (e.key === 'ArrowLeft' && pics.length > 1) show((i + pics.length - 1) % pics.length); };
+  const onPop = () => { ov.remove(); document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop); };
+  const ov = h('div', { class: 'pviewer', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Photo' },
+    h('div', { class: 'pv-top' }, label, h('button', { type: 'button', class: 'pv-x', 'aria-label': 'Close photo', onclick: close }, '×')),
+    stage, tabs, h('p', { class: 'pv-hint' }, 'Tap the photo to zoom in · tap again to fit'));
+  function setZoom(z, ev) {
+    zoomed = z; ov.classList.toggle('zoomed', z);
+    if (z && ev && img.naturalWidth) {
+      const r = img.getBoundingClientRect(), fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
+      requestAnimationFrame(() => { stage.scrollLeft = fx * stage.scrollWidth - stage.clientWidth / 2; stage.scrollTop = fy * stage.scrollHeight - stage.clientHeight / 2; });
+    }
+  }
+  function show(k) {
+    i = k; setZoom(false); label.textContent = pics.length > 1 ? `${pics[k].label} · ${k + 1} of ${pics.length}` : pics[k].label;
+    tabs?.querySelectorAll('button').forEach((b, n) => { b.classList.toggle('on', n === k); b.setAttribute('aria-pressed', String(n === k)); });
+    img.removeAttribute('src'); photoUrl(pics[k].photo, 'display').then(u => { if (u && i === k) img.src = u; });
+  }
+  img.addEventListener('click', (e) => { e.stopPropagation(); setZoom(!zoomed, e); });
+  stage.addEventListener('click', (e) => { if (e.target === stage && !zoomed) close(); });
+  document.addEventListener('keydown', onKey);
+  try { history.pushState({ ...(history.state || {}), pviewer: true }, ''); window.addEventListener('popstate', onPop); } catch {}
+  document.body.append(ov); show(i);
+  ov.querySelector('.pv-x').focus();
+}
+
 // ---------- Export downloads ----------
 function download(blob, name) {
   const a = h('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click();
@@ -4425,7 +4471,9 @@ async function start() {
   window.addEventListener('hashchange', route);
   window.addEventListener('online', () => { refreshStatus(); autoSyncSoon(); });
   window.addEventListener('offline', refreshStatus);
-  store.onChange(refreshStatus);
+  // s1-0.72.2 (B, 29 Nov: saving after Gemini froze): every write used to recount the whole collection for the status
+  // pill (about 8 writes per car). Writes close together now share one recount, at most four a second.
+  store.onChange(refreshStatusSoon);
   // The box in progress is kept as a draft (C5); only unsaved item-page edits need a warning here.
   window.addEventListener('beforeunload', (e) => { if (itemDirty()) { e.preventDefault(); e.returnValue = ''; } });
   await route();
