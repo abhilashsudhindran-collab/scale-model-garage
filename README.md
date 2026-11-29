@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.71.0
+## Status: Stage 1 (quick-capture slice), version s1-0.71.1
+
+**s1-0.71.1 (29 Nov 2026): Check sync renews your sign-in.** Check sync stopped with "Signed out or sign-in expired" (B's screenshot) while Sync renews the sign-in by itself. Now the check renews it first (a quick Google pop-up), and if it runs out during a long photo check it renews once and starts again. When a check doesn't finish, it says the green result shown is the last complete one.
 
 **s1-0.71.0 (29 Nov 2026): auto photo enhancer.** Every photo, old and new, is enhanced on screen as it appears: levels stretched, brightness evened out when clearly too dark or bright, a little contrast, and a mild fix for colour tint from room lighting (weaker on colourful photos, at most 8% per colour, so a red box stays red). The correction is worked out from a 64-pixel sample and applied as a filter: nothing is re-saved or re-uploaded, and originals stay exactly as taken. Photos sent to Gemini get the same correction on their pixels plus light sharpening. Car page: "Show original" / "✨ Enhance" per photo. Settings → Look: Auto-enhance On/Off and colour-tint fix On/Off. Remembered on this phone. New js/enhance.js.
 
