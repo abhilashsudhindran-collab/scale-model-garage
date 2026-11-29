@@ -506,7 +506,7 @@ button.syncbtn:disabled { opacity: .45; cursor: default; }
 .packing { margin-top: 10px; padding: 10px 12px; background: var(--surface2); border-radius: 12px; }
 .packbar { height: 10px; border-radius: 6px; background: var(--surface); overflow: hidden; margin: 6px 0; }
 .packbar span { display: block; height: 100%; background: var(--accent); border-radius: 6px; }
-.packedmark { color: var(--accent); }
+.packedmark { color: var(--accent); font-weight: 700; font-size: .78rem; white-space: nowrap; }
 .packedrow { padding: 8px 10px; background: var(--surface2); border-radius: 12px; }
 
 /* QR on the box label (s1-0.33.0) */
@@ -970,3 +970,12 @@ body:has(.m-drive) .toast, body:has(.m-pack) .toast { top: calc(66px + 84px + en
 .pviewer .pv-tabs button.chip[aria-pressed="true"] { background: #fff; color: #111; border-color: #fff; }
 .pviewer .pv-hint { text-align: center; font-size: .8rem; opacity: .7; margin: 6px 0 10px; }
 .pviewer .pv-tabs .chip::before { display: none; }
+
+/* Packed box (s1-0.74.0): a strip of packing tape across the box, and "📦 Packed <date>" under it */
+.boxlook .tub { position: relative; overflow: hidden; }
+.boxlook .tape { position: absolute; left: -6px; right: -6px; top: 50%; transform: translateY(-50%) rotate(-6deg); background: #c9a46a; color: #2e2212;
+  font-size: .62rem; font-weight: 800; letter-spacing: .12em; line-height: 16px; text-align: center; box-shadow: 0 1px 2px rgba(0,0,0,.25);
+  background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.14) 0 3px, transparent 3px 7px); }
+.boxtile.packed .boxlook .tub .dot, .shelfbox .boxlook .tape ~ .dot { opacity: .55; }
+.shelf { align-items: start; }
+.shelf .boxtile .packedmark, .shelfbox .packedmark { color: var(--accent); font-weight: 700; font-size: .78rem; }

@@ -33,7 +33,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
 
-export const APP_VERSION = 's1-0.73.2';
+export const APP_VERSION = 's1-0.74.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -433,13 +433,15 @@ function packButton(label, rec) {
 // Style 3 "Colour + peek" (s1-0.62.0): coloured lid with the box number (and size), cars inside as dots in their
 // saved colours, filling up to how full the box is for its size. Used on every shelf.
 const BOX_CAP = { S: 6, M: 12, L: 20, XL: 30 };
-function boxLook(label, colours = [], size = '', { plus = false } = {}) {
+function boxLook(label, colours = [], size = '', { plus = false, packed = false } = {}) {
   const c = plus ? '' : boxColour(label);
   const cap = BOX_CAP[size] || 12, fill = Math.max(colours.length ? 1 : 0, Math.min(16, Math.round(colours.length / cap * 16)));
   const dots = shelfDots(colours.slice(0, 200), (f) => familySwatch(f) || 'var(--line)', fill || 1).slice(0, fill);
   return h('span', { class: `boxlook${plus ? ' plus' : ''}`, style: c ? `--bx:${c}` : '' },
     h('span', { class: 'lid' }, h('b', {}, plus ? '＋' : lidText(label)), size && !plus ? h('em', {}, size) : null),
-    h('span', { class: 'tub' }, dots.map((d, i) => h('span', { class: motionOn() ? 'dot pop' : 'dot', style: `background:${d};animation-delay:${i * 25}ms` }))));
+    h('span', { class: 'tub' }, dots.map((d, i) => h('span', { class: motionOn() ? 'dot pop' : 'dot', style: `background:${d};animation-delay:${i * 25}ms` })),
+      // Packed (s1-0.74.0, B 29 Nov: "there has to be some kind of icon to show it has been packed"): packing tape across the box
+      packed ? h('span', { class: 'tape', 'aria-hidden': 'true' }, 'PACKED') : null));
 }
 // Saved colour families of the owned cars in each storage box, for the box drawings.
 async function boxCarColours() {
@@ -526,10 +528,11 @@ function shelfEl(boxes, names, onTap, { selected = '', scroll = false, onNew = n
   return h('div', { class: `shelf${scroll ? ' scrollrow' : ''}${selected && boxes.some(([k]) => k.toLowerCase() === selected.toLowerCase()) ? ' hassel' : ''}` }, ...boxes.map(([k, n]) => {
     const r = names.get(k.toLowerCase()) || {};
     const sel = selected && selected.toLowerCase() === k.toLowerCase();
-    return h('button', { type: 'button', class: `boxtile${sel ? ' sel' : ''}`, style: `--bxsel:${boxColour(k)}`, 'aria-pressed': sel ? 'true' : 'false', onclick: () => onTap(k, sel), 'aria-label': `${k}${r.box_name ? ', ' + r.box_name : ''}${r.box_size ? ', size ' + r.box_size : ''}: ${plural(n, 'car', 'cars')}` },
-      boxLook(k, colours.get(k) || [], r.box_size || ''), sel ? h('span', { class: 'selck', 'aria-hidden': 'true' }, '✓') : null,
+    return h('button', { type: 'button', class: `boxtile${sel ? ' sel' : ''}${r.box_packed_at ? ' packed' : ''}`, style: `--bxsel:${boxColour(k)}`, 'aria-pressed': sel ? 'true' : 'false', onclick: () => onTap(k, sel), 'aria-label': `${k}${r.box_name ? ', ' + r.box_name : ''}${r.box_size ? ', size ' + r.box_size : ''}: ${plural(n, 'car', 'cars')}${r.box_packed_at ? `, packed ${packedDate(r)}` : ''}` },
+      boxLook(k, colours.get(k) || [], r.box_size || '', { packed: !!r.box_packed_at }), sel ? h('span', { class: 'selck', 'aria-hidden': 'true' }, '✓') : null,
       /^box\s*\d+$/i.test(k.trim()) ? null : h('span', { class: 'bxname' }, k),
-      h('span', { class: 'bxl' }, plural(n, 'car', 'cars'), r.box_packed_at ? h('b', { class: 'packedmark', title: `Packed ${packedDate(r)}` }, ' ✓') : null),
+      h('span', { class: 'bxl' }, plural(n, 'car', 'cars')),
+      r.box_packed_at ? h('span', { class: 'packedmark', title: `Packed ${packedDate(r)}` }, '📦 Packed') : null,
       (() => { const t = r.box_name || [r.box_brand === 'mixed' ? 'Mixed' : brandNameCache[r.box_brand], r.box_scale === 'mixed' ? '' : scaleLabelCache[r.box_scale]].filter(Boolean).join(' · '); return t ? h('i', {}, t) : null; })());
   }), onNew ? h('button', { type: 'button', class: 'boxtile newbox', onclick: onNew, 'aria-label': 'Add a new storage box' }, boxLook('', [], '', { plus: true }), h('span', { class: 'bxl' }, 'New box')) : null);
 }
@@ -674,7 +677,7 @@ async function heroShelf(copies, byId, goGarage, animate) {
   const info = h('div', { class: 'shelfinfo', hidden: true, 'aria-live': 'polite' });
   const tiles = keys.map((k, idx) => {
     const cols = byBox.get(k), rec = names.get(k.toLowerCase());
-    const state = rec?.box_packed_at ? 'packed ✓' : cols.length ? 'still filling' : 'empty, ready to fill';
+    const state = rec?.box_packed_at ? `packed ${packedDate(rec)}` : cols.length ? 'still filling' : 'empty, ready to fill';
     const tile = h('button', { type: 'button', class: 'shelfbox', style: `--bxsel:${boxColour(k)}`, 'aria-label': `${k}, ${plural(cols.length, 'car', 'cars')}, ${state}`, onclick: () => {
       const was = tile.classList.contains('sel');
       tiles.forEach(t => t.classList.remove('sel'));
@@ -684,9 +687,10 @@ async function heroShelf(copies, byId, goGarage, animate) {
         h('button', { type: 'button', class: 'small', onclick: () => goGarage('all', k) }, 'Open ›'));
       info.hidden = false;
     } },
-      boxLook(k, cols, rec?.box_size || ''),
+      boxLook(k, cols, rec?.box_size || '', { packed: !!rec?.box_packed_at }),
       /^box\s*\d+$/i.test(k.trim()) ? null : h('span', { class: 'bxname' }, k),
-      h('span', { class: 'lab' }, plural(cols.length, 'car', 'cars')));
+      h('span', { class: 'lab' }, plural(cols.length, 'car', 'cars')),
+      rec?.box_packed_at ? h('span', { class: 'packedmark' }, '📦 Packed') : null);
     return tile;
   });
   return h('div', { class: 'shelfwrap' }, h('div', { class: 'muted small' }, 'Your shelf · tap a box'), h('div', { class: 'shelfgrid' }, tiles), info);
