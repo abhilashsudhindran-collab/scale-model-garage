@@ -17,7 +17,7 @@ eq(r.map(x => x.name), ['BMW 3.0 CSL Race Car 1973 & BMW M3 (E46) Race Car 2001'
 eq(r.map(x => x.code), ['HKF58', 'HRT54', 'HRR74'], 'series code HBL96 dropped, pack code kept');
 eq(r[0].colour, 'White / Blue / Red (#12)', 'first car colour for the colour family');
 eq(r[0].notes.filter(t => t.startsWith('Colour:')).length, 2, 'both colours in the notes');
-eq(r[0].notes[0], '2 cars in this box (pack or set): saved as one entry', 'says it is a pack');
+eq(r[0].notes[0], '2 cars in this box (pack or set), saved as one entry: BMW 3.0 CSL Race Car 1973 & BMW M3 (E46) Race Car 2001', 'says it is a pack, with both names');
 eq(r[0].carNote.includes('Batmobile') && r[0].carNote.includes('M3 GTR'), true, 'both notes kept');
 // One car per box still works, and a code repeated on two boxes alone is still refused
 const single = parseAnswer(`| Box | Car name | Year | Product code | Brand | Colour | Note |\n|---|---|---|---|---|---|---|\n| Box 1 | Honda N600 | 1972 | HRT81 | Hot Wheels | Red | - |\n| Box 2 | '65 Ford Galaxie | 1965 | HRT81 | Hot Wheels | Blue | - |`, 2).items;
@@ -30,6 +30,6 @@ eq([two[0].name, two[0].code], ['Car A & Car B', ''], 'two different codes for o
 const one = parseAnswer(`| Box | Car name | Year | Product code | Brand | Colour | Note |\n|---|---|---|---|---|---|---|\n| Box 1 | Car A | - | HBL96 / HKF30 | Hot Wheels | Red | - |\n| Box 1 | Car B | - | HBL96 / HKF30 | Hot Wheels | Blue | - |`, 1).items;
 eq([one[0].code, one[0].notes.some(t => /two codes \(HBL96, HKF30\)/.test(t))], ['', true], 'one box with two codes: not guessed');
 // Prompt asks for one row per box
-eq(PROMPT_VERSION, 'names-v9', 'prompt version');
+eq(PROMPT_VERSION, 'names-v10', 'prompt version');
 eq(buildPrompt([{}]).includes('still ONE row for that box'), true, 'prompt explains packs');
 console.log(`${n - fails}/${n} passed`); if (fails) process.exit(1);

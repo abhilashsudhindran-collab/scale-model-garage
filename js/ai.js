@@ -3,7 +3,7 @@
 // then pastes the answer back. The answer is UNTRUSTED TEXT: parsed as data only, validated, and used
 // only to pre-fill fields as suggestions that B confirms or corrects. Nothing is saved automatically.
 
-export const PROMPT_VERSION = 'names-v9';
+export const PROMPT_VERSION = 'names-v10';
 // 5 boxes = 10 photos per share. B's phone (24 Nov 21:39) refused to share 20 photos at once (2 worked);
 // Chrome on Android appears to cap a share at about 10 files (not confirmed in its docs), so batches stay at 10 photos.
 export const MAX_BATCH = 5;
@@ -32,7 +32,7 @@ export function buildPrompt(boxes, { extras = false, combined = false } = {}) {
     'Car name = the real car (make, model, version, livery), never the brand.',
     'A box with more than one car (a 2-pack or set): still ONE row for that box. Car name = every car, joined with " & " (e.g. "Morris Mini & \'67 Austin Mini Pickup"); Year = the first car\'s; Colour = each car\'s colour joined with " / "; Product code = the pack\'s own code.',
     'Product code = this car\'s own catalogue number exactly as printed (e.g. MGT00123-L, KHMG197, PR64-240, JKY27), usually on the box back or side. Not the barcode digits, and not an assortment or case code shared by a whole set (e.g. "Asst. HRT81" or the code at the top of a Hot Wheels card). If you cannot read it clearly, write -.',
-    'Hot Wheels: the car\'s own code (5 characters, e.g. JKY27) is often on the back, and on an India import sticker as "Item No.". Two cars from one set never share a code.',
+    'Hot Wheels: the code next to the hanger hole at the top of the card (e.g. HBL96) and "Asst." codes are SERIES codes: never give them. The car\'s or pack\'s own code (5 characters, e.g. JKY27) is printed small on the back, often with a dash and a suffix (e.g. JKY27-4B10: give JKY27), sometimes sideways along an edge, and on an India import sticker as "Item No.". If you can only see the series code, write -. Two cars from one set never share a code.',
     'Colour = the main colour of the car itself (not the box).',
     'Note = the single most interesting true thing about this model or the real car, at most 35 words, starting with one of:',
     '  "Casting:" (rare or famous casting, Treasure Hunt / Super Treasure Hunt, limited edition, collaboration, convention or club exclusive, first release of this casting),',
@@ -186,7 +186,7 @@ function parseTable(text, expected) {
   }
   for (const it of merged) {
     it.name = it.name.slice(0, 160);
-    if (it.cars > 1) { it.notes.unshift(`${it.cars} cars in this box (pack or set): saved as one entry`); if (it.name) it.notes = it.notes.filter(x => !/no car name/.test(x)); }
+    if (it.cars > 1) { it.notes.unshift(`${it.cars} cars in this box (pack or set), saved as one entry: ${it.name || 'names not read'}`); if (it.name) it.notes = it.notes.filter(x => !/no car name/.test(x)); }
     delete it.codeParts; delete it.cars;
   }
   out.length = 0; out.push(...merged);
