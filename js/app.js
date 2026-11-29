@@ -32,7 +32,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
 
-export const APP_VERSION = 's1-0.69.0';
+export const APP_VERSION = 's1-0.70.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -1757,7 +1757,13 @@ async function renderRun(v) {
   if (!cap) cap = freshCapture({ scaleId: localStorage.getItem('smg.lastScale') || '', brandId: recentBrands()[0] || '' });
   // Mixed box: the brand (or scale) must be chosen for THIS car after its photos. A value carried over from an
   // earlier setting or restored after Chrome reloaded the page (e.g. while the camera was open) doesn't count.
-  if (localStorage.getItem('smg.brandPerCar') === '1' && !cap.brandPicked) cap.brandId = '';
+  // Kept brand (B, 29 Nov): in a mixed box the brand picked for one car stays for the next cars until B changes it.
+  // Shown on screen ("Brand kept: … · Change"), never silent.
+  if (localStorage.getItem('smg.brandPerCar') === '1' && !cap.brandPicked) {
+    const keep = localStorage.getItem('smg.keepBrand') || '';
+    if (keep && (await store.list('brands')).some(b => b.brand_id === keep && !b.deleted_at)) { cap.brandId = keep; cap.brandPicked = true; cap.brandKept = true; }
+    else cap.brandId = '';
+  }
   if (localStorage.getItem('smg.scalePerCar') === '1' && !cap.scalePicked) cap.scaleId = '';
   const ref = await refData();
   const brand = ref.brands.find(b => b.brand_id === cap.brandId);
@@ -1832,7 +1838,9 @@ async function renderRun(v) {
     h('div', { class: 'muted small', style: 'margin:2px 0 8px' }, 'Only if it shows something new: a car name, a small code (Code close-up: the code filling about a quarter of the photo; Gemini reads it instead of the whole back), damage. Plain box with just a logo? Take "Car inside": it becomes the main photo. Any photo can supply a missing barcode.'),
     h('div', { class: 'chips' }, EXTRA_SIDES.map(([role, label]) => h('button', { type: 'button', class: 'chip', onclick: async (e) => {
       e.currentTarget.disabled = true;
-      try { const r = await addSidePhoto(runLast.id, role); if (r) { runLast.extras = (runLast.extras || 0) + 1; toast(`${label} added to ${runLast.label}${role === 'car_inside' ? ' · now its main photo' : ''}${r.barcode ? ` · barcode ${r.barcode} read ✓` : ''}`, 3500); } }
+      try { const r = await addSidePhoto(runLast.id, role); if (r) { runLast.extras = (runLast.extras || 0) + 1;
+        if ((runLast.seqFrom === 'teach' || !runSeq().length) && EXTRA_LABEL[role]) { runLast.taken = [...(runLast.taken || []), role]; setRunSeq(runLast.taken); runLast.seqFrom = 'teach'; }
+        else if ((runSeq().includes(role))) runLast.seqDone = [...(runLast.seqDone || []), role]; toast(`${label} added to ${runLast.label}${role === 'car_inside' ? ' · now its main photo' : ''}${r.barcode ? ` · barcode ${r.barcode} read ✓` : ''}`, 3500); } }
       catch (err) { toast(`Photo not added: ${err.message}`, 4000, 'bad'); }
       route();
     } }, icon('camera'), label))),
@@ -1847,7 +1855,29 @@ async function renderRun(v) {
   }
   // Input above output (B, 29 Nov): what to shoot, then the big shoot button, then the photos it fills in.
   if (!cap.photos.box_rear) v.append(h('p', { class: 'muted small', style: 'margin:4px 0 8px' }, 'Front = the side showing the car. Barcode close-up = the barcode filling about a quarter of the photo, wherever it is (back or bottom). No barcode? Photograph the back.'));
-  if (next && !cap.runDecision) {
+  // Kept brand line (mixed box)
+  if (perCar && cap.brandKept && cap.brandId && !cap.runDecision) v.append(h('div', { class: 'row keptrow' },
+    h('span', { class: 'small', style: 'flex:1' }, '🔒 Brand kept: ', h('b', {}, brand?.name || ''), h('span', { class: 'muted' }, ' (from the last car)')),
+    h('button', { type: 'button', class: 'ghost small', onclick: () => { localStorage.removeItem('smg.keepBrand'); cap.brandId = ''; cap.brandPicked = false; cap.brandKept = false; saveDraftSoon(); route(); } }, 'Change')));
+  // Remembered photo order (B, 29 Nov): the extra photos taken after the barcode on one car (e.g. Back, then Top)
+  // become the order for the next cars until B changes or stops it. The big button walks through them.
+  const seq = runSeq();
+  const seqPending = runLast && !Object.keys(cap.photos).length && !cap.runDecision && !runLast.seqSkip && seq.length && runLast.seqFrom !== 'teach'
+    ? seq.filter(r => !(runLast.seqDone || []).includes(r)) : [];
+  if (seq.length && !cap.runDecision) v.append(h('div', { class: 'row seqrow' },
+    h('span', { class: 'small', style: 'flex:1' }, '🔁 After the barcode: ', h('b', {}, seq.map(r => EXTRA_LABEL[r] || r).join(' → '))),
+    h('button', { type: 'button', class: 'ghost small', onclick: () => { setRunSeq([]); if (runLast) { runLast.taken = []; runLast.seqFrom = 'teach'; } toast('Order cleared. Extra photos you take on a car become the new order; take none and there is no order.', 4500); route(); } }, 'Clear')));
+  if (seqPending.length) {
+    const role = seqPending[0];
+    v.append(h('button', { class: 'wide runshot seqshot', onclick: async (e) => {
+      e.currentTarget.disabled = true;
+      try { const r = await addSidePhoto(runLast.id, role); if (r) { runLast.seqDone = [...(runLast.seqDone || []), role]; runLast.extras = (runLast.extras || 0) + 1; toast(`${EXTRA_LABEL[role]} added to ${runLast.label}${r.barcode ? ` · barcode ${r.barcode} read ✓` : ''}`); } }
+      catch (err) { toast(`Photo not added: ${err.message}`, 4000, 'bad'); }
+      route();
+    } }, icon('camera'), `${EXTRA_LABEL[role]} of ${runLast.label}`),
+      h('button', { type: 'button', class: 'wide ghost', style: 'margin-top:8px', onclick: () => { runLast.seqSkip = true; route(); } }, `Skip ${seqPending.map(r => EXTRA_LABEL[r]).join(' and ')} for this car`));
+  }
+  if (next && !cap.runDecision && !seqPending.length) {
     v.append(h('button', { class: 'wide runshot', onclick: async () => { runSetOpen = false; if (await takeCapPhoto(next, (t) => { say.textContent = t; })) await afterRunPhoto(); } }, icon('camera'), SHOT_ROLES[next].label));
     if (next === 'box_art') v.append(h('button', { class: 'wide ghost', style: 'margin-top:8px', onclick: async () => { cap.artSkipped = true; await afterRunPhoto(); } }, 'Skip box art'));
   }
@@ -1890,7 +1920,7 @@ async function renderRun(v) {
     const all = ref.brands;
     const quick = await quickBrands(all), recent = new Set(recentBrands());
     const done = async () => { saveDraftSoon(); if (cap.brandId && cap.scaleId) await afterRunPhoto(); else route(); };
-    const pickBrand = async (id) => { if (!id) return; cap.brandId = id; cap.brandPicked = true; pushRecentBrand(id); await done(); };
+    const pickBrand = async (id) => { if (!id) return; cap.brandId = id; cap.brandPicked = true; localStorage.setItem('smg.keepBrand', id); pushRecentBrand(id); await done(); };
     const pickScale = async (id) => { if (!id) return; cap.scaleId = id; cap.scalePicked = true; localStorage.setItem('smg.lastScale', id); await done(); };
     const card = h('div', { class: 'card brandpick' });
     if (perCar) {
@@ -1939,6 +1969,9 @@ async function renderRun(v) {
 }
 // Extra sides (s1-0.56.0, B 28 Nov): beyond the two required photos, only when a side shows something new.
 const EXTRA_SIDES = [['label', 'Code close-up'], ['car_inside', 'Car inside'], ['box_back', 'Back'], ['box_bottom', 'Bottom'], ['box_top', 'Top'], ['box_side', 'End'], ['detail', 'Damage']];
+const EXTRA_LABEL = Object.fromEntries(EXTRA_SIDES);
+const runSeq = () => { try { const v = JSON.parse(localStorage.getItem('smg.runSeq') || '[]'); return Array.isArray(v) ? v.filter(r => EXTRA_LABEL[r]) : []; } catch { return []; } };
+const setRunSeq = (roles) => { if (roles.length) localStorage.setItem('smg.runSeq', JSON.stringify([...new Set(roles)])); else localStorage.removeItem('smg.runSeq'); };
 async function addSidePhoto(modelId, role) {
   const [f] = await pickPhoto({ camera: true }); if (!f) return null;
   const prep = await preparePhoto(f);

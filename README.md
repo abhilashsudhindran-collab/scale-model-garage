@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.69.0
+## Status: Stage 1 (quick-capture slice), version s1-0.70.0
+
+**s1-0.70.0 (29 Nov 2026): Photo run remembers your brand and your photo order.** In a mixed box, the brand you pick for one car stays for the next cars ("🔒 Brand kept: … · Change"), so they save straight after their photos. The extra photos you take after the barcode on one car (say Back, then Top) become the order for the next cars ("🔁 After the barcode: Back → Top · Clear"): the big button asks for each in turn before the next car, with "Skip … for this car". Clear the order and the extras you take on the next car teach a new one. Both remembered on this phone.
 
 **s1-0.69.0 (29 Nov 2026): Code close-up.** For small codes (Hot Wheels Car Culture packs), take a "Code close-up" after a Photo run car (or add one on the car page): the code filling about a quarter of the photo. The Gemini round then sends the close-up instead of the whole back, and the instructions say so. Gemini is asked to copy the code with any printed suffix (JKY27-4B10): such a code is shown as copied from the card, pre-filled as JKY27, and the suffix saved as the second code when you save. A Hot Wheels code without its suffix is marked "not confirmed: check the card". Prompt names-v11, reader 7. Mini GT "-L"/"-R" and other brands' codes are untouched.
 
