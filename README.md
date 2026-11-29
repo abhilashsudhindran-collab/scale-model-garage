@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.64.0
+## Status: Stage 1 (quick-capture slice), version s1-0.65.0
+
+**s1-0.65.0 (29 Nov 2026): shared barcodes.** Some packs carry an importer's sticker barcode that is the same across a whole series (B's Hot Wheels Car Culture 2-packs: the Minis pack and the Nissans pack share one). A barcode found on cars with different product codes is now "shared": it no longer counts as a duplicate clue on its own, and the product code decides. A second copy of the same pack is still caught by its code; a maker's own barcode works as before; the first time a barcode turns up with no code yet, the app still asks. Applies to the Photo run / Quick capture check, Needs review, the naming check, merge suggestions, the barcode re-check and "Do I own this?". The car page says when a barcode is shared. Worked out from the saved cars each time, so fixing a mistyped code undoes it.
 
 **s1-0.64.0 (29 Nov 2026): shoot button above the photos.** In a photo run the order is now: what to shoot (the Front / Barcode close-up hint), the big shoot button, then the photo tiles it fills in. Before, the button came after the tiles and the hint (B: input above output). Brand/scale questions and Save stay below the photos.
 

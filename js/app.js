@@ -3,7 +3,7 @@ import * as store from './store.js';
 import { blobs, meta, records, requestPersistentStorage, storageEstimate } from './idb.js';
 import { preparePhoto, pickPhoto } from './images.js';
 import { liveScan, scanPhoto } from './barcode.js';
-import { codeCmp, barcodeCmp, gtinCheckOk, assignNamespace, duplicateCheckStatus, checkDuplicate, searchMatch } from './rules.js';
+import { codeCmp, barcodeCmp, gtinCheckOk, assignNamespace, duplicateCheckStatus, checkDuplicate, searchMatch, sharedBarcodes } from './rules.js';
 import { SHOT_ROLES, CONDITIONS, SCHEMA_VERSION, TABS, SYNCED_ENTITIES, headersFor } from './schema.js';
 import { syncNow, isSyncing } from './sync.js';
 import { getClientId, setClientId, hasToken, signIn, tokenMinutesLeft, drive } from './google.js';
@@ -32,7 +32,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
 
-export const APP_VERSION = 's1-0.64.0';
+export const APP_VERSION = 's1-0.65.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -1197,7 +1197,8 @@ async function renderShare(v) {
       for (const f of files) { try { const r = await scanPhoto(f); if (r) read.push(barcodeCmp(String(r.value).trim())); } catch { /* not readable */ } }
       const { codes, barcodes } = extractCodes(text);
       const bcs = [...new Set([...read, ...barcodes.map(barcodeCmp)])].filter(Boolean);
-      for (const i of ids) if (!i.deleted_at && i.identifier_type === 'barcode' && bcs.includes(i.value_cmp)) found.set(i.model_id, 'same barcode');
+      const shared = sharedBarcodes(models, ids);
+      for (const i of ids) if (!i.deleted_at && i.identifier_type === 'barcode' && bcs.includes(i.value_cmp)) found.set(i.model_id, shared.has(i.value_cmp) ? 'same shared barcode: may be a different car in the series' : 'same barcode');
       for (const m of live) if (m.product_code && codes.some(c => codeCmp(c) === codeCmp(m.product_code))) found.set(m.model_id, found.has(m.model_id) ? 'same barcode and code' : 'same code');
       const hits = [...found].map(([id, why]) => ({ m: live.find(x => x.model_id === id), why })).filter(x => x.m);
       res.replaceChildren(h('div', { class: `card ${hits.length ? 'own-yes' : 'own-no'}` },
@@ -2187,12 +2188,20 @@ async function nameList(cars, sugg, ref, models, inv, ids) {
     const k = barcodeCmp(i.value_raw); const arr = bcOwners.get(k) || []; arr.push(i.model_id); bcOwners.set(k, arr);
   }
   const nameOf = (id) => liveModels.find(x => x.model_id === id)?.display_name || 'a car with no name yet';
+  const sharedBc = sharedBarcodes(models, ids);
   const checksFor = (m, code) => {
     const out = [];
     const bc = bcOf.get(m.model_id);
     if (bc) {
       const others = (bcOwners.get(barcodeCmp(bc)) || []).filter(x => x !== m.model_id && liveModels.some(y => y.model_id === x));
-      out.push(others.length ? ['warn', `Barcode ${bc} is also on ${nameOf(others[0])}: same car?`] : ['ok', `Barcode ${bc} (scanned)`]);
+      // Shared barcode (s1-0.65.0): on cars with other codes, or other codes than the one being saved → not a clue
+      const myCode = codeCmp(code || m.product_code);
+      const clash = others.filter(x => { const oc = codeCmp(liveModels.find(y => y.model_id === x)?.product_code); return !(myCode && oc && oc !== myCode); });
+      const sameCode = myCode ? clash.filter(x => codeCmp(liveModels.find(y => y.model_id === x)?.product_code) === myCode) : [];
+      if (!others.length) out.push(['ok', `Barcode ${bc} (scanned)`]);
+      else if (sameCode.length) out.push(['warn', `Barcode ${bc} and code are also on ${nameOf(sameCode[0])}: same car?`]);
+      else if (sharedBc.has(barcodeCmp(bc)) || !clash.length) out.push(['info', `Barcode ${bc} is shared with ${plural(others.length, 'other car', 'other cars')} that ${others.length === 1 ? 'has' : 'have'} a different code: not a duplicate clue`]);
+      else out.push(['warn', `Barcode ${bc} is also on ${nameOf(clash[0])}: same car?`]);
     } else if (m.barcode_absent === 'yes') out.push(['info', 'No barcode on this box']);
     if (m.code_absent === 'yes' && !String(m.product_code || '').trim()) out.push(['info', 'No product code on this box']);
     else out.push(['info', 'No barcode read']);
@@ -3048,6 +3057,15 @@ async function renderItem(v, modelId) {
   const showNoBc = () => { noBc.style.display = String(f.barcode || '').trim() ? 'none' : 'flex'; };
   field2('Barcode', h('input', { inputmode: 'numeric', value: f.barcode, placeholder: 'None yet', oninput: (e) => { set('barcode')(e); bcCheck(); showNoBc(); } }));
   moreBox.append(bcWarn); bcCheck();
+  // Shared barcode note (s1-0.65.0): say so when this barcode is on cars with other codes.
+  const bcShared = h('div', { class: 'muted small sharedbc' });
+  moreBox.append(bcShared);
+  Promise.all([store.list('models'), store.list('product_identifiers')]).then(([ms, is]) => {
+    const b = barcodeCmp(f.barcode); if (!b || !sharedBarcodes(ms, is).has(b)) return;
+    const others = new Set(is.filter(i => !i.deleted_at && i.identifier_type === 'barcode' && (i.value_cmp || barcodeCmp(i.value_raw)) === b && i.model_id !== m.model_id).map(i => i.model_id));
+    const n = ms.filter(x => !x.deleted_at && others.has(x.model_id)).length;
+    bcShared.textContent = `Shared barcode: also on ${plural(n, 'other car', 'other cars')} with a different code (likely an importer's sticker), so it isn't used to spot duplicates. The product code is.`;
+  });
   moreBox.append(noBc); showNoBc();
   if (barcodes.length > 1) moreBox.append(h('p', { class: 'muted' }, `Other barcodes: ${barcodes.slice(1).map(i => i.value_raw).join(', ')}`));
   // Second code (s1-0.45.0): a smaller code printed near the product code (Hot Wheels "-4B10"). Kept exactly as
@@ -3244,7 +3262,11 @@ function recheckCard(redraw) {
         },
         scan: (b) => scanPhoto(b),
         cmp: barcodeCmp, checkOk: gtinCheckOk,
-        otherOwner: (cmp, mid) => { const o = owners.get(cmp); return o && o !== mid ? { model_id: o } : null; },
+        otherOwner: (cmp, mid) => { // a different code means a shared barcode, not a clash (s1-0.65.0)
+          const o = owners.get(cmp); if (!o || o === mid) return null;
+          const mc = codeCmp(models.find(x => x.model_id === mid)?.product_code), oc = codeCmp(models.find(x => x.model_id === o)?.product_code);
+          return mc && oc && mc !== oc ? null : { model_id: o };
+        },
         save: async (m, f, p) => {
           await store.create('product_identifiers', { model_id: m.model_id, identifier_type: 'barcode', value_raw: f.raw, value_cmp: f.cmp, barcode_format: f.format, check_digit_ok: f.checkOk === null ? '' : (f.checkOk ? 'yes' : 'no'), source: 'rear_photo_recheck', evidence_photo_id: p.photo_id });
           await store.logChange('models', m.model_id, 'barcode', '', f.raw, `read again from the ${(SHOT_ROLES[p.shot_role]?.label || 'barcode').toLowerCase()} photo (re-check)`);
@@ -3398,7 +3420,8 @@ async function renderBrands(v) {
 const nameKey = (t) => normTxt(t).replace(/\b(19|20)\d{2}\b/g, ' ').replace(/\s+/g, ' ').trim();
 async function mergeCandidates(m) {
   const [models, ids] = await Promise.all([store.list('models'), store.list('product_identifiers')]);
-  const bc = (mid) => new Set(ids.filter(i => i.model_id === mid && i.identifier_type === 'barcode').map(i => i.value_cmp || i.value_raw));
+  const sharedBc = sharedBarcodes(models, ids);
+  const bc = (mid) => new Set(ids.filter(i => i.model_id === mid && i.identifier_type === 'barcode' && !i.deleted_at).map(i => i.value_cmp || i.value_raw).filter(b => !sharedBc.has(b)));
   const mine = bc(m.model_id), myKey = nameKey(m.display_name), myWords = new Set(myKey.split(' ').filter(w => w.length > 1));
   const out = [];
   for (const o of models) {

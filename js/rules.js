@@ -45,6 +45,24 @@ export function duplicateCheckStatus(model) {
   return 'not_checkable';
 }
 
+// Shared barcodes (B, 29 Nov). A barcode is a duplicate clue only when each product has its own. An importer's sticker
+// (seen on Hot Wheels Car Culture 2-packs: one number on the Minis pack and the Nissans pack) covers a whole series.
+// A barcode found on two or more cars whose product codes differ is "shared": it stops counting as a duplicate clue on
+// its own, and the product code and name decide. Worked out from the saved cars every time (nothing stored), so
+// fixing a mistyped code undoes it.
+export function sharedBarcodes(models, identifiers = []) {
+  const live = new Map(models.filter(m => !m.deleted_at).map(m => [m.model_id, m]));
+  const codes = new Map();
+  for (const i of identifiers) {
+    if (i.deleted_at || i.identifier_type !== 'barcode') continue;
+    const m = live.get(i.model_id); if (!m) continue;
+    const b = i.value_cmp || barcodeCmp(i.value_raw), c = codeCmp(m.product_code);
+    if (!b || !c) continue;
+    (codes.get(b) || codes.set(b, new Set()).get(b)).add(c);
+  }
+  return new Set([...codes].filter(([, set]) => set.size >= 2).map(([b]) => b));
+}
+
 const words = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(w => w.length > 1);
 
 // Duplicate check for a candidate product against existing products.
@@ -79,10 +97,15 @@ export function checkDuplicate(candidate, models, identifiers = [], candidateBar
 
   if (candidateBarcodes.length) {
     const want = new Set(candidateBarcodes.filter(Boolean));
+    const shared = sharedBarcodes(models, identifiers);
     for (const idf of identifiers) {
       if (idf.deleted_at || idf.identifier_type !== 'barcode' || !want.has(idf.value_cmp)) continue;
+      if (shared.has(idf.value_cmp)) continue; // a series-wide barcode: not a clue on its own
       const m = active.find(x => x.model_id === idf.model_id);
-      if (m) addPossible(m, 'same barcode');
+      if (!m) continue;
+      const mCode = codeCmp(m.product_code);
+      if (code && mCode && code !== mCode) continue; // same barcode, different codes: different cars
+      addPossible(m, 'same barcode');
     }
   }
 
