@@ -29,7 +29,12 @@ eq([two[0].name, two[0].code], ['Car A & Car B', ''], 'two different codes for o
 // One box only: "HBL96 / HKF30" can't be told apart → no code, note
 const one = parseAnswer(`| Box | Car name | Year | Product code | Brand | Colour | Note |\n|---|---|---|---|---|---|---|\n| Box 1 | Car A | - | HBL96 / HKF30 | Hot Wheels | Red | - |\n| Box 1 | Car B | - | HBL96 / HKF30 | Hot Wheels | Blue | - |`, 1).items;
 eq([one[0].code, one[0].notes.some(t => /two codes \(HBL96, HKF30\)/.test(t))], ['', true], 'one box with two codes: not guessed');
+// s1-0.69.0: code copied with its printed suffix → code + second code; other brands' dashes untouched
+const suf = parseAnswer(`| Box | Car name | Year | Product code | Brand | Colour | Note |\n|---|---|---|---|---|---|---|\n| Box 1 | Honda N600 | 1972 | JKY27-4B10 | Hot Wheels | Red | - |\n| Box 2 | Supra | - | MGT00999-L | Mini GT | Red | - |\n| Box 3 | X | - | PR64-240 | Para64 | Red | - |`, 3).items;
+eq(suf.map(x => [x.code, x.codeSuffix || '']), [['JKY27', '4B10'], ['MGT00999-L', ''], ['PR64-240', '']], 'suffix split only for the Hot Wheels shape');
+eq(buildPrompt([{ codeShot: true }], { combined: true }).includes('a close-up of its product code (right half)'), true, 'prompt says when the right half is a code close-up');
+eq(buildPrompt([{}]).includes('write "JKY27-4B10", not "JKY27"'), true, 'prompt asks for the code with its suffix');
 // Prompt asks for one row per box
-eq(PROMPT_VERSION, 'names-v10', 'prompt version');
+eq(PROMPT_VERSION, 'names-v11', 'prompt version');
 eq(buildPrompt([{}]).includes('still ONE row for that box'), true, 'prompt explains packs');
 console.log(`${n - fails}/${n} passed`); if (fails) process.exit(1);
