@@ -950,3 +950,5 @@ body:has(.m-drive) .toast, body:has(.m-pack) .toast { top: calc(66px + 84px + en
 .nl-redo { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .nl-redo .nl-tick { display: flex; gap: 8px; align-items: flex-start; line-height: 1.35; }
 .nl-redo .nl-tick input { margin-top: 3px; flex: none; }
+.pdp-hero { position: relative; }
+.pdp-hero .enhtog { position: absolute; right: 10px; bottom: 10px; min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 0; background: rgba(255,255,255,.92); color: var(--text); font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,.15); }

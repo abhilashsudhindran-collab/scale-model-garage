@@ -13,6 +13,7 @@ import { resolveName, moreBrands, KNOWN_BRANDS, looksLike, normName } from './br
 import { COLOUR_FAMILIES, familyFrom, familyLabel, familySwatch } from './colours.js';
 import { weekStats, nextMilestone, questList, shelfDots } from './dashfun.js';
 import { boxColour, lidText } from './boxlook.js';
+import { enhanceParams, svgFilter, applyToImageData } from './enhance.js';
 import { newTimer, touch, seconds, paceFromTimes } from './timing.js';
 import { straighten, validQuad } from './crop.js';
 import { toCsv, zip, collectionRows } from './export.js';
@@ -32,7 +33,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
 
-export const APP_VERSION = 's1-0.70.0';
+export const APP_VERSION = 's1-0.71.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -85,9 +86,59 @@ async function photoUrl(photo, prefer = 'thumb') {
     const key = `${photo.photo_id}:${v}`;
     if (urlCache.has(key)) return urlCache.get(key);
     const b = await blobs.get(key);
-    if (b) { const u = URL.createObjectURL(b); urlCache.set(key, u); return u; }
+    if (b) { const u = URL.createObjectURL(b); urlCache.set(key, u); urlPhoto.set(u, photo.photo_id); return u; }
   }
   return null;
+}
+// ---------- auto enhance (s1-0.71.0) ----------
+// Every photo shown through photoUrl() is enhanced on screen when it loads: a correction worked out from a 64 px
+// sample, applied as an SVG filter. Nothing is re-saved; "Show original" per photo and a switch in Settings.
+const urlPhoto = new Map(); // object URL → photo_id
+const enhanceOn = () => { try { return localStorage.getItem('smg.enhance') !== '0'; } catch { return true; } };
+const enhanceTint = () => { try { return localStorage.getItem('smg.enhanceTint') !== '0'; } catch { return true; } };
+const enhanceOffSet = () => { try { return new Set(JSON.parse(localStorage.getItem('smg.enhanceOff') || '[]')); } catch { return new Set(); } };
+const setPhotoEnhance = (pid, on) => { const s = enhanceOffSet(); on ? s.delete(pid) : s.add(pid); try { localStorage.setItem('smg.enhanceOff', JSON.stringify([...s])); } catch {} };
+const enhanceCache = new Map(); // url+tint → params | null
+let enhDefs = null;
+const enhFilters = new Set();
+function enhanceSample(img) {
+  const w = 64, h = Math.max(1, Math.round(64 * (img.naturalHeight || 1) / (img.naturalWidth || 1)));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h);
+  return g.getImageData(0, 0, w, h).data;
+}
+function applyEnhance(img) {
+  if (!img || img.tagName !== 'IMG') return;
+  const pid = urlPhoto.get(img.currentSrc || img.src);
+  if (!pid) return;
+  if (!enhanceOn() || enhanceOffSet().has(pid) || !img.naturalWidth) { img.style.filter = ''; img.classList.remove('enh'); return; }
+  const key = `${img.currentSrc || img.src}|${enhanceTint() ? 't' : ''}`;
+  let pr = enhanceCache.get(key);
+  if (pr === undefined) { try { pr = enhanceParams(enhanceSample(img), { tint: enhanceTint() }); } catch (e) { pr = null; } enhanceCache.set(key, pr); }
+  if (!pr) { img.style.filter = ''; img.classList.remove('enh'); return; }
+  const { id, xml } = svgFilter(pr);
+  if (!enhFilters.has(id)) {
+    if (!enhDefs) { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('width', '0'); svg.setAttribute('height', '0'); svg.setAttribute('aria-hidden', 'true'); svg.style.position = 'absolute'; enhDefs = document.createElementNS('http://www.w3.org/2000/svg', 'defs'); svg.append(enhDefs); document.body.append(svg); }
+    enhDefs.insertAdjacentHTML('beforeend', xml); enhFilters.add(id);
+  }
+  img.style.filter = `url(#${id})`; img.classList.add('enh');
+}
+const reEnhanceAll = () => document.querySelectorAll('img').forEach(applyEnhance);
+document.addEventListener('load', (e) => applyEnhance(e.target), true);
+// The photo files sent to Gemini get the same correction applied to their pixels, plus light sharpening.
+async function enhancedFile(blob, pid, name) {
+  if (!enhanceOn() || enhanceOffSet().has(pid) || typeof createImageBitmap !== 'function') return null;
+  try {
+    const bm = await createImageBitmap(blob);
+    const sw = 64, sh = Math.max(1, Math.round(64 * bm.height / bm.width));
+    const sc = document.createElement('canvas'); sc.width = sw; sc.height = sh; sc.getContext('2d').drawImage(bm, 0, 0, sw, sh);
+    const pr = enhanceParams(sc.getContext('2d').getImageData(0, 0, sw, sh).data, { tint: enhanceTint() }) || { lo: 0, gain: 1, wb: [1, 1, 1], gamma: 1, contrast: 1 };
+    const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height;
+    const g = c.getContext('2d'); g.drawImage(bm, 0, 0);
+    g.putImageData(applyToImageData(g.getImageData(0, 0, c.width, c.height), pr), 0, 0);
+    const out = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+    return out ? new File([out], name, { type: 'image/jpeg' }) : null;
+  } catch (e) { console.warn('enhance for Gemini', e); return null; }
 }
 
 // ---------- reference data ----------
@@ -2137,7 +2188,8 @@ async function photoFileFor(p, name) {
   let b = await blobs.get(`${p.photo_id}:display`);
   if (!b && p.display_file_id && navigator.onLine && hasToken()) { try { b = await drive.download(p.display_file_id); } catch (e) { console.warn('display download', e.message); } }
   if (!b) b = await blobs.get(`${p.photo_id}:thumb`);
-  return b ? new File([b], name, { type: 'image/jpeg' }) : null;
+  if (!b) return null;
+  return (await enhancedFile(b, p.photo_id, name)) || new File([b], name, { type: 'image/jpeg' });
 }
 // Combined photos became the default in s1-0.57.0 (B, 28 Nov: combined 14/14 right, codes 7/7 vs separate 9/17, 14/17)
 const aiCombine = () => localStorage.getItem('smg.aiCombine') !== '0';
@@ -3010,7 +3062,19 @@ async function renderItem(v, modelId) {
   // Photos (audit I2): tap a photo to change its label, make it the main photo, or remove it.
   if (selectedPhoto.model !== modelId) selectedPhoto = { model: modelId, id: null };
   const heroP = photos.find(p => p.photo_id === (selectedPhoto.id || m.primary_photo_id)) || photos.find(p => p.shot_role === 'box_front') || photos[0];
-  if (heroP) { const himg = h('img', { alt: SHOT_ROLES[heroP.shot_role]?.label || 'Photo' }); photoUrl(heroP, 'display').then(u => { if (u) himg.src = u; }); v.append(h('div', { class: 'pdp-hero' }, himg)); }
+  if (heroP) {
+    const himg = h('img', { alt: SHOT_ROLES[heroP.shot_role]?.label || 'Photo' }); photoUrl(heroP, 'display').then(u => { if (u) himg.src = u; });
+    const hero = h('div', { class: 'pdp-hero' }, himg);
+    // Before / after (s1-0.71.0): only when enhancing is on and the photo was actually changed
+    if (enhanceOn()) {
+      const tog = h('button', { type: 'button', class: 'enhtog small', hidden: true });
+      const paint = () => { const off = enhanceOffSet().has(heroP.photo_id); tog.textContent = off ? '✨ Enhance' : 'Show original'; tog.setAttribute('aria-pressed', off ? 'false' : 'true'); };
+      tog.onclick = () => { setPhotoEnhance(heroP.photo_id, enhanceOffSet().has(heroP.photo_id)); paint(); reEnhanceAll(); };
+      himg.addEventListener('load', () => { setTimeout(() => { if (himg.classList.contains('enh') || enhanceOffSet().has(heroP.photo_id)) { tog.hidden = false; paint(); } }, 0); });
+      hero.append(tog);
+    }
+    v.append(hero);
+  }
   else v.append(h('div', { class: 'pdp-hero empty' }, icon('car'), h('span', { class: 'muted' }, 'No photo yet')));
   const gal = h('div', { class: 'gallery thumbs' });
   for (const p of photos.sort((a, b) => Object.keys(SHOT_ROLES).indexOf(a.shot_role) - Object.keys(SHOT_ROLES).indexOf(b.shot_role))) {
@@ -3872,7 +3936,12 @@ async function renderSettings(v) {
     (() => { const off = (() => { try { return localStorage.getItem('smg.motion') === 'off'; } catch { return false; } })();
       const set = (v) => { try { localStorage.setItem('smg.motion', v); } catch {} route(); };
       return h('div', { class: 'chips' }, h('button', { type: 'button', class: `chip ${!off ? 'on' : ''}`, onclick: () => set('on') }, 'On'), h('button', { type: 'button', class: `chip ${off ? 'on' : ''}`, onclick: () => set('off') }, 'Off')); })(),
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? h('p', { class: 'muted small' }, 'Your phone asks for less motion, so moments stay off.') : null));
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? h('p', { class: 'muted small' }, 'Your phone asks for less motion, so moments stay off.') : null,
+    h('label', { class: 'f', style: 'margin-top:12px' }, 'Auto-enhance photos (levels, brightness, contrast)'),
+    h('div', { class: 'chips', id: 'enhChips' }, ['On', 'Off'].map(t => h('button', { type: 'button', class: `chip ${(t === 'On') === enhanceOn() ? 'on' : ''}`, onclick: () => { try { localStorage.setItem('smg.enhance', t === 'On' ? '1' : '0'); } catch {} reEnhanceAll(); route(); } }, t))),
+    enhanceOn() ? h('label', { class: 'f' }, 'Also fix colour tint from room lighting (mild)') : null,
+    enhanceOn() ? h('div', { class: 'chips', id: 'tintChips' }, ['On', 'Off'].map(t => h('button', { type: 'button', class: `chip ${(t === 'On') === enhanceTint() ? 'on' : ''}`, onclick: () => { try { localStorage.setItem('smg.enhanceTint', t === 'On' ? '1' : '0'); } catch {} reEnhanceAll(); route(); } }, t))) : null,
+    h('p', { class: 'muted small' }, 'Works on every photo as it appears, old and new. Nothing is re-saved: your photos and originals stay as taken. Photos sent to Gemini are enhanced and lightly sharpened. Each car page has "Show original". Remembered on this phone.')));
   const estIn = h('input', { inputmode: 'numeric', value: String(collectionEstimate()), 'aria-label': 'About how many boxes in your collection' });
   v.append(h('div', { class: 'card' }, h('h3', {}, 'Your collection'),
     h('label', { class: 'f' }, 'Rough guess: how many boxes in total?'), estIn,
