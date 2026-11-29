@@ -32,7 +32,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
 
-export const APP_VERSION = 's1-0.63.0';
+export const APP_VERSION = 's1-0.64.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -1844,8 +1844,13 @@ async function renderRun(v) {
     const retake = p && !runSaving ? () => { shotSel = shotSel === role ? null : role; route(); } : undefined;
     strip.append(h(p ? 'button' : 'div', { type: p ? 'button' : undefined, class: `shot ${p ? 'done' : ''} ${role === next ? 'nextshot' : ''} ${shotSel === role ? 'sel' : ''}`, onclick: retake, 'aria-label': p ? `${SHOT_ROLES[role].label}: options` : undefined }, p?.url ? h('img', { src: p.url, alt: '' }) : h('span', {}, SHOT_ROLES[role].label), p ? h('span', { class: 'tag' }, `${SHOT_ROLES[role].label} ✓`) : null));
   }
+  // Input above output (B, 29 Nov): what to shoot, then the big shoot button, then the photos it fills in.
+  if (!cap.photos.box_rear) v.append(h('p', { class: 'muted small', style: 'margin:4px 0 8px' }, 'Front = the side showing the car. Barcode close-up = the barcode filling about a quarter of the photo, wherever it is (back or bottom). No barcode? Photograph the back.'));
+  if (next && !cap.runDecision) {
+    v.append(h('button', { class: 'wide runshot', onclick: async () => { runSetOpen = false; if (await takeCapPhoto(next, (t) => { say.textContent = t; })) await afterRunPhoto(); } }, icon('camera'), SHOT_ROLES[next].label));
+    if (next === 'box_art') v.append(h('button', { class: 'wide ghost', style: 'margin-top:8px', onclick: async () => { cap.artSkipped = true; await afterRunPhoto(); } }, 'Skip box art'));
+  }
   v.append(strip);
-  if (!cap.photos.box_rear) v.append(h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'Front = the side showing the car. Barcode close-up = the barcode filling about a quarter of the photo, wherever it is (back or bottom). No barcode? Photograph the back.'));
   { const row = shotActionsRow(afterRunPhoto); if (row) v.append(row); }
   const nPhotos = Object.keys(cap.photos).length;
   if (nPhotos && !runSaving) v.append(h('div', { class: 'row shotacts' },
@@ -1904,8 +1909,7 @@ async function renderRun(v) {
     }
     v.append(card);
   } else if (next) {
-    v.append(h('button', { class: 'wide runshot', onclick: async () => { runSetOpen = false; if (await takeCapPhoto(next, (t) => { say.textContent = t; })) await afterRunPhoto(); } }, icon('camera'), SHOT_ROLES[next].label));
-    if (next === 'box_art') v.append(h('button', { class: 'wide ghost', style: 'margin-top:8px', onclick: async () => { cap.artSkipped = true; await afterRunPhoto(); } }, 'Skip box art'));
+    // (the shoot button sits above the photo tiles, s1-0.64.0)
   } else {
     v.append(runSaving ? h('button', { class: 'wide', disabled: true, 'aria-busy': 'true' }, 'Saving…') : Object.values(cap.photos).some(p => !p.prep) ? h('button', { class: 'wide', disabled: true, 'aria-busy': 'true' }, 'Reading the photo…') : h('button', { class: 'wide', onclick: () => afterRunPhoto() }, 'Save this car'));
   }

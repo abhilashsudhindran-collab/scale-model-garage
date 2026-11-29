@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.63.0
+## Status: Stage 1 (quick-capture slice), version s1-0.64.0
+
+**s1-0.64.0 (29 Nov 2026): shoot button above the photos.** In a photo run the order is now: what to shoot (the Front / Barcode close-up hint), the big shoot button, then the photo tiles it fills in. Before, the button came after the tiles and the hint (B: input above output). Brand/scale questions and Save stay below the photos.
 
 **s1-0.63.0 (29 Nov 2026): a Gemini round lands on the paste box.** After you share the photos, and every time you come back to the app from Gemini while its reply is still to paste, the Name page jumps to the paste box. Before, the one-car Name box grabbed focus and scrolled the page down past it (B's screenshot); it no longer does while a round is on. No jump while you're typing in the paste box, or when nothing is waiting.
 
