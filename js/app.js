@@ -34,7 +34,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
 
-export const APP_VERSION = 's1-0.75.0';
+export const APP_VERSION = 's1-0.75.1';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -1346,7 +1346,7 @@ async function renderHave(v) {
     const r = haveLookup(haveQuery, ctx);
     if (r.verdict === 'empty') { res.replaceChildren(); return; }
     const head = r.verdict === 'yes' ? '✅ You have it' : r.verdict === 'maybe' ? `🟡 Maybe: ${plural(r.hits.length, 'car', 'cars')} to check` : '❌ Not in your garage';
-    const rows = r.hits.map(({ model: m, why, exact }) => {
+    const rowOf = ({ model: m, why, exact }) => {
       const cs = ownedBy.get(m.model_id) || [];
       const boxes = [...new Set(cs.map(c => c.storage_location).filter(Boolean))];
       const img = h('img', { class: 'havethumb', alt: '' });
@@ -1356,7 +1356,10 @@ async function renderHave(v) {
           h('span', { class: 'small muted' }, [names.brand[m.brand_id], scaleLabel[m.scale_id], m.product_code].filter(Boolean).join(' · ')),
           h('span', { class: 'small' }, cs.length ? `${plural(cs.length, 'copy', 'copies')} owned${boxes.length ? ` · ${boxes.join(', ')}` : ' · no storage box yet'}` : 'Not owned now (sold, given away or archived copy)'),
           h('span', { class: 'small muted' }, why)), h('span', { class: 'chev' }, '›'));
-    });
+    };
+    const rows = r.hits.map(rowOf);
+    // Nothing matched: the closest cars, to look through (s1-0.75.1, B: "the closest options")
+    if (!r.hits.length && r.closest?.length) rows.push(h('p', { class: 'small', style: 'margin:10px 0 2px' }, h('b', {}, 'Closest in your garage'), h('span', { class: 'muted' }, ' · not the same name, just similar')), ...r.closest.map(c => rowOf({ ...c, exact: false })));
     const notes = [];
     if (r.verdict !== 'yes' && r.kind === 'barcode') notes.push('Barcodes and codes only match what you saved: try the car\'s name too.');
     if (r.verdict !== 'yes' && unfindable) notes.push(`${plural(unfindable, 'car has', 'cars have')} no name or code yet, so ${unfindable === 1 ? 'it' : 'they'} can't be ruled out.`);
