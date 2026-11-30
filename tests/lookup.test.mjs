@@ -1,5 +1,5 @@
 // Unit tests for js/lookup.js ("Do I have it?", s1-0.75.0).
-import { haveLookup, words, oneEdit, looksLikeBarcode, looksLikeCode, parseHaveAnswer } from '../js/lookup.js';
+import { haveLookup, words, oneEdit, looksLikeBarcode, looksLikeCode, parseHaveAnswer, carWords } from '../js/lookup.js';
 let pass = 0, fail = 0;
 const t = (name, cond) => { if (cond) pass++; else { fail++; console.log('FAIL', name); } };
 const M = (id, o) => ({ model_id: id, ...o });
@@ -51,8 +51,29 @@ r = L('65 galaxie'); t('numbers count', r.hits[0]?.model.model_id === 'm4');
 r = L('mini'); t('a word must be in the car\'s own name: only the Morris Mini pack', r.hits.length === 1 && r.hits[0].model.model_id === 'm5');
 r = L('mini gt range'); t('brand words narrow a name search', r.hits.length === 1 && r.hits[0].model.model_id === 'm1');
 r = L('lancia'); t('owned copies do not change a words-only verdict', r.verdict === 'maybe');
-r = L('ferrari'); t('nothing → no', r.verdict === 'no' && !r.hits.length);
+r = L('ferrari'); t('nothing → no, no look-alikes for an unrelated word', r.verdict === 'no' && !r.hits.length && !r.closest.length);
+r = L('corado'); t('two typos → no match but closest options', r.verdict === 'no' && !r.hits.length);
+r = haveLookup('corado', { models: [M('c1', { display_name: "'95 Volkswagen Corrado VR6" }), M('c2', { display_name: 'Ford Mustang' })], names });
+t('closest: Corrado for "corado" (one letter missing → also a typo match)', (r.hits[0] || r.closest[0])?.model.model_id === 'c1');
+r = haveLookup('corrdo vr6 red', { models: [M('c1', { display_name: "'95 Volkswagen Corrado VR6" }), M('c2', { display_name: 'Ford Mustang' })], names });
+t('found when not every word is there (partial match)', r.verdict === 'maybe' && r.hits[0].model.model_id === 'c1');
+r = haveLookup('corrdo blue', { models: [M('c1', { display_name: "'95 Volkswagen Corrado VR6" }), M('c2', { display_name: 'Ford Mustang' })], names });
+t('closest options when too few words match', r.verdict === 'no' && r.closest.length === 1 && r.closest[0].model.model_id === 'c1');
+r = haveLookup('lancai integrale', { models: [M('l1', { display_name: 'Lancia Delta HF Integrale' }), M('l2', { display_name: 'Ford Mustang' })], names });
+t('swapped letters still finds it (as a hit or closest)', (r.hits[0] || r.closest[0])?.model.model_id === 'l1');
+t('closest empty when there are hits', L('nissan').closest.length === 0);
 t('nameless cars never match words; brand alone needs a word from the name', !L('mini gt').hits.some(h => h.model.model_id === 'm7') && L('mini gt').hits.every(h => h.model.model_id === 'm3'));
+{ const vw = haveLookup('vw', { models: [M('v1', { display_name: 'Eriba Puck & VW Beetle' }), M('v2', { display_name: "'95 Volkswagen Corrado VR6 & Horizon Hauler" }), M('v3', { display_name: 'Ford Mustang' })], names });
+  t('vw finds VW and Volkswagen', vw.hits.length === 2 && vw.hits.every(h => h.model.model_id !== 'v3'));
+  const vk = haveLookup('volkswagen beetle', { models: [M('v1', { display_name: 'Eriba Puck & VW Beetle' }), M('v2', { display_name: "'95 Volkswagen Corrado VR6" })], names });
+  t('volkswagen finds VW too', vk.hits.length === 1 && vk.hits[0].model.model_id === 'v1');
+  const ch = haveLookup('chevy', { models: [M('c1', { display_name: 'Chevrolet Corvette C8' }), M('c2', { display_name: 'Chevy Impala' })], names });
+  t('chevy / chevrolet', ch.hits.length === 2);
+  const mb = haveLookup('mercedes amg', { models: [M('b1', { display_name: 'Mercedes-Benz AMG GT' }), M('b2', { display_name: 'Merc AMG One' })], names });
+  t('mercedes / merc / mercedes-benz', mb.hits.length === 2);
+  t('carWords joins parts', carWords('Nissan GT-R R34').includes('gtr') && carWords('Land Rover Defender').includes('landrover'));
+  t('gtr finds GT-R', L('gtr').hits[0]?.model.model_id === 'm3');
+}
 let a = parseHaveAnswer('Mini GT | Range Rover 1982 Camel Trophy | MGT00509-L');
 t('answer: one line', a.brand === 'Mini GT' && a.name === 'Range Rover 1982 Camel Trophy' && a.code === 'MGT00509-L');
 a = parseHaveAnswer('| Brand | Car name | Product code |\n|---|---|---|\n| **Hot Wheels** | \'65 Ford Galaxie | JKY29 |');
