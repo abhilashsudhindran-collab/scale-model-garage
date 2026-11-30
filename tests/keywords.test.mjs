@@ -1,0 +1,24 @@
+// Unit tests for keywords (s1-0.76.0): normalising, the naming round's Keywords column, the text-only round.
+import { normaliseKeywords, buildPrompt, buildKeywordPrompt, parseKeywordAnswer, parseAnswer, KEYWORDS_BATCH } from '../js/ai.js';
+let pass = 0, fail = 0;
+const t = (name, cond) => { if (cond) pass++; else { fail++; console.log('FAIL', name); } };
+t('normalise: split, trim, dedupe any case, drop dashes/barcodes', normaliseKeywords('McLaren, F1; GTR / Le Mans, mclaren, -, 4895183674676, **1990s**.') === 'McLaren, F1, GTR, Le Mans, 1990s');
+t('normalise: at most 15', normaliseKeywords(Array.from({ length: 30 }, (_, i) => 'w' + i).join(',')).split(', ').length === 15);
+t('normalise: long words dropped', normaliseKeywords('a very very very long keyword phrase here, ok') === 'ok');
+t('normalise: empty', normaliseKeywords('-') === '' && normaliseKeywords('') === '');
+const p = buildPrompt([{ brand: 'Mini GT', scale: '1:64' }], { combined: true });
+t('naming prompt asks for 8 columns incl. Keywords', /8 column headings/.test(p) && /\| Keywords \|/.test(p) && /Keywords = 5 to 12/.test(p));
+const ans = '| Box | Car name | Year | Product code | Brand | Colour | Keywords | Note |\n|---|---|---|---|---|---|---|---|\n| Box 1 | Volkswagen Corrado VR6 | 1995 | JHX95 | Hot Wheels | Blue | VW, Corrado, VR6, 1990s, hot hatch coupe, Horizon Hauler | Casting: First release. |';
+const it = parseAnswer(ans, 1).items[0];
+t('naming answer: keywords read from their column', it && it.keywords === 'VW, Corrado, VR6, 1990s, hot hatch coupe, Horizon Hauler' && it.carNote === 'Casting: First release.' && it.colour === 'Blue');
+const old = '| Box | Car name | Year | Product code | Brand | Colour | Note |\n|---|---|---|---|---|---|---|\n| Box 1 | Ford Mustang | 1969 | MGT00001-L | Mini GT | Red | History: x |';
+t('old 7-column answers still read (no keywords)', parseAnswer(old, 1).items[0]?.keywords === '' && parseAnswer(old, 1).items[0]?.name.startsWith('Ford Mustang'));
+const pack = '| Box | Car name | Year | Product code | Brand | Colour | Keywords | Note |\n|---|---|---|---|---|---|---|---|\n| 1 | Morris Mini | 1960 | HKF58 | Hot Wheels | Red | Mini, Morris, classic | - |\n| 1 | Austin Mini Pickup | 1967 | HKF58 | Hot Wheels | Blue | Mini, pickup, Austin | - |';
+t('pack rows: keywords joined without duplicates', parseAnswer(pack, 1).items[0]?.keywords === 'Mini, Morris, classic, pickup, Austin');
+const kp = buildKeywordPrompt([{ brand: 'Mini GT', name: 'Range Rover 1982 Camel Trophy', code: 'MGT00509-L' }, { brand: '', name: 'Nissan Silvia S15', code: '' }]);
+t('keyword prompt: numbered list, no photos', /1\. Mini GT \| Range Rover 1982 Camel Trophy \| MGT00509-L/.test(kp) && /2\. - \| Nissan Silvia S15 \| -/.test(kp) && /\| # \| Keywords \|/.test(kp) && !/photo/i.test(kp));
+const ka = parseKeywordAnswer('| # | Keywords |\n|---|---|\n| 1 | Range Rover, Camel Trophy, 4x4, rally |\n| **2** | Silvia, S15, drift, JDM |\n| 3 | extra |', 2);
+t('keyword answer: by number, out-of-range ignored', ka.size === 2 && ka.get(1) === 'Range Rover, Camel Trophy, 4x4, rally' && ka.get(2) === 'Silvia, S15, drift, JDM');
+t('keyword answer: plain numbered lines too', parseKeywordAnswer('1. VW, Beetle\n2) -', 2).get(1) === 'VW, Beetle' && !parseKeywordAnswer('1. VW, Beetle\n2) -', 2).has(2));
+t('batch size 40', KEYWORDS_BATCH === 40);
+console.log(`${pass}/${pass + fail} passed`); if (fail) process.exit(1);

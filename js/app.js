@@ -32,9 +32,9 @@ import { driveIn, packed as packedMoment, checkMilestone, lightsHtml, motionOn, 
 import { backupIfDue, backupNow, lastBackup, listBackups, restoreBackup, photoBackupLocal, photoBackupFromSheet, recordPhotoBackup } from './backup.js';
 import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.js';
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
-import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
+import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.75.1';
+export const APP_VERSION = 's1-0.76.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -1510,7 +1510,7 @@ async function renderGarage(v) {
       // "box 3" (typed, or a tap on the Dashboard) means exactly storage Box 3, not Box 30 or scale 1:43
       const boxQ = q.match(/^box\s*([a-z0-9-]+)$/i);
       if (boxQ) return String(storageByModel.get(m.model_id) || '').toLowerCase().split(/\s+(?=box)/).some(loc => loc.trim().replace(/^box\s*/, '') === boxQ[1]);
-      const hay = [m.display_name, m.product_code, brandName[m.brand_id], lineName[m.line_id], m.printed_brand_text, scaleLabel[m.scale_id], m.variant, m.series, m.notes, storageByModel.get(m.model_id), ...(barcodesByModel.get(m.model_id) || [])].filter(Boolean).join(' ');
+      const hay = [m.display_name, m.product_code, brandName[m.brand_id], lineName[m.line_id], m.printed_brand_text, scaleLabel[m.scale_id], m.variant, m.series, m.keywords, m.notes, storageByModel.get(m.model_id), ...(barcodesByModel.get(m.model_id) || [])].filter(Boolean).join(' ');
       return searchMatch(q, hay);
     });
     // Looking inside one storage box: a header card to name it, with what's in it at a glance.
@@ -2386,7 +2386,7 @@ async function rereadSuggestions(ref) {
     const r = parseAnswer(log.ai_response_raw, order.length, names);
     for (const it of r.items) {
       const mid = order[it.n - 1];
-      if (mid && sugg[mid] && (sugg[mid].pv || 1) < READER_VERSION) { sugg[mid] = { name: it.name, code: it.code, codeSuffix: it.codeSuffix || '', brand: it.brand, colour: it.colour || '', carNote: it.carNote || '', notes: it.notes, logId, pv: READER_VERSION }; n++; }
+      if (mid && sugg[mid] && (sugg[mid].pv || 1) < READER_VERSION) { sugg[mid] = { name: it.name, code: it.code, codeSuffix: it.codeSuffix || '', brand: it.brand, colour: it.colour || '', carNote: it.carNote || '', keywords: it.keywords || '', notes: it.notes, logId, pv: READER_VERSION }; n++; }
     }
   }
   for (const [mid, sg] of Object.entries(sugg)) if ((sg.pv || 1) < READER_VERSION) sugg[mid] = { ...sg, pv: READER_VERSION }; // could not re-read: leave as is, once
@@ -2404,7 +2404,7 @@ async function geminiScore(ref) {
   const per = new Map(); // model_id -> outcome (latest reply wins)
   for (const log of logs.sort((a, b) => String(a.processed_at || '').localeCompare(String(b.processed_at || '')))) {
     let confirmed = {}; try { confirmed = JSON.parse(log.confirmed_values || '{}'); } catch {}
-    if (!Object.keys(confirmed).length || !log.ai_response_raw) continue;
+    if (!Object.keys(confirmed).length || !log.ai_response_raw || /^(have|keywords)-/.test(String(log.prompt_version || ''))) continue; // only naming rounds are scored
     const order = String(log.input_photo_ids || '').split(',').filter((_, i) => i % 2 === 0).map(id => modelOfPhoto.get(id));
     const parsed = parseAnswer(log.ai_response_raw, order.length || 10, names).items;
     for (const mid of Object.keys(confirmed)) {
@@ -2430,7 +2430,7 @@ async function aiColours(ref) {
   const names = [...ref.brands.map(x => x.name), ...ref.lines.map(x => x.name), ...KNOWN_BRANDS];
   const out = new Map();
   for (const log of logs.sort((a, b) => String(a.processed_at || '').localeCompare(String(b.processed_at || '')))) {
-    if (!log.ai_response_raw || String(log.prompt_version || '').startsWith('have-')) continue; // "Do I have it?" answers aren't car names for the garage
+    if (!log.ai_response_raw || /^(have|keywords)-/.test(String(log.prompt_version || ''))) continue; // "Do I have it?" answers aren't car names for the garage
     const order = String(log.input_photo_ids || '').split(',').filter((_, i) => i % 2 === 0).map(id => modelOfPhoto.get(id));
     for (const it of parseAnswer(log.ai_response_raw, order.length || 10, names).items) {
       const mid = order[it.n - 1]; if (!mid) continue;
@@ -2642,8 +2642,10 @@ async function nameList(cars, sugg, ref, models, inv, ids) {
     const nameIn = h('input', { value: dr.name ?? (isRedo ? (sg.name || m.display_name || '') : (m.display_name || sg.name || '')), 'aria-label': 'Name', autocapitalize: 'words' });
     const codeIn = h('input', { value: dr.code ?? (isRedo ? (sg.code || m.product_code || '') : (m.product_code || sg.code || '')), 'aria-label': 'Product code', autocapitalize: 'characters', placeholder: 'Code (optional)' });
     const tick = h('input', { type: 'checkbox', checked: dr.tick === false ? undefined : true, 'aria-label': 'Save this one' });
-    const keep = () => nameDrafts.set(m.model_id, { name: nameIn.value, code: codeIn.value, tick: tick.checked });
-    nameIn.addEventListener('input', keep); codeIn.addEventListener('input', keep); tick.addEventListener('change', keep);
+    // Keywords (s1-0.76.0): Gemini's search words, editable; a saved list is kept unless this is a redo
+    const kwIn = h('input', { class: 'nl-kw', value: dr.kw ?? (isRedo ? (sg.keywords || m.keywords || '') : (m.keywords || sg.keywords || '')), 'aria-label': 'Keywords', placeholder: 'Keywords (optional): nicknames, era, team…' });
+    const keep = () => nameDrafts.set(m.model_id, { name: nameIn.value, code: codeIn.value, kw: kwIn.value, tick: tick.checked });
+    nameIn.addEventListener('input', keep); codeIn.addEventListener('input', keep); kwIn.addEventListener('input', keep); tick.addEventListener('change', keep);
     const codeNote = isRedo ? (m.product_code && m.product_code !== (sg.code || m.product_code) ? `Saved code: ${m.product_code}` : null)
       : m.product_code && sg.code && sg.code !== m.product_code ? `AI read "${sg.code}"; keeping the saved code.` : null;
     const chk = h('div', { class: 'nl-checks' });
@@ -2664,7 +2666,7 @@ async function nameList(cars, sugg, ref, models, inv, ids) {
       h('div', { class: 'nl-top' }, h('div', { class: 'nl-left' }, h('div', { class: 'nl-pair' }, img, back), h('span', { class: 'muted small' }, back ? 'Front · Barcode' : 'Front')),
         h('div', { class: 'nl-f' },
           h('div', { class: 'muted small' }, [brand?.name || (sg.brand ? `${sg.brand}?` : 'Brand not set'), ref.scales.find(x => x.scale_id === m.scale_id)?.label, inv.find(i => i.model_id === m.model_id && i.storage_location)?.storage_location].filter(Boolean).join(' · ')),
-          nameIn, codeIn, chk,
+          nameIn, codeIn, h('label', { class: 'nl-kwlab muted small' }, '🔑 Keywords', kwIn), chk,
           isRedo ? h('div', { class: 'nl-redo' }, h('div', { class: 'nl-chip info' }, '✨ Redo: you pick what replaces the saved values'), repColour ? h('label', { class: 'nl-tick small' }, repColour, ' Use colour ', h('span', { class: 'cdot', style: `background:${familySwatch(fam)}` }), ` ${sg.colour}`, m.colour_family ? h('span', { class: 'muted' }, ` (saved: ${familyLabel(m.colour_family)})`) : null) : null,
             repNote ? h('label', { class: 'nl-tick small' }, repNote, ` Use note: ${sg.carNote.length > 110 ? sg.carNote.slice(0, 108) + '…' : sg.carNote}`) : null) : null,
           !isRedo && fam ? h('div', { class: 'muted small' }, h('span', { class: 'cdot', style: `background:${familySwatch(fam)}` }), ` ${sg.colour}`) : null,
@@ -2675,7 +2677,7 @@ async function nameList(cars, sugg, ref, models, inv, ids) {
     if (nameFlipIn && motionOn()) { card.classList.add('flipin'); card.style.animationDelay = `${rows.length * 120}ms`; }
     tick.addEventListener('change', () => card.classList.toggle('off', !tick.checked));
     if (!tick.checked) card.classList.add('off');
-    rows.push({ m, sg, nameIn, codeIn, tick, isRedo, repColour, repNote });
+    rows.push({ m, sg, nameIn, codeIn, kwIn, tick, isRedo, repColour, repNote });
     wrap.append(card);
   }
   const btn = h('button', { class: 'save', id: 'nameSaveAll', onclick: async () => {
@@ -2683,7 +2685,7 @@ async function nameList(cars, sugg, ref, models, inv, ids) {
     if (go.some(r => !r.nameIn.value.trim())) { toast('A ticked car has no name: type one or untick it', 3500, 'warn'); return; }
     if (!go.length) { toast('Nothing ticked', 2000, 'warn'); return; }
     btn.disabled = true; btn.textContent = 'Saving…';
-    for (const r of go) { const kept = r.m.display_name && r.nameIn.value.trim() === r.m.display_name; await applyName(r.m, r.nameIn.value.trim(), r.codeIn.value.trim(), kept ? { ...r.sg, name: r.m.display_name } : r.sg, ref, models, ids, r.isRedo ? { redo: true, colour: !!r.repColour?.checked, note: !!r.repNote?.checked } : {}); nameDrafts.delete(r.m.model_id); }
+    for (const r of go) { const kept = r.m.display_name && r.nameIn.value.trim() === r.m.display_name; await applyName(r.m, r.nameIn.value.trim(), r.codeIn.value.trim(), kept ? { ...r.sg, name: r.m.display_name } : r.sg, ref, models, ids, { ...(r.isRedo ? { redo: true, colour: !!r.repColour?.checked, note: !!r.repNote?.checked } : {}), keywords: r.kwIn.value }); nameDrafts.delete(r.m.model_id); }
     nameAutoNext = true;
     toast(`Named ${plural(go.length, 'car', 'cars')} ✓${go.length < rows.length ? ` · ${rows.length - go.length} left for later` : ''}`, 3000);
     route(); autoSyncSoon();
@@ -2694,6 +2696,72 @@ async function nameList(cars, sugg, ref, models, inv, ids) {
   nameFlipIn = false;
   wrap.append(h('div', { class: 'savebar' }, h('div', { class: 'need' }, 'Unticked ones stay here for later'), btn));
   return wrap;
+}
+
+// Keywords for cars already named (B, 30 Nov: "retroactively add keywords too via Gemini"): a text-only round, no
+// photos. Copy the list of names → paste in Gemini → paste the reply here → check the keywords → Save. Separate from
+// the photo round, so that round stays as it is.
+async function keywordCard(live, ref, onlyIfStarted = false) {
+  const [kwBatch, kwSugg, kwAsked] = await Promise.all([meta.get('kwBatch', null), meta.get('kwSuggest', {}), meta.get('kwAsked', {})]);
+  const named = live.filter(m => String(m.display_name || '').trim());
+  const waiting = named.filter(m => kwSugg[m.model_id]);
+  const need = named.filter(m => !String(m.keywords || '').trim() && !kwAsked[m.model_id] && !kwSugg[m.model_id]).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+  const card = h('div', { class: 'card kwcard' }, h('h3', {}, '🔑 Keywords from Gemini'));
+  if (waiting.length) {
+    const rows = waiting.map(m => {
+      const kwIn = h('input', { class: 'nl-kw', value: kwSugg[m.model_id].kw, 'aria-label': `Keywords for ${m.display_name}` });
+      const tick = h('input', { type: 'checkbox', checked: true, 'aria-label': 'Save this one' });
+      return { m, kwIn, tick, el: h('div', { class: 'kwrow' }, h('label', { class: 'nl-tick' }, tick, ' ', h('b', {}, m.display_name)), kwIn) };
+    });
+    const save = h('button', { class: 'save kwsave', onclick: async () => {
+      save.disabled = true; let n = 0;
+      const rest = { ...(await meta.get('kwSuggest', {})) };
+      for (const r of rows.filter(r => r.tick.checked)) {
+        const kw = normaliseKeywords(r.kwIn.value), was = r.m.keywords || '';
+        if (kw && kw !== was) { await store.update('models', r.m.model_id, { keywords: kw }); await store.logChange('models', r.m.model_id, 'keywords', was, kw, 'keywords from Gemini, checked by B'); n++; }
+        const log = await store.get('ai_log', rest[r.m.model_id]?.logId);
+        if (log) { let c = {}; try { c = JSON.parse(log.confirmed_values || '{}'); } catch { c = {}; } c[r.m.model_id] = { keywords: kw, edited: kw !== rest[r.m.model_id].kw }; await store.update('ai_log', log.ai_log_id, { confirmed_values: JSON.stringify(c) }); }
+        delete rest[r.m.model_id];
+      }
+      await meta.set('kwSuggest', rest);
+      toast(`Keywords saved for ${plural(n, 'car', 'cars')} ✓`, 2500); autoSyncSoon(); route();
+    } }, `Save keywords`);
+    card.append(h('p', { class: 'muted small' }, 'Check them, edit or untick any, then Save. Nothing is saved until you do.'), ...rows.map(r => r.el),
+      h('div', { class: 'row', style: 'margin-top:8px' }, save,
+        h('button', { type: 'button', class: 'ghost small', onclick: async () => { const rest = { ...(await meta.get('kwSuggest', {})) }; for (const m of waiting) delete rest[m.model_id]; await meta.set('kwSuggest', rest); route(); } }, 'Discard all')));
+    return card;
+  }
+  if (kwBatch) {
+    const ta = h('textarea', { placeholder: 'Paste Gemini\'s whole reply here', 'aria-label': 'Keywords answer' });
+    const use = async () => {
+      const got = parseKeywordAnswer(ta.value, kwBatch.ids.length);
+      if (!got.size) { toast('No keyword lines found. They look like: | 1 | VW, Beetle, Bug |', 4500, 'warn'); return; }
+      const next = { ...(await meta.get('kwSuggest', {})) }, asked = { ...(await meta.get('kwAsked', {})) };
+      kwBatch.ids.forEach((id, i) => { asked[id] = store.nowIso(); if (got.has(i + 1)) next[id] = { kw: got.get(i + 1), logId: kwBatch.logId }; });
+      await meta.set('kwSuggest', next); await meta.set('kwAsked', asked); await meta.set('kwBatch', null);
+      await store.update('ai_log', kwBatch.logId, { ai_response_raw: ta.value.slice(0, 5000), suggested_values: JSON.stringify([...got].map(([n, kw]) => ({ model_id: kwBatch.ids[n - 1], keywords: kw }))), processed_at: store.nowIso() });
+      toast(`Keywords for ${plural(got.size, 'car', 'cars')}: check them below`, 3000); route(); autoSyncSoon();
+    };
+    card.append(h('p', { class: 'muted' }, `Paste Gemini's reply for ${plural(kwBatch.ids.length, 'car', 'cars')} here.`), ta,
+      h('div', { class: 'row', style: 'margin-top:8px' },
+        h('button', { type: 'button', onclick: async () => { try { ta.value = await navigator.clipboard.readText(); } catch { toast('Long-press the box above and choose Paste', 3500, 'warn'); return; } if (ta.value.trim()) use(); else toast('Nothing copied yet. In Gemini, tap Copy under the reply.', 3500, 'warn'); } }, '📋 Paste & use'),
+        h('button', { type: 'button', class: 'quiet kwuse', onclick: use }, 'Use this answer')),
+      h('div', { class: 'row', style: 'margin-top:8px' },
+        h('button', { type: 'button', class: 'ghost small', onclick: async () => { toast(await copyText(kwBatch.prompt) ? 'Copied ✓ Paste it in Gemini' : 'Could not copy', 2500); } }, 'Copy the list again'),
+        h('button', { type: 'button', class: 'ghost small', onclick: async () => { await meta.set('kwBatch', null); route(); } }, 'Cancel')));
+    return card;
+  }
+  if (!need.length || onlyIfStarted) return null;
+  const go = need.slice(0, KEYWORDS_BATCH);
+  card.append(h('p', { class: 'muted small' }, `${plural(need.length, 'named car has', 'named cars have')} no keywords yet. One copy-paste, no photos: Gemini adds search words like nicknames, era, team or film, so "Do I have it?" and the Garage search find them.`),
+    h('button', { type: 'button', class: 'wide kwgo', onclick: async () => {
+      const prompt = buildKeywordPrompt(go.map(m => ({ brand: ref.brands.find(b => b.brand_id === m.brand_id)?.name || m.printed_brand_text || '', name: m.display_name, code: m.product_code || '' })));
+      const copied = await copyText(prompt);
+      const log = await store.create('ai_log', { ai_tool: 'gemini_or_claude_app (copy-paste)', prompt_version: KEYWORDS_PROMPT_VERSION, input_photo_ids: '', processed_at: store.nowIso() });
+      await meta.set('kwBatch', { logId: log.ai_log_id, ids: go.map(m => m.model_id), prompt });
+      toast(copied ? 'List copied ✓ Paste it in Gemini, then copy its reply back here' : 'Could not copy: tap "Copy the list again"', 4500); route();
+    } }, `Copy the list for ${plural(go.length, 'car', 'cars')}`));
+  return card;
 }
 
 async function applyName(m, name, code, sg, ref, models, ids, redo = {}) {
@@ -2719,6 +2787,10 @@ async function applyName(m, name, code, sg, ref, models, ids, redo = {}) {
   } else {
     if (fam && !m.colour_family) { patch.colour_family = fam; patch.colour_name = sg.colour; }
     if (sg?.carNote && !m.car_note && m.car_note_source !== 'hidden') { patch.car_note = sg.carNote; patch.car_note_source = 'gemini'; }
+  }
+  if (redo.keywords !== undefined) { // what B left in the Keywords box (Gemini's words, his edits, or his saved list)
+    const kw = normaliseKeywords(redo.keywords);
+    if (kw !== (m.keywords || '')) { await store.logChange('models', m.model_id, 'keywords', m.keywords || '', kw, sg?.keywords ? 'keywords from Gemini, checked by B' : 'keywords edited in app'); patch.keywords = kw; }
   }
   // Imported with "brands later": take the brand Gemini read, only when exactly one of B's brands is in it
   if (!m.brand_id && sg?.brand) {
@@ -2768,7 +2840,7 @@ async function renderName(v) {
         toast(`${plural(noCodeAsked.length, 'car goes', 'cars go')} back to Gemini`, 2500); route();
       } }, `✨ Ask Gemini again (${noCodeAsked.length})`),
       h('button', { type: 'button', class: 'small quiet', onclick: () => { garageFilter = 'nocode'; garageSearch = ''; location.hash = '#/'; } }, 'Type them in'))) : null;
-  if (!todo.length && !batch && !aiPrep && !live.some(m => sugg[m.model_id])) { nameSkipped.clear(); v.append(h('div', { class: 'banner ok' }, 'Every car has its name, code, colour and note (or Gemini has had a go) ✓'), ...(askAgainCard ? [askAgainCard] : []), scoreCard || '', h('p', {}, h('a', { href: '#/' }, '← Garage'))); return; }
+  if (!todo.length && !batch && !aiPrep && !live.some(m => sugg[m.model_id])) { nameSkipped.clear(); v.append(h('div', { class: 'banner ok' }, 'Every car has its name, code, colour and note (or Gemini has had a go) ✓'), ...(askAgainCard ? [askAgainCard] : []), (await keywordCard(live, ref)) || '', scoreCard || '', h('p', {}, h('a', { href: '#/' }, '← Garage'))); return; }
 
   // --- AI panel: prepare → share → paste answer ---
   const aiCard = h('div', { class: 'card aicard' }, h('h3', {}, '✨ Names, codes, colours and notes from Gemini'));
@@ -2793,7 +2865,7 @@ async function renderName(v) {
             toast(`Notes and colours read for ${plural(r.items.length, 'car', 'cars')}: open a car to see its note; Garage → By colour → Use all`, 5000); route(); autoSyncSoon(); return;
           }
           const next = { ...(await meta.get('aiSuggest', {})) };
-          for (const it of r.items) next[batch.ids[it.n - 1]] = { name: it.name, code: it.code, codeSuffix: it.codeSuffix || '', brand: it.brand, colour: it.colour || '', carNote: it.carNote || '', notes: it.notes, logId: batch.logId, pv: READER_VERSION };
+          for (const it of r.items) next[batch.ids[it.n - 1]] = { name: it.name, code: it.code, codeSuffix: it.codeSuffix || '', brand: it.brand, colour: it.colour || '', carNote: it.carNote || '', keywords: it.keywords || '', notes: it.notes, logId: batch.logId, pv: READER_VERSION };
           await meta.set('aiSuggest', next);
           await store.update('ai_log', batch.logId, { ai_response_raw: ta.value.slice(0, 5000), suggested_values: JSON.stringify(r.items.map(it => ({ model_id: batch.ids[it.n - 1], name: it.name, code: it.code, brand: it.brand }))), processed_at: store.nowIso() });
           await meta.set('aiBatch', null);
@@ -2834,6 +2906,8 @@ async function renderName(v) {
   if (batch?.mode === 'extras' || aiPrep?.mode === 'extras') aiCard.querySelector('h3').textContent = '🎉 Notes & colours from Gemini';
   v.append(aiCard);
   if (batch && pasteJump) { pasteJump = false; setTimeout(showPasteBox, 120); }
+  // The keyword round stays out of the way while photo-round suggestions wait to be checked
+  if (!batch && !aiPrep) { const kc = await keywordCard(live, ref, live.some(x => sugg[x.model_id])); if (kc) v.append(kc); }
   if (!todo.length) { if (scoreCard) v.append(scoreCard); return; }
 
   // Check all suggestions on one page (faster rounds, 25 Nov): one look per car, one Save for the batch.
@@ -2881,7 +2955,7 @@ async function renderName(v) {
   const save = async () => {
     const name = nameIn.value.trim(), code = codeIn.value.trim();
     if (!name) { toast('Type a name, or tap Skip', 2500, 'warn'); return; }
-    await applyName(m, name, code, sg, ref, models, ids);
+    await applyName(m, name, code, sg, ref, models, ids, sg?.keywords && !m.keywords ? { keywords: sg.keywords } : {});
     toast('Named ✓'); route(); autoSyncSoon();
   };
   nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); codeIn.focus(); } });
@@ -3306,6 +3380,16 @@ async function renderItem(v, modelId) {
           h('button', { type: 'button', class: 'ghost small', onclick: editNote }, 'Edit'),
           h('button', { type: 'button', class: 'ghost small', onclick: () => saveNote('', 'hidden', 'note hidden') }, 'Hide'))));
     } else v.append(h('button', { type: 'button', class: 'ghost small addnote', onclick: editNote }, '＋ Add a note'));
+    // Keywords (s1-0.76.0): search words, from Gemini (checked on Save) or typed; edited here any time
+    const editKw = async () => {
+      const t = prompt('Keywords for this car, separated by commas (nicknames, era, team, film…). They help search and "Do I have it?".', m.keywords || '');
+      if (t === null) return; const kw = normaliseKeywords(t);
+      if (kw === (m.keywords || '')) return;
+      await store.update('models', modelId, { keywords: kw }); await store.logChange('models', modelId, 'keywords', m.keywords || '', kw, 'keywords edited in app'); autoSyncSoon(); route();
+    };
+    v.append(m.keywords
+      ? h('div', { class: 'kwline' }, h('span', { class: 'kwtag' }, '🔑'), ...m.keywords.split(', ').map(w => h('span', { class: 'kwchip' }, w)), h('button', { type: 'button', class: 'ghost small', onclick: editKw }, 'Edit'))
+      : h('button', { type: 'button', class: 'ghost small addkw', onclick: editKw }, '＋ Add keywords'));
   }
   // Edit and Remove at the top (B, 24 Nov: "no options to delete or modify this entry" - they were below the fold).
   const owned = inv.filter(i => i.ownership_status === 'Owned');
@@ -3902,7 +3986,7 @@ async function mergeInto(sourceId, targetId) {
   }
   // Fill only what the kept entry is missing; nothing it already has is overwritten.
   const patch = {};
-  for (const k of ['product_code', 'product_code_cmp', 'variant', 'series', 'release_year', 'colour_family', 'colour_name', 'car_note', 'car_note_source', 'primary_photo_id'])
+  for (const k of ['product_code', 'product_code_cmp', 'variant', 'series', 'release_year', 'colour_family', 'colour_name', 'car_note', 'car_note_source', 'keywords', 'primary_photo_id'])
     if (!String(tgt[k] || '').trim() && String(src[k] || '').trim()) patch[k] = src[k];
   if (patch.product_code) patch.duplicate_check_status = duplicateCheckStatus({ ...tgt, ...patch });
   if (Object.keys(patch).length) await store.update('models', targetId, patch);

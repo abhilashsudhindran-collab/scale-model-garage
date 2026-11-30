@@ -35,6 +35,6 @@ eq(suf.map(x => [x.code, x.codeSuffix || '']), [['JKY27', '4B10'], ['MGT00999-L'
 eq(buildPrompt([{ codeShot: true }], { combined: true }).includes('a close-up of its product code (right half)'), true, 'prompt says when the right half is a code close-up');
 eq(buildPrompt([{}]).includes('write "JKY27-4B10", not "JKY27"'), true, 'prompt asks for the code with its suffix');
 // Prompt asks for one row per box
-eq(PROMPT_VERSION, 'names-v11', 'prompt version');
+eq(PROMPT_VERSION, 'names-v12', 'prompt version');
 eq(buildPrompt([{}]).includes('still ONE row for that box'), true, 'prompt explains packs');
 console.log(`${n - fails}/${n} passed`); if (fails) process.exit(1);

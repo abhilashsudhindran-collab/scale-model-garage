@@ -994,3 +994,12 @@ body:has(.m-drive) .toast, body:has(.m-pack) .toast { top: calc(66px + 84px + en
 .havetxt b { overflow: hidden; text-overflow: ellipsis; }
 .havephoto { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; flex: none; background: var(--surface2); }
 .havegem textarea { width: 100%; margin-top: 8px; }
+/* Keywords (s1-0.76.0) */
+.nl-kwlab { display: block; margin-top: 6px; }
+.nl-kw { width: 100%; font-size: 15px; margin-top: 2px; }
+.kwline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: -6px 0 12px; }
+.kwtag { font-size: 15px; }
+.kwchip { background: var(--surface); border-radius: 999px; padding: 3px 10px; font-size: 14px; }
+.kwrow { padding: 8px 0; border-top: 1px solid var(--line, rgba(127,127,127,.2)); }
+.kwrow .nl-tick { display: block; margin-bottom: 4px; }
+.kwcard h3 { margin-top: 0; }
