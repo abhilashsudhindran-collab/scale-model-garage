@@ -37,8 +37,8 @@ def main():
           await idb.blobs.put(ph.photo_id + ':display', bl); await idb.blobs.put(ph.photo_id + ':original', bl);
           return [ph.model_id, ph.photo_id]; })()""")
         page.goto(base + f'#/item/{mid}'); page.wait_for_selector('.gallery')
-        page.locator('.gallery .fig', has_text='Box front').click(); page.wait_for_selector('text=Rotate right ↻')
-        page.get_by_role('button', name='Rotate right ↻').click(); page.wait_for_timeout(2500)
+        page.locator('.gallery .fig', has_text='Box front').click(); page.wait_for_selector('text=90° right ↻')
+        page.get_by_role('button', name='90° right ↻').click(); page.wait_for_timeout(2500)
         r = page.evaluate(PROBE, pid)
         red = lambda c: c and c[0] > 180 and c[1] < 90 and c[2] < 90
         check(r and r['h'] > r['w'], f'rotate right: wide photo becomes tall ({r and (r["w"], r["h"])})')
@@ -46,8 +46,8 @@ def main():
         orig = page.evaluate(f"(async () => {{ const b = await (await import('./js/idb.js')).blobs.get('{pid}:original'); const bm = await createImageBitmap(b); return [bm.width, bm.height]; }})()")
         check(orig == [1000, 400], 'original photo untouched')
         check(page.is_visible('text=Box front · edited'), 'photo marked "edited"')
-        page.locator('.gallery .fig', has_text='Box front').click() if not page.is_visible('text=↺ Rotate left') else None
-        page.get_by_role('button', name='↺ Rotate left').click(); page.wait_for_timeout(2500)
+        page.locator('.gallery .fig', has_text='Box front').click() if not page.is_visible('text=↺ 90° left') else None
+        page.get_by_role('button', name='↺ 90° left').click(); page.wait_for_timeout(2500)
         r = page.evaluate(PROBE, pid)
         check(r and r['w'] > r['h'] and red(r['tl']), 'rotate left: back to wide, red corner top-left again')
         log = page.evaluate("(async () => (await (await import('./js/store.js')).list('change_log')).filter(r => /rotated/.test(r.reason)).length)()")

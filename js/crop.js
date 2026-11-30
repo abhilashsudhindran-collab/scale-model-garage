@@ -94,3 +94,22 @@ export async function straighten(blob, quad) {
   const cropthumb = await new Promise(r => t.toBlob(r, 'image/jpeg', 0.75));
   return { cropped, cropthumb, width: W, height: H };
 }
+
+// Fine rotation (s1-0.77.0, B: "rotate it to whatever specific degree"). The picture as it is now (W×H, after any
+// earlier straightening, whose corners are q in the original photo, 0–1) turns by `deg` (clockwise +) and is trimmed
+// to the largest same-shape rectangle that stays inside it. Returns the new corners in the original photo (0–1), so
+// it runs through the same straightening as everything else and "Back to original" still undoes it.
+export function fitScale(W, H, deg) {
+  const a = Math.abs(deg) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return Math.min(W / (W * c + H * s), H / (W * s + H * c));
+}
+export function fineRotateQuad(q, W, H, deg) {
+  const k = fitScale(W, H, deg), t = -deg * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+  const cx = W / 2, cy = H / 2, hw = k * W / 2, hh = k * H / 2;
+  const toQ = homography([[0, 0], [1, 0], [1, 1], [0, 1]], q);
+  return [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => {
+    const sx = cx + x * c - y * s, sy = cy + x * s + y * c; // back into the picture as it is now
+    const [u, v] = apply(toQ, sx / W, sy / H);              // and into the original photo
+    return [Math.min(1, Math.max(0, u)), Math.min(1, Math.max(0, v))];
+  });
+}

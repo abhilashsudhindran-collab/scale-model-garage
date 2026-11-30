@@ -14,9 +14,9 @@ import { resolveName, moreBrands, KNOWN_BRANDS, looksLike, normName } from './br
 import { COLOUR_FAMILIES, familyFrom, familyLabel, familySwatch } from './colours.js';
 import { weekStats, nextMilestone, questList, shelfDots } from './dashfun.js';
 import { boxColour, lidText } from './boxlook.js';
-import { enhanceParams, svgFilter, applyToImageData } from './enhance.js';
+import { enhanceParams, svgFilter, applyToImageData, parseLook, lookParams, lookIsPlain, isIdentity, LOOK_KEYS, IDENTITY } from './enhance.js';
 import { newTimer, touch, seconds, paceFromTimes } from './timing.js';
-import { straighten, validQuad } from './crop.js';
+import { straighten, validQuad, fineRotateQuad, fitScale } from './crop.js';
 import { toCsv, zip, collectionRows } from './export.js';
 import { runAudit } from './audit.js';
 import { growthSeries, decadeOf, tallyBy, share } from './insights.js';
@@ -34,7 +34,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.76.1';
+export const APP_VERSION = 's1-0.77.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -82,6 +82,7 @@ const collectionEstimate = () => Number(localStorage.getItem('smg.collectionEsti
 const urlCache = new Map();
 async function photoUrl(photo, prefer = 'thumb') {
   if (!photo) return null;
+  lookByPid.set(photo.photo_id, parseLook(photo.look));
   const order = photo.crop_corners ? (prefer === 'thumb' ? ['cropthumb', 'cropped'] : ['cropped', 'cropthumb']) : [];
   for (const v of [...order, prefer, 'thumb', 'display', 'original']) {
     const key = `${photo.photo_id}:${v}`;
@@ -95,6 +96,8 @@ async function photoUrl(photo, prefer = 'thumb') {
 // Every photo shown through photoUrl() is enhanced on screen when it loads: a correction worked out from a 64 px
 // sample, applied as an SVG filter. Nothing is re-saved; "Show original" per photo and a switch in Settings.
 const urlPhoto = new Map(); // object URL → photo_id
+const lookByPid = new Map(); // photo_id → B's own look for that photo (s1-0.77.0), parsed
+const lookFor = (pid) => { const l = lookByPid.get(pid); return l && !lookIsPlain(l) ? l : null; };
 const enhanceOn = () => { try { return localStorage.getItem('smg.enhance') !== '0'; } catch { return true; } };
 const enhanceTint = () => { try { return localStorage.getItem('smg.enhanceTint') !== '0'; } catch { return true; } };
 const enhanceOffSet = () => { try { return new Set(JSON.parse(localStorage.getItem('smg.enhanceOff') || '[]')); } catch { return new Set(); } };
@@ -109,14 +112,16 @@ function enhanceSample(img) {
   return g.getImageData(0, 0, w, h).data;
 }
 function applyEnhance(img) {
-  if (!img || img.tagName !== 'IMG') return;
+  if (!img || img.tagName !== 'IMG' || img.dataset.noenh) return;
   const pid = urlPhoto.get(img.currentSrc || img.src);
   if (!pid) return;
-  if (!enhanceOn() || enhanceOffSet().has(pid) || !img.naturalWidth) { img.style.filter = ''; img.classList.remove('enh'); return; }
+  const look = lookFor(pid); // B's own look applies even with auto-enhance off; "Show original" shows the photo as taken
+  if ((!enhanceOn() && !look) || enhanceOffSet().has(pid) || !img.naturalWidth) { img.style.filter = ''; img.classList.remove('enh'); return; }
   const key = `${img.currentSrc || img.src}|${enhanceTint() ? 't' : ''}`;
   let pr = enhanceCache.get(key);
   if (pr === undefined) { try { pr = enhanceParams(enhanceSample(img), { tint: enhanceTint() }); } catch (e) { pr = null; } enhanceCache.set(key, pr); }
-  if (!pr) { img.style.filter = ''; img.classList.remove('enh'); return; }
+  if (look) pr = lookParams(look, pr);
+  if (!pr || isIdentity(pr)) { img.style.filter = ''; img.classList.remove('enh'); return; }
   const { id, xml } = svgFilter(pr);
   if (!enhFilters.has(id)) {
     if (!enhDefs) { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('width', '0'); svg.setAttribute('height', '0'); svg.setAttribute('aria-hidden', 'true'); svg.style.position = 'absolute'; enhDefs = document.createElementNS('http://www.w3.org/2000/svg', 'defs'); svg.append(enhDefs); document.body.append(svg); }
@@ -127,12 +132,14 @@ function applyEnhance(img) {
 const reEnhanceAll = () => document.querySelectorAll('img').forEach(applyEnhance);
 document.addEventListener('load', (e) => applyEnhance(e.target), true);
 // The photo files sent to Gemini get the same correction applied to their pixels, plus light sharpening.
-const enhanceFor = (pid) => enhanceOn() && !enhanceOffSet().has(pid);
+const enhanceFor = (pid) => !enhanceOffSet().has(pid) && (enhanceOn() || !!lookFor(pid));
 // Enhance one part of a canvas in place (the photo drawn at x, y, w, h), with settings worked out from that part.
-function enhanceRegion(g, x, y, w, hh) {
+// look: B's own look for that photo (s1-0.77.0), or null for the automatic correction.
+function enhanceRegion(g, x, y, w, hh, look = null) {
   const sw = 64, sh = Math.max(1, Math.round(64 * hh / w));
   const sc = document.createElement('canvas'); sc.width = sw; sc.height = sh; sc.getContext('2d').drawImage(g.canvas, x, y, w, hh, 0, 0, sw, sh);
-  const pr = enhanceParams(sc.getContext('2d').getImageData(0, 0, sw, sh).data, { tint: enhanceTint() }) || { lo: 0, gain: 1, wb: [1, 1, 1], gamma: 1, contrast: 1 };
+  const auto = enhanceParams(sc.getContext('2d').getImageData(0, 0, sw, sh).data, { tint: enhanceTint() });
+  const pr = look ? lookParams(look, auto) : (auto || IDENTITY);
   g.putImageData(applyToImageData(g.getImageData(x, y, w, hh), pr), x, y);
 }
 async function enhancedFile(blob, pid, name) {
@@ -141,7 +148,7 @@ async function enhancedFile(blob, pid, name) {
     const bm = await createImageBitmap(blob);
     const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height;
     const g = c.getContext('2d'); g.drawImage(bm, 0, 0); bm.close?.();
-    enhanceRegion(g, 0, 0, c.width, c.height);
+    enhanceRegion(g, 0, 0, c.width, c.height, lookFor(pid));
     const out = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
     return out ? new File([out], name, { type: 'image/jpeg' }) : null;
   } catch (e) { console.warn('enhance for Gemini', e); return null; }
@@ -344,6 +351,8 @@ async function route() {
     else if (hash.startsWith('#/item/') && helperInfo && (await store.getRecord('models', decodeURIComponent(hash.slice(7))))?.lookup) await renderLookupItem(v, decodeURIComponent(hash.slice(7)));
     else if (hash.startsWith('#/item/')) await renderItem(v, decodeURIComponent(hash.slice(7)));
     else if (hash.startsWith('#/crop/')) await renderCrop(v, decodeURIComponent(hash.slice(7)));
+    else if (hash.startsWith('#/look/')) await renderLook(v, decodeURIComponent(hash.slice(7)));
+    else if (hash.startsWith('#/rotate/')) await renderFineRotate(v, decodeURIComponent(hash.slice(9)));
     else if (hash.startsWith('#/settings') && helperInfo) await renderHelperHome(v);
     else if (hash.startsWith('#/settings')) await renderSettings(v);
     else if (hash.startsWith('#/helper')) await renderHelperStart(v);
@@ -2535,7 +2544,7 @@ async function combinePair(frontFile, rearFile, name, enh = [false, false]) {
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
   g.drawImage(a, 0, 0, wa, H); g.drawImage(b, wa + gap, 0, wb, H);
   a.close?.(); b.close?.();
-  try { if (enh[0]) enhanceRegion(g, 0, 0, wa, H); if (enh[1]) enhanceRegion(g, wa + gap, 0, wb, H); } catch (e) { console.warn('enhance for Gemini', e); }
+  try { if (enh[0]) enhanceRegion(g, 0, 0, wa, H, lookFor(enh[0])); if (enh[1]) enhanceRegion(g, wa + gap, 0, wb, H, lookFor(enh[1])); } catch (e) { console.warn('enhance for Gemini', e); }
   const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
   return new File([blob], name, { type: 'image/jpeg' });
 }
@@ -2563,7 +2572,7 @@ async function prepareAiBatch(todo, ref, { extras = false } = {}) {
     const k = ids.length + 1;
     if (combined) {
       const ff = new File([fb], `box${k}-front.jpg`, { type: 'image/jpeg' }), rf = rb ? new File([rb], `box${k}-back.jpg`, { type: 'image/jpeg' }) : ff;
-      files.push(await combinePair(ff, rf, `box${k}.jpg`, [enhanceFor(front.photo_id), enhanceFor((rb ? rear : front).photo_id)]));
+      files.push(await combinePair(ff, rf, `box${k}.jpg`, [enhanceFor(front.photo_id) && front.photo_id, enhanceFor((rb ? rear : front).photo_id) && (rb ? rear : front).photo_id]));
     } else {
       const ff = await photoFileFor(front, `box${k}-front.jpg`, fb), rf = rb ? await photoFileFor(rear, `box${k}-back.jpg`, rb) : ff;
       files.push(ff, rf);
@@ -3483,7 +3492,7 @@ async function renderItem(v, modelId) {
     const himg = h('img', { alt: SHOT_ROLES[heroP.shot_role]?.label || 'Photo' }); photoUrl(heroP, 'display').then(u => { if (u) himg.src = u; });
     const hero = h('div', { class: 'pdp-hero' }, himg);
     // Before / after (s1-0.71.0): only when enhancing is on and the photo was actually changed
-    if (enhanceOn()) {
+    if (enhanceOn() || lookFor(heroP.photo_id)) {
       const tog = h('button', { type: 'button', class: 'enhtog small', hidden: true });
       const paint = () => { const off = enhanceOffSet().has(heroP.photo_id); tog.textContent = off ? '✨ Enhance' : 'Show original'; tog.setAttribute('aria-pressed', off ? 'false' : 'true'); };
       tog.onclick = () => { setPhotoEnhance(heroP.photo_id, enhanceOffSet().has(heroP.photo_id)); paint(); reEnhanceAll(); };
@@ -3520,8 +3529,12 @@ async function renderItem(v, modelId) {
           await store.logChange('photos', sp.photo_id, 'deleted_at', '', 'removed', 'photo removed in app');
           selectedPhoto.id = null; toast('Photo removed'); route(); autoSyncSoon();
         } }, 'Remove photo')),
+      // Fine controls (s1-0.77.0, B 30 Nov): look sliders and rotation by the degree
+      h('div', { class: 'row', style: 'margin-top:10px' },
+        h('a', { class: 'btn quiet lookbtn', href: `#/look/${encodeURIComponent(sp.photo_id)}` }, `🎚 Adjust look${lookFor(sp.photo_id) ? ' · edited' : ''}`),
+        h('a', { class: 'btn quiet finerotbtn', href: `#/rotate/${encodeURIComponent(sp.photo_id)}` }, '📐 Fine rotate')),
       h('div', { class: 'row rotrow', style: 'margin-top:10px' },
-        ...[[-1, '↺ Rotate left'], [1, 'Rotate right ↻']].map(([dir, label]) => h('button', { type: 'button', class: 'quiet', onclick: async (e) => {
+        ...[[-1, '↺ 90° left'], [1, '90° right ↻']].map(([dir, label]) => h('button', { type: 'button', class: 'quiet', onclick: async (e) => {
           e.target.disabled = true; e.target.textContent = 'Rotating…';
           try { if (await rotatePhoto(sp, dir)) toast('Rotated ✓ The original is kept.', 2000); } catch (err) { toast(`Couldn't rotate: ${err.message}`, 4000, 'bad'); }
           route();
@@ -4224,6 +4237,129 @@ async function renderCrop(v, photoId) {
   draw();
 }
 
+// Adjust look (s1-0.77.0, B 30 Nov: "the enhance button seems to be just burning the image… any separate fine
+// controls?"). Sliders for one photo; saved with the photo (PHOTOS.look), shown on every device. On screen only:
+// nothing is re-saved, the original is untouched (D13.1). Photos sent to Gemini get the same look.
+async function renderLook(v, photoId) {
+  const p = (await store.list('photos')).find(x => x.photo_id === photoId);
+  if (!p) { v.append(h('p', {}, 'Photo not found.'), h('a', { href: '#/' }, '← Garage')); return; }
+  const back = `#/item/${encodeURIComponent(p.model_id)}`;
+  const saved = parseLook(p.look);
+  let look = saved ? { ...saved } : { auto: enhanceOn(), b: 0, c: 0, s: 0, w: 0 };
+  let autoP; // worked out from the photo once it has loaded
+  v.append(h('a', { href: back, class: 'back' }, '← Back'), h('h2', {}, 'Adjust look'),
+    h('p', { class: 'muted', style: 'margin-top:0' }, 'For this photo only. Your photo is never re-saved: this changes how it is shown, here and on your other devices.'));
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('width', '0'); svg.setAttribute('height', '0'); svg.style.position = 'absolute';
+  const defs = document.createElementNS(NS, 'defs'); svg.append(defs);
+  const img = h('img', { class: 'lookimg', alt: 'Photo being adjusted' });
+  const url = await photoUrl(p, 'display');
+  const stage = h('div', { class: 'lookstage' }, img, svg);
+  const paint = (orig = false) => {
+    const pr = lookParams(look, autoP);
+    if (orig || isIdentity(pr)) { img.style.filter = 'none'; return; }
+    const { xml } = svgFilter(pr);
+    defs.innerHTML = xml.replace(/id="[^"]+"/, 'id="lookprev"'); img.style.filter = 'url(#lookprev)';
+  };
+  img.addEventListener('load', () => { try { autoP = enhanceParams(enhanceSample(img), { tint: enhanceTint() }); } catch { autoP = null; } paint(); });
+  img.dataset.noenh = '1'; if (url) img.src = url; // this preview is painted here, not by the auto enhancer
+  const cmp = h('button', { type: 'button', class: 'enhtog small lookcmp' }, 'Hold to see original');
+  const down = (e) => { e.preventDefault(); paint(true); cmp.textContent = 'Original'; };
+  const up = () => { paint(); cmp.textContent = 'Hold to see original'; };
+  cmp.addEventListener('pointerdown', down); ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => cmp.addEventListener(t, up));
+  stage.append(cmp);
+  v.append(stage);
+  const autoChips = h('div', { class: 'chips' });
+  const drawAuto = () => autoChips.replaceChildren(...[['On', true], ['Off', false]].map(([t, val]) => h('button', { type: 'button', class: `chip ${look.auto === val ? 'on' : ''}`, onclick: () => { look.auto = val; drawAuto(); paint(); } }, t)));
+  drawAuto();
+  const NAMES = { b: ['Brightness', 'Darker', 'Brighter'], c: ['Contrast', 'Softer', 'Punchier'], s: ['Colour', 'Muted', 'Vivid'], w: ['Warmth', 'Cooler', 'Warmer'] };
+  const sliders = {};
+  const rows = LOOK_KEYS.map(k => {
+    const val = h('span', { class: 'lookval' }, '');
+    const inp = h('input', { type: 'range', min: '-50', max: '50', step: '1', value: String(look[k]), 'aria-label': NAMES[k][0], class: `lookrange look-${k}` });
+    const show = () => { val.textContent = look[k] > 0 ? `+${look[k]}` : String(look[k]); };
+    inp.addEventListener('input', () => { look[k] = Number(inp.value); show(); paint(); });
+    inp.addEventListener('dblclick', () => { look[k] = 0; inp.value = '0'; show(); paint(); }); // double-tap resets one slider
+    sliders[k] = { inp, show }; show();
+    return h('div', { class: 'lookrow' }, h('div', { class: 'row lookhead' }, h('b', {}, NAMES[k][0]), val),
+      inp, h('div', { class: 'row lookends muted small' }, h('span', {}, NAMES[k][1]), h('span', {}, NAMES[k][2])));
+  });
+  v.append(h('div', { class: 'card lookcard' }, h('label', { class: 'f', style: 'margin-top:0' }, 'Start from the automatic fix'), autoChips, ...rows));
+  const saveBtn = h('button', { class: 'wide', style: 'margin-top:12px', onclick: async () => {
+    const text = lookIsPlain(look) ? '' : JSON.stringify(look);
+    if (text !== (p.look || '')) {
+      await store.update('photos', p.photo_id, { look: text });
+      await store.logChange('photos', p.photo_id, 'look', p.look || '', text, text ? 'look adjusted in app' : 'look reset in app');
+      lookByPid.set(p.photo_id, parseLook(text)); setPhotoEnhance(p.photo_id, true); autoSyncSoon();
+    }
+    toast('Look saved ✓ Your photo itself is unchanged.', 2500); location.hash = back;
+  } }, 'Save look');
+  v.append(saveBtn, h('div', { class: 'row', style: 'margin-top:8px' },
+    h('button', { type: 'button', class: 'quiet lookreset', onclick: () => { look = { auto: enhanceOn(), b: 0, c: 0, s: 0, w: 0 }; LOOK_KEYS.forEach(k => { sliders[k].inp.value = '0'; sliders[k].show(); }); drawAuto(); paint(); } }, 'Reset'),
+    h('a', { class: 'btn ghost', href: back }, 'Cancel')),
+    h('p', { class: 'muted small', style: 'margin-top:10px' }, 'Tip: double-tap a slider to put it back to 0. Photos sent to Gemini use this look too.'));
+}
+
+// Fine rotate (s1-0.77.0, B 30 Nov: "rotate it to whatever specific degree… instead of just 90°"). Drag on the photo
+// to turn it, or use the slider and ±0.1° / ±1° buttons; the grid helps line up the box. Saved as a straightened
+// copy, like the 90° buttons: the original is never changed and "Back to original" undoes it.
+async function renderFineRotate(v, photoId) {
+  const p = (await store.list('photos')).find(x => x.photo_id === photoId);
+  if (!p) { v.append(h('p', {}, 'Photo not found.'), h('a', { href: '#/' }, '← Garage')); return; }
+  const back = `#/item/${encodeURIComponent(p.model_id)}`;
+  v.append(h('a', { href: back, class: 'back' }, '← Back'), h('h2', {}, 'Fine rotate'),
+    h('p', { class: 'muted', style: 'margin-top:0' }, 'Drag on the photo to turn it, or use the slider. The edges are trimmed so no blank corners show.'));
+  const url = await photoUrl(p, 'display');
+  if (!url) { v.append(h('div', { class: 'banner warn' }, 'This photo is not on this phone yet. Connect to the internet and sign in, then try again.')); return; }
+  let deg = 0;
+  const img = h('img', { src: url, alt: 'Photo being rotated', draggable: 'false', class: 'rotimg' });
+  const grid = h('div', { class: 'rotgrid', 'aria-hidden': 'true' });
+  const stage = h('div', { class: 'rotstage' }, img, grid);
+  const readout = h('div', { class: 'rotdeg', 'aria-live': 'polite' }, '0.0°');
+  const slider = h('input', { type: 'range', min: '-45', max: '45', step: '0.1', value: '0', 'aria-label': 'Angle in degrees', class: 'rotrange' });
+  const set = (d) => {
+    deg = Math.round(Math.max(-45, Math.min(45, d)) * 10) / 10;
+    const W = img.naturalWidth || 4, H = img.naturalHeight || 3;
+    img.style.transform = `rotate(${deg}deg) scale(${1 / fitScale(W, H, deg)})`;
+    readout.textContent = `${deg > 0 ? '+' : ''}${deg.toFixed(1)}°`; slider.value = String(deg);
+  };
+  img.addEventListener('load', () => { stage.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`; set(deg); });
+  slider.addEventListener('input', () => set(Number(slider.value)));
+  // Drag on the photo: the angle follows the finger around the middle of the photo
+  let drag = null;
+  const angleAt = (e) => { const r = stage.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI; };
+  stage.addEventListener('pointerdown', (e) => { e.preventDefault(); stage.setPointerCapture(e.pointerId); drag = { a: angleAt(e), d: deg }; stage.classList.add('drag'); });
+  stage.addEventListener('pointermove', (e) => { if (!drag) return; let da = angleAt(e) - drag.a; if (da > 180) da -= 360; if (da < -180) da += 360; set(drag.d + da); });
+  const end = () => { drag = null; stage.classList.remove('drag'); };
+  stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
+  const step = (d, label) => h('button', { type: 'button', class: 'quiet small', onclick: () => set(deg + d) }, label);
+  v.append(stage, h('div', { class: 'card rotcard' }, readout, slider,
+    h('div', { class: 'row rotsteps' }, step(-1, '−1°'), step(-0.1, '−0.1°'), h('button', { type: 'button', class: 'ghost small', onclick: () => set(0) }, '0°'), step(0.1, '+0.1°'), step(1, '+1°'))));
+  const saveBtn = h('button', { class: 'wide', style: 'margin-top:12px', onclick: async () => {
+    if (!deg) { location.hash = back; return; }
+    saveBtn.disabled = true; saveBtn.textContent = 'Rotating…';
+    try {
+      const src = await photoSource(p);
+      if (!src) throw new Error('the full photo is not on this phone; connect and sign in, then try again');
+      let q = [[0, 0], [1, 0], [1, 1], [0, 1]];
+      try { const sv = JSON.parse(p.crop_corners || 'null'); if (Array.isArray(sv) && sv.length === 4) q = sv; } catch { /* full photo */ }
+      const nq = fineRotateQuad(q, img.naturalWidth, img.naturalHeight, deg);
+      const bmp = await createImageBitmap(src); const W = bmp.width, H = bmp.height; bmp.close?.();
+      const quad = nq.map(([x, y]) => [x * W, y * H]);
+      if (!validQuad(quad)) throw new Error('that angle does not work on this photo');
+      const out = await straighten(src, quad);
+      await blobs.put(`${p.photo_id}:cropped`, out.cropped); await blobs.put(`${p.photo_id}:cropthumb`, out.cropthumb);
+      for (const k of ['cropped', 'cropthumb']) urlCache.delete(`${p.photo_id}:${k}`);
+      const corners = JSON.stringify(nq.map(([x, y]) => [Math.round(x * 10000) / 10000, Math.round(y * 10000) / 10000]));
+      await store.update('photos', p.photo_id, { crop_corners: corners, cropped_file_id: '' });
+      await store.logChange('photos', p.photo_id, 'crop_corners', p.crop_corners || '', corners, `rotated ${deg > 0 ? '+' : ''}${deg}° in app`);
+      toast(`Rotated ${deg > 0 ? '+' : ''}${deg}° ✓ The original is kept.`, 2500); location.hash = back; autoSyncSoon();
+    } catch (e) { toast(`Couldn't rotate: ${e.message}`, 4500, 'bad'); saveBtn.disabled = false; saveBtn.textContent = 'Save rotation'; }
+  } }, 'Save rotation');
+  v.append(saveBtn, h('div', { class: 'row', style: 'margin-top:8px' }, h('a', { class: 'btn ghost', href: back }, 'Cancel')),
+    h('p', { class: 'muted small', style: 'margin-top:10px' }, 'Your original photo is never changed. "Back to original" in the photo\'s options undoes this.'));
+}
+
 function renderConflict(v, rec) {
   const c = rec.conflict;
   const box = h('div', { class: 'banner bad' }, '⚠ Changed on another device too. Pick which value to keep:');
@@ -4422,7 +4558,7 @@ async function renderSettings(v) {
     h('div', { class: 'chips', id: 'enhChips' }, ['On', 'Off'].map(t => h('button', { type: 'button', class: `chip ${(t === 'On') === enhanceOn() ? 'on' : ''}`, onclick: () => { try { localStorage.setItem('smg.enhance', t === 'On' ? '1' : '0'); } catch {} reEnhanceAll(); route(); } }, t))),
     enhanceOn() ? h('label', { class: 'f' }, 'Also fix colour tint from room lighting (mild)') : null,
     enhanceOn() ? h('div', { class: 'chips', id: 'tintChips' }, ['On', 'Off'].map(t => h('button', { type: 'button', class: `chip ${(t === 'On') === enhanceTint() ? 'on' : ''}`, onclick: () => { try { localStorage.setItem('smg.enhanceTint', t === 'On' ? '1' : '0'); } catch {} reEnhanceAll(); route(); } }, t))) : null,
-    h('p', { class: 'muted small' }, 'Works on every photo as it appears, old and new. Nothing is re-saved: your photos and originals stay as taken. Photos sent to Gemini are enhanced and lightly sharpened. Each car page has "Show original". Remembered on this phone.')));
+    h('p', { class: 'muted small' }, 'Works on every photo as it appears, old and new. Nothing is re-saved: your photos and originals stay as taken. Photos sent to Gemini are enhanced and lightly sharpened. Each car page has "Show original", and a photo\'s options have 🎚 Adjust look for your own settings (saved with the photo). Remembered on this phone.')));
   const estIn = h('input', { inputmode: 'numeric', value: String(collectionEstimate()), 'aria-label': 'About how many boxes in your collection' });
   v.append(h('div', { class: 'card' }, h('h3', {}, 'Your collection'),
     h('label', { class: 'f' }, 'Rough guess: how many boxes in total?'), estIn,
