@@ -34,7 +34,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.76.0';
+export const APP_VERSION = 's1-0.76.1';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -1441,10 +1441,38 @@ async function renderGarage(v) {
     h('div', { class: 'ovtext' }, h('b', {}, plural(copies.length, 'box', 'boxes')), ' catalogued', boxesUsed ? ` · ${plural(boxesUsed, 'storage box', 'storage boxes')} in use` : ''),
     h('div', { class: 'bar', role: 'progressbar', 'aria-valuenow': String(pct), 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-label': 'rough progress' }, h('span', { style: `width:${Math.max(pct, copies.length ? 1 : 0)}%` }))));
   const nameless = active.filter(r => !String(r.data.display_name || '').trim()).length;
-  const search = h('input', { type: 'search', placeholder: 'Search cars, codes, brands, boxes', value: garageSearch, oninput: (e) => { garageSearch = e.target.value; draw(); } });
-  v.append(search);
-  // "Do I have it?" (s1-0.75.0): type, scan or use a photo at a shop or from a listing
-  v.append(h('a', { href: '#/have', class: 'btn wide havebtn' }, '🔍 Do I have it? Scan, photo or name'));
+  // Quick matches right under the search box (B, 30 Nov: typing on the home screen showed nothing — the list sat
+  // below the shelf, hidden by the keyboard). Same smart search as "Do I have it?" (short forms, typos, keywords).
+  const quick = h('div', { class: 'quickres' });
+  const quickCtx = (() => {
+    const live = active.map(r => r.data), ownedBy = new Map(), photoOf = new Map();
+    copies.forEach(i => (ownedBy.get(i.model_id) || ownedBy.set(i.model_id, []).get(i.model_id)).push(i));
+    photos.forEach(p => { if (p.model_id && !p.deleted_at && (!photoOf.has(p.model_id) || p.shot_role === 'box_front')) photoOf.set(p.model_id, p); });
+    return { look: { models: live, ids, ownedBy, names: { brand: brandName, line: lineName }, shared: sharedBarcodes(live, ids) }, ownedBy, photoOf };
+  })();
+  const drawQuick = () => {
+    const q = garageSearch.trim();
+    if (!q || /^box\s*[a-z0-9-]+$/i.test(q)) { quick.replaceChildren(); return; }
+    const r = haveLookup(q, quickCtx.look);
+    const list = r.hits.length ? r.hits : (r.closest || []);
+    const row = ({ model: m, exact }) => {
+      const cs = quickCtx.ownedBy.get(m.model_id) || [];
+      const boxes = [...new Set(cs.map(c => c.storage_location).filter(Boolean))];
+      const img = h('img', { class: 'havethumb', alt: '' });
+      const ph = quickCtx.photoOf.get(m.model_id); if (ph) photoUrl(ph, 'thumb').then(u => { if (u) img.src = u; });
+      return h('a', { class: `haverow${exact ? ' exact' : ''}`, href: `#/item/${encodeURIComponent(m.model_id)}` }, img,
+        h('span', { class: 'havetxt' }, h('b', {}, m.display_name || m.product_code || 'Car with no name yet'),
+          h('span', { class: 'small muted' }, [brandName[m.brand_id], scaleLabel[m.scale_id], boxes.join(', ')].filter(Boolean).join(' · '))), h('span', { class: 'chev' }, '›'));
+    };
+    const head = r.hits.length ? (r.verdict === 'yes' ? '✅ You have it' : plural(r.hits.length, 'match', 'matches')) : list.length ? 'No match · closest in your garage' : 'No match';
+    quick.replaceChildren(h('div', { class: 'card quickcard' }, h('div', { class: 'quickhead small' }, h('b', {}, head)), ...list.slice(0, 5).map(row),
+      list.length > 5 ? h('p', { class: 'muted small', style: 'margin:6px 0 0' }, `${list.length - 5} more: open Do I have it? to see them all`) : null));
+  };
+  const search = h('input', { type: 'search', placeholder: 'Search cars, codes, brands, boxes', value: garageSearch, oninput: (e) => { garageSearch = e.target.value; drawQuick(); draw(); } });
+  v.append(search, quick);
+  drawQuick();
+  // "Do I have it?" (s1-0.75.0): type, scan or use a photo at a shop or from a listing. Takes what's typed with it (B, 30 Nov).
+  v.append(h('a', { href: '#/have', class: 'btn wide havebtn', onclick: () => { const q = garageSearch.trim(); if (q && !/^box\s*[a-z0-9-]+$/i.test(q)) { haveQuery = q; haveSays = null; } } }, '🔍 Do I have it? Scan, photo or name'));
   // The shelf on the home screen (B, 24 Nov): tap a box to see what's inside; tap it again for everything.
   {
     const used = await boxesInUse();

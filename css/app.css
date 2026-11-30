@@ -1003,3 +1003,8 @@ body:has(.m-drive) .toast, body:has(.m-pack) .toast { top: calc(66px + 84px + en
 .kwrow { padding: 8px 0; border-top: 1px solid var(--line, rgba(127,127,127,.2)); }
 .kwrow .nl-tick { display: block; margin-bottom: 4px; }
 .kwcard h3 { margin-top: 0; }
+/* Home quick matches (s1-0.76.1) */
+.quickres:empty { display: none; }
+.quickcard { margin: 8px 0 4px; padding: 10px 14px; }
+.quickcard .haverow:first-of-type { border-top: 0; }
+.quickhead { margin-bottom: 2px; }

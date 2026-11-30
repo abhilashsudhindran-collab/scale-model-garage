@@ -85,7 +85,7 @@ def main():
         check('Skyline' in r, f'"Do I have it?" finds the car by a keyword ({r[:60]!r})')
         page.goto(base + '#/'); page.wait_for_selector('input[placeholder^="Search cars"]')
         page.fill('input[placeholder^="Search cars"]', 'camel trophy'); page.wait_for_timeout(500)
-        t = page.inner_text('#view')
+        t = page.inner_text('.grid')  # the list only: Car of the day is random
         check('Range Rover' in t and 'Skyline' not in t, 'Garage search finds by keyword')
         # 4) car page: chips and Edit
         page.goto(base + f'#/item/{ids[3]}'); page.wait_for_selector('.addkw')
