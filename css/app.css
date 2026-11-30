@@ -1008,3 +1008,23 @@ body:has(.m-drive) .toast, body:has(.m-pack) .toast { top: calc(66px + 84px + en
 .quickcard { margin: 8px 0 4px; padding: 10px 14px; }
 .quickcard .haverow:first-of-type { border-top: 0; }
 .quickhead { margin-bottom: 2px; }
+/* Adjust look + fine rotate (s1-0.77.0) */
+.lookstage { position: relative; border-radius: 16px; overflow: hidden; background: var(--surface); }
+.lookimg { display: block; width: 100%; height: auto; max-height: 52vh; object-fit: contain; }
+.lookcmp { position: absolute; right: 10px; bottom: 10px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.lookcard { margin-top: 12px; }
+.lookrow { margin-top: 14px; }
+.lookhead { justify-content: space-between; align-items: baseline; }
+.lookval { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 3ch; text-align: right; }
+.lookrange, .rotrange { width: 100%; height: 36px; accent-color: var(--accent); margin: 2px 0 0; }
+.lookends { justify-content: space-between; margin-top: -4px; }
+.rotstage { position: relative; overflow: hidden; border-radius: 16px; background: var(--surface2); touch-action: none; cursor: grab; max-height: 56vh; margin: 0 auto; }
+.rotstage.drag { cursor: grabbing; }
+.rotimg { display: block; width: 100%; height: 100%; object-fit: contain; transform-origin: 50% 50%; user-select: none; -webkit-user-select: none; pointer-events: none; }
+.rotgrid { position: absolute; inset: 0; pointer-events: none;
+  background-image: linear-gradient(to right, rgba(255,255,255,.55) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,.55) 1px, transparent 1px);
+  background-size: calc(100% / 6) calc(100% / 6); box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); mix-blend-mode: difference; }
+.rotcard { margin-top: 12px; text-align: center; }
+.rotdeg { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.rotsteps { justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.lookends span:last-child { text-align: right; }

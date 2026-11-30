@@ -1,5 +1,5 @@
 // Unit tests for the auto photo enhancer (s1-0.71.0). Synthetic pixels; code logic only, NOT a phone test.
-import { enhanceParams, transfer, svgFilter, applyToImageData } from '../js/enhance.js';
+import { enhanceParams, transfer, svgFilter, applyToImageData, parseLook, lookParams, lookIsPlain, satMatrix, isIdentity, IDENTITY } from '../js/enhance.js';
 let n = 0, fails = 0;
 const ok = (c, msg) => { n++; if (!c) { fails++; console.log('FAIL', msg); } };
 const img = (w, h, fn) => { const d = new Uint8ClampedArray(w * h * 4); for (let i = 0; i < w * h; i++) { const [r, g, b] = fn(i, w); d.set([r, g, b, 255], i * 4); } return d; };
@@ -9,9 +9,9 @@ const spread = (d) => { const ys = []; for (let i = 0; i < d.length; i += 4) ys.
 // 1. A dull, dark photo is stretched and brightened
 const dull = img(64, 48, (i) => { const v = 40 + (i % 64); return [v, v, v]; }); // 40..103: dark, low contrast
 const pd = enhanceParams(dull);
-ok(pd && pd.gain > 1.5, `dull dark photo: stretched (${JSON.stringify(pd)})`);
+ok(pd && pd.gain >= 1.3 && pd.gain <= 1.35, `dull dark photo: stretched, gently (capped at 1.35, s1-0.77.0) (${JSON.stringify(pd)})`);
 const out = applyToImageData({ data: new Uint8ClampedArray(dull), width: 64, height: 48 }, pd, { sharpen: 0 });
-ok(meanL(out.data) > meanL(dull) + 0.15 && spread(out.data) > spread(dull) * 1.6, `brighter and more contrast after (${meanL(dull).toFixed(2)}→${meanL(out.data).toFixed(2)})`);
+ok(meanL(out.data) > meanL(dull) + 0.15 && spread(out.data) > spread(dull) * 1.3, `brighter and more contrast after (${meanL(dull).toFixed(2)}→${meanL(out.data).toFixed(2)})`);
 // 1b. A very dark but full-range photo gets brighter through gamma
 const dark = img(64, 48, (i) => { const v = Math.round(Math.pow((i % 64) / 63, 2.6) * 255); return [v, v, v]; });
 const pk = enhanceParams(dark); ok(pk && pk.gamma < 1, `dark photo: gamma brightens (${pk && pk.gamma.toFixed(2)})`);
@@ -42,4 +42,18 @@ const edge = img(8, 8, (i, w) => (i % w) < 4 ? [100, 100, 100] : [160, 160, 160]
 const se = applyToImageData({ data: new Uint8ClampedArray(edge), width: 8, height: 8 }, { lo: 0, gain: 1, wb: [1, 1, 1], gamma: 1, contrast: 1 }, { sharpen: 0.35 });
 const at = (x, y) => se.data[(y * 8 + x) * 4];
 ok(at(3, 3) < 100 && at(4, 3) > 160, `edge sharpened (${at(3, 3)} | ${at(4, 3)})`);
+// s1-0.77.0: colours not made louder by the stretch; B's own look (sliders)
+const satOf = (d) => { let s = 0; for (let i = 0; i < d.length; i += 4) { const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]); s += mx - mn; } return s / (d.length / 4); };
+const colourDull = img(64, 48, (i) => { const v = 50 + (i % 60); return [v + 20, v, v - 15]; });
+const pc = enhanceParams(colourDull, { tint: false });
+const outC = applyToImageData({ data: new Uint8ClampedArray(colourDull), width: 64, height: 48 }, pc, { sharpen: 0 });
+ok(satOf(outC.data) <= satOf(colourDull) * 1.15, `stretch doesn't push colours (${satOf(colourDull).toFixed(1)} → ${satOf(outC.data).toFixed(1)})`);
+ok(parseLook('{"auto":false,"b":80,"c":"x"}').b === 50 && parseLook('{"auto":false,"b":80}').c === 0 && parseLook('bad') === null, 'look: read safely, values kept within ±50');
+ok(lookIsPlain(parseLook('{"auto":true}')) && !lookIsPlain(parseLook('{"auto":false}')), 'look: auto with no slider moved = same as no look');
+ok(isIdentity(lookParams(parseLook('{"auto":false}'), pd)), 'look: auto off + sliders at 0 = photo exactly as taken');
+const lp = lookParams(parseLook('{"auto":false,"b":25,"c":25,"s":-50,"w":50}'), null);
+ok(lp.gamma < 1 && lp.contrast > 1 && lp.sat < 0.5 && lp.wb[0] > 1 && lp.wb[2] < 1, `look: brighter, more contrast, less colour, warmer (${JSON.stringify(lp)})`);
+const grey = applyToImageData({ data: new Uint8ClampedArray([200, 50, 50, 255]), width: 1, height: 1 }, { ...IDENTITY, sat: 0 }, { sharpen: 0 }).data;
+ok(Math.abs(grey[0] - grey[1]) <= 1 && Math.abs(grey[1] - grey[2]) <= 1, `colour at 0 = grey (${[...grey].slice(0, 3)})`);
+ok(Math.abs(satMatrix(1)[0] - 1) < 1e-9 && /feColorMatrix/.test(svgFilter({ ...IDENTITY, sat: 1.4 }).xml) && !/feColorMatrix/.test(svgFilter(IDENTITY).xml), 'svg filter carries the colour matrix only when colour changes');
 console.log(`${n - fails}/${n} passed`); if (fails) process.exit(1);
