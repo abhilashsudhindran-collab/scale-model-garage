@@ -3,7 +3,7 @@
 // then pastes the answer back. The answer is UNTRUSTED TEXT: parsed as data only, validated, and used
 // only to pre-fill fields as suggestions that B confirms or corrects. Nothing is saved automatically.
 
-export const PROMPT_VERSION = 'names-v11';
+export const PROMPT_VERSION = 'names-v12'; // v12 (s1-0.76.0): Keywords column
 // 5 boxes = 10 photos per share. B's phone (24 Nov 21:39) refused to share 20 photos at once (2 worked);
 // Chrome on Android appears to cap a share at about 10 files (not confirmed in its docs), so batches stay at 10 photos.
 export const MAX_BATCH = 5;
@@ -16,13 +16,13 @@ export const COMBINED_SUFFIX = '-combined';
 export function buildPrompt(boxes, { extras = false, combined = false } = {}) {
   // names-v8 (B, 25 Nov): Gemini made up its own table when the instructions didn't arrive, and left out Colour and
   // Note. The headings come first and last, with a full example row; the Note asks for the kind of fact B wants.
-  const head = '| Box | Car name | Year | Product code | Brand | Colour | Note |';
+  const head = '| Box | Car name | Year | Product code | Brand | Colour | Keywords | Note |';
   const lines = boxes.map((b, i) => `Box ${i + 1}: ${combined ? `photo ${i + 1} = box front (left half) and ${b.codeShot ? 'a close-up of its product code' : 'box back'} (right half)` : `photo ${i * 2 + 1} = box front, photo ${i * 2 + 2} = ${b.codeShot ? 'a close-up of its product code' : 'box back'}`}${b.name ? ` (already named: ${b.name})` : ''}${b.brand ? ` (brand: ${b.brand}${b.scale ? `, ${b.scale}` : ''})` : ''}`);
   return [
-    'Reply with ONE table only, with exactly these 7 column headings, in this order:',
+    'Reply with ONE table only, with exactly these 8 column headings, in this order:',
     head,
     'Example row:',
-    '| Box 1 | McLaren F1 GTR 1995 Presentation | 1995 | MGT00949 | Mini GT | Orange | History: The F1 GTR won Le Mans overall at its first attempt in 1995, beating purpose-built prototypes. |',
+    '| Box 1 | McLaren F1 GTR 1995 Presentation | 1995 | MGT00949 | Mini GT | Orange | McLaren, F1, GTR, Le Mans, BMW V12, 1990s, GT1, race car, supercar | History: The F1 GTR won Le Mans overall at its first attempt in 1995, beating purpose-built prototypes. |',
     ...(extras ? ['', 'These cars are already named. What I need most is the Colour and the Note for each one.'] : []),
     '',
     `I'm cataloguing my die-cast model cars. There are ${boxes.length} box${boxes.length === 1 ? '' : 'es'}, ${combined ? boxes.length : boxes.length * 2} photos, in this order:`,
@@ -35,6 +35,7 @@ export function buildPrompt(boxes, { extras = false, combined = false } = {}) {
     'Product code = this car\'s own catalogue number exactly as printed (e.g. MGT00123-L, KHMG197, PR64-240, JKY27), usually on the box back or side. Not the barcode digits, and not an assortment or case code shared by a whole set (e.g. "Asst. HRT81" or the code at the top of a Hot Wheels card). If you cannot read it clearly, write -.',
     'Hot Wheels: the code next to the hanger hole at the top of the card (e.g. HBL96) and "Asst." codes are SERIES codes: never give them. The car\'s or pack\'s own code (5 characters, e.g. JKY27) is printed small on the back, often with a dash and a suffix (e.g. JKY27-4B10: give JKY27), sometimes sideways along an edge, and on an India import sticker as "Item No.". If you can only see the series code, write -. Two cars from one set never share a code.',
     'Colour = the main colour of the car itself (not the box).',
+    KEYWORDS_RULE,
     'Note = the single most interesting true thing about this model or the real car, at most 35 words, starting with one of:',
     '  "Casting:" (rare or famous casting, Treasure Hunt / Super Treasure Hunt, limited edition, collaboration, convention or club exclusive, first release of this casting),',
     '  "History:" (race wins, records, production numbers, why the real car mattered),',
@@ -44,6 +45,53 @@ export function buildPrompt(boxes, { extras = false, combined = false } = {}) {
     '',
     `Remember: one table, headings ${head}`,
   ].join('\n');
+}
+
+// Keywords (s1-0.76.0, B 30 Nov: "a keyword generator that attaches all possible related keywords to the item"):
+// short search words Gemini adds for each car, so "Do I have it?" and the Garage search find it by nickname,
+// era, team or film. Untrusted like everything else from Gemini: shown on the check page, saved only on B's Save.
+export const KEYWORDS_RULE = 'Keywords = 5 to 12 short search words for this car, separated by commas: make and model family, nicknames (e.g. Beetle, Bug; GT-R, Godzilla), generation or chassis code, era (e.g. 1990s), body style (coupe, pickup, transporter), racing series, team, driver, sponsor or livery, film or game. Not the model maker (Mini GT, Hot Wheels…) and not the colour. Only words that are true for this car.';
+// "a, b; c / d" → "a, b, c, d": trimmed, no duplicates (any case), at most 15 words of up to 30 characters, no barcodes.
+export function normaliseKeywords(text) {
+  const seen = new Set(), out = [];
+  for (let w of String(text || '').replace(/\*\*/g, '').split(/[,;/|\n]+/)) {
+    w = w.replace(/[\u0000-\u001f\u007f"]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^[-–—#•*]+\s*/, '').replace(/[.]+$/, '');
+    if (!w || w.length > 30 || /^[-–—?]+$/.test(w) || /^\d{8,14}$/.test(w) || /^(n\/?a|none|unknown)$/i.test(w)) continue;
+    const k = w.toLowerCase(); if (seen.has(k)) continue;
+    seen.add(k); out.push(w); if (out.length >= 15) break;
+  }
+  return out.join(', ');
+}
+// Text-only round for cars already named (no photos): one copy-paste for up to 40 cars.
+export const KEYWORDS_PROMPT_VERSION = 'keywords-v1';
+export const KEYWORDS_BATCH = 40;
+export function buildKeywordPrompt(cars) {
+  return [
+    'Reply with ONE table only, with exactly these 2 column headings:',
+    '| # | Keywords |',
+    'Example row:',
+    '| 1 | McLaren, F1, GTR, Le Mans, BMW V12, 1990s, GT1, race car, supercar |',
+    '',
+    `These are ${cars.length} die-cast model cars from my collection (number. model maker | car name | product code):`,
+    ...cars.map((c, i) => `${i + 1}. ${[c.brand || '-', c.name, c.code || '-'].join(' | ')}`),
+    '',
+    KEYWORDS_RULE,
+    'One row per number, in the same order. Write - if you are not sure what the car is. No other text.',
+  ].join('\n');
+}
+// "| 3 | a, b, c |" rows → Map(number → keywords). Numbers outside 1..expected are ignored.
+export function parseKeywordAnswer(text, expected) {
+  const out = new Map();
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const t = line.trim(); if (!t) continue;
+    const cells = t.replace(/^\|/, '').replace(/\|\s*$/, '').split('|').map(c => c.replace(/\*\*/g, '').trim());
+    let n, kw;
+    if (cells.length >= 2) { n = Number((cells[0].match(/^\D{0,4}(\d{1,3})\D{0,2}$/) || [])[1]); kw = cells.slice(1).join(', '); }
+    else { const mm = t.match(/^(\d{1,3})[.):\-]\s+(.+)$/); if (mm) { n = Number(mm[1]); kw = mm[2]; } }
+    if (!n || n < 1 || n > expected) continue;
+    const k = normaliseKeywords(kw); if (k) out.set(n, k);
+  }
+  return out;
 }
 
 // "Pop culture: Built for the film Spectre." → { kind: 'pop', label: 'Pop culture', body: 'Built for the film Spectre.' }
@@ -110,6 +158,7 @@ function sortFields(fields, brandNames) {
 function colKind(hd) {
   const k = hd.toLowerCase();
   if (/barcode|upc|ean|gtin|jan\b/.test(k)) return 'barcode';
+  if (/keyword|tags?\b|search/.test(k)) return 'keywords';
   // "Item" is the box column (B's 2nd real reply, 24 Nov 23:01), not the code: "Item | Brand / Series | … | Product Code"
   if (/^\s*(box|boxes|item|items|#|no\.?|n|sr\.?\s*no\.?|s\.?\s*no\.?)\s*$/.test(k)) return 'box';
   if (/scale/.test(k)) return 'scale';
@@ -156,7 +205,8 @@ function parseTable(text, expected) {
     if (colour && !blank(colour)) notes.push(`Colour: ${colour.slice(0, 60)}`);
     if (!name) notes.push('no car name in the answer: type it from the box');
     const carNote = get('carnote', 2000);
-    out.push({ n, name: name.slice(0, 120), code, codeParts: code ? codeParts : [], brand: blank(get('brand')) ? '' : get('brand'), colour: blank(colour) ? '' : colour.slice(0, 60), carNote: blank(carNote) ? '' : fitNote(clean(carNote, 2000)), notes });
+    const keywords = normaliseKeywords(get('keywords', 600));
+    out.push({ n, name: name.slice(0, 120), code, codeParts: code ? codeParts : [], brand: blank(get('brand')) ? '' : get('brand'), colour: blank(colour) ? '' : colour.slice(0, 60), carNote: blank(carNote) ? '' : fitNote(clean(carNote, 2000)), keywords, notes });
   }
   // A code given for several different boxes is a series/assortment code (Hot Wheels "HBL96" on every Car Culture
   // 2-pack, B 29 Nov): dropped from each code cell, so the pack's own code next to it ("HBL96 / HKF58") is kept.
@@ -183,6 +233,7 @@ function parseTable(text, expected) {
     if (!first.brand && it.brand) first.brand = it.brand;
     if (it.colour) { if (!first.colour) first.colour = it.colour; first.notes.push(`Colour: ${it.colour.slice(0, 60)}`); }
     if (it.carNote) first.carNote = first.carNote ? fitNote(`${first.carNote} ${it.carNote}`) : it.carNote;
+    if (it.keywords) first.keywords = normaliseKeywords(`${first.keywords || ''}, ${it.keywords}`);
     for (const nt of it.notes) if (!first.notes.includes(nt) && !/^Colour: /.test(nt) && !/no car name/.test(nt)) first.notes.push(nt);
   }
   for (const it of merged) {

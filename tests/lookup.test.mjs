@@ -84,4 +84,9 @@ a = parseHaveAnswer('This looks like a Nissan Skyline GT-R R34 by Mini GT.');
 t('answer: free text kept as the name', /Skyline/.test(a.name) && a.code === '');
 a = parseHaveAnswer('Mini GT | Lancia Delta | 4895183674676');
 t('answer: barcode digits never taken as the code', a.code === '');
+// Keywords (s1-0.76.0): Gemini's search words count as the car's own words
+r = haveLookup('godzilla', { models: [M('k1', { display_name: 'Nissan Skyline GT-R R34', keywords: 'Skyline, GT-R, Godzilla, JDM, 1990s' }), M('k2', { display_name: 'Ford Mustang' })], names });
+t('keywords: a nickname finds the car', r.hits.length === 1 && r.hits[0].model.model_id === 'k1');
+r = haveLookup('camel trophy 4x4', { models: [M('k3', { display_name: 'Range Rover 1982', keywords: 'Range Rover, Camel Trophy, 4x4, rally' })], names });
+t('keywords: several keyword words match together', r.hits.length === 1);
 console.log(`${pass}/${pass + fail} passed`); if (fail) process.exit(1);

@@ -133,7 +133,7 @@ export function haveLookup(query, { models, ids = [], ownedBy = new Map(), names
     const partial = []; // most words match (Gemini's names are often longer than B's): used only when no car has every word
     const need = Math.max(2, Math.ceil(qs.length * 0.6));
     for (const m of models) {
-      const own = carWords([m.display_name, m.product_code, m.colour_name, m.variant, m.series, m.release_year].filter(Boolean).join(' '));
+      const own = carWords([m.display_name, m.product_code, m.colour_name, m.variant, m.series, m.release_year, m.keywords].filter(Boolean).join(' '));
       if (!own.length) continue; // a car with no name or code can't be found by words
       const hay = [...own, ...carWords([names.brand[m.brand_id], names.line[m.line_id]].filter(Boolean).join(' '))];
       const sc = qs.map(w => wordScore(w, hay));
@@ -150,7 +150,7 @@ export function haveLookup(query, { models, ids = [], ownedBy = new Map(), names
     // Nothing found: the closest cars by likeness, for B to look through (never a "maybe" on their own)
     if (!hits.size) {
       for (const m of models) {
-        const own = carWords([m.display_name, m.product_code, m.colour_name, m.variant, m.series, m.release_year].filter(Boolean).join(' '));
+        const own = carWords([m.display_name, m.product_code, m.colour_name, m.variant, m.series, m.release_year, m.keywords].filter(Boolean).join(' '));
         if (!own.length) continue;
         const hay = [...own, ...carWords([names.brand[m.brand_id], names.line[m.line_id]].filter(Boolean).join(' '))];
         const per = qs.map(w => closeness(w, hay));
