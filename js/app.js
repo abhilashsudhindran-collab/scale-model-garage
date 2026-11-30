@@ -3,6 +3,7 @@ import * as store from './store.js';
 import { blobs, meta, records, requestPersistentStorage, storageEstimate } from './idb.js';
 import { preparePhoto, pickPhoto } from './images.js';
 import { liveScan, scanPhoto } from './barcode.js';
+import { haveLookup, HAVE_PROMPT, parseHaveAnswer } from './lookup.js';
 import { codeCmp, barcodeCmp, gtinCheckOk, assignNamespace, duplicateCheckStatus, checkDuplicate, searchMatch, sharedBarcodes } from './rules.js';
 import { SHOT_ROLES, CONDITIONS, SCHEMA_VERSION, TABS, SYNCED_ENTITIES, headersFor } from './schema.js';
 import { syncNow, isSyncing, tidyDuplicateRows } from './sync.js';
@@ -33,7 +34,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX } from './ai.js';
 
-export const APP_VERSION = 's1-0.74.0';
+export const APP_VERSION = 's1-0.75.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -352,6 +353,7 @@ async function route() {
     else if (hash.startsWith('#/review')) await renderReview(v);
     else if (hash.startsWith('#/order')) await renderOrder(v);
     else if (hash.startsWith('#/share')) await renderShare(v);
+    else if (hash.startsWith('#/have')) await renderHave(v);
     else if (hash.startsWith('#/import')) await renderImport(v);
     else if (hash.startsWith('#/showroom/')) await renderShowroom(v, decodeURIComponent(hash.slice(11)));
     else if (hash.startsWith('#/boxsheet/')) await renderBoxSheet(v, decodeURIComponent(hash.slice(11)));
@@ -1281,8 +1283,135 @@ async function renderShare(v) {
       importFiles?.forEach(f => URL.revokeObjectURL(f.url));
       importFiles = files.slice().sort((a, b) => (a.lastModified - b.lastModified) || a.name.localeCompare(b.name)).map(file => ({ file, url: URL.createObjectURL(file) }));
       importSwap = false; await clearShared(); location.hash = '#/import'; } }, '＋ Add to garage') : null,
+    files.length ? h('button', { type: 'button', class: 'quiet', onclick: () => { haveFile = files[0]; haveAsk = null; haveMsg = ''; location.hash = '#/have'; } }, '✨ Ask Gemini what car this is') : null,
     h('button', { type: 'button', class: 'quiet', onclick: async () => { await clearShared(); toast('Cleared'); location.hash = '#/'; } }, 'Clear')));
   v.append(res);
+}
+
+// =====================================================================
+// "Do I have it?" (s1-0.75.0, B 30 Nov: "a search / quick scan for what I find online or at a shop, or a name, to see
+// if I already have it", and "a Gemini function to give the image a proper name to search"). Checks the cars on this
+// phone, so it works offline. Matching rules in js/lookup.js: only an exact barcode or code says "You have it".
+// Gemini (copy-paste, ₹0, D2) only fills the search box; its answer is untrusted and kept in AI_LOG. The photo sent is
+// a resized copy without location data (D13.1), never the original.
+// =====================================================================
+let haveQuery = '', haveFile = null, haveAsk = null, haveMsg = '', haveSays = null;
+async function noLocationCopy(file) {
+  const bm = await createImageBitmap(file);
+  const k = Math.min(1, 1600 / Math.max(bm.width, bm.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k);
+  c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); bm.close?.();
+  const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.88));
+  return new File([b], 'car.jpg', { type: 'image/jpeg' });
+}
+async function renderHave(v) {
+  const [models, ids, inventory, photos, ref] = await Promise.all([store.list('models'), store.list('product_identifiers'), store.list('inventory'), store.list('photos'), refData()]);
+  const live = models.filter(m => !m.deleted_at);
+  const ownedBy = new Map(); inventory.filter(i => i.ownership_status === 'Owned').forEach(i => (ownedBy.get(i.model_id) || ownedBy.set(i.model_id, []).get(i.model_id)).push(i));
+  const names = { brand: Object.fromEntries(ref.brands.map(b => [b.brand_id, b.name])), line: Object.fromEntries(ref.lines.map(l => [l.line_id, l.name])) };
+  const scaleLabel = Object.fromEntries(ref.scales.map(x => [x.scale_id, x.label]));
+  const ctx = { models: live, ids, ownedBy, names, shared: sharedBarcodes(models, ids) };
+  const photoOf = new Map(); photos.forEach(p => { if (p.model_id && !p.deleted_at && (!photoOf.has(p.model_id) || p.shot_role === 'box_front')) photoOf.set(p.model_id, p); });
+  const unfindable = live.filter(m => !String(m.display_name || '').trim() && !String(m.product_code || '').trim()).length;
+
+  v.append(h('a', { href: '#/', class: 'back' }, '← Garage'), h('h2', {}, 'Do I have it?'),
+    h('p', { class: 'muted', style: 'margin-top:0' }, 'Type a name or code, scan the barcode, or use a photo or screenshot. Checks the cars on this phone, so it works offline.'));
+  const input = h('input', { type: 'search', class: 'haveq', placeholder: 'Car name, code or barcode', 'aria-label': 'Car name, code or barcode', value: haveQuery, oninput: (e) => { haveQuery = e.target.value; haveSays = null; show(); } });
+  const video = h('video', { class: 'scan hide', playsinline: true, muted: true });
+  const msg = h('p', { class: 'muted small havemsg', style: 'margin:6px 0 0' }, haveMsg);
+  const say = (t, tone = 'muted') => { haveMsg = t; msg.textContent = t; msg.style.color = `var(--${tone === 'muted' ? 'muted' : tone})`; };
+  const res = h('div', { class: 'haveres' });
+  const gem = h('div');
+  const scanBtn = h('button', { type: 'button', class: 'quiet', onclick: async () => {
+    scanBtn.disabled = true; video.classList.remove('hide');
+    try {
+      const r = await liveScan(video, { timeoutMs: 8000, onTick: (ms) => say(`Point at the barcode… ${Math.ceil((8000 - ms) / 1000)} s`) });
+      if (r) { haveQuery = String(r.value).trim(); input.value = haveQuery; haveSays = null; say(`✓ Barcode read: ${haveQuery}`, 'ok'); show(); }
+      else say('Not read. Tilt to avoid glare and try again, or use a photo.', 'warn');
+    } catch (e) { say(`Camera problem: ${e.message}`, 'bad'); }
+    video.classList.add('hide'); scanBtn.disabled = false;
+  } }, '▦ Scan barcode');
+  const photoBtn = h('button', { type: 'button', class: 'quiet', onclick: async () => {
+    const [f] = await pickPhoto({ camera: false }); if (!f) return;
+    haveFile = f; haveAsk = null; haveSays = null; say('Reading the photo…');
+    let r = null; try { r = await scanPhoto(f); } catch { /* not readable */ }
+    if (r) { haveQuery = String(r.value).trim(); input.value = haveQuery; say(`✓ Barcode read from the photo: ${haveQuery}`, 'ok'); }
+    else say('No barcode in this photo. Ask Gemini what car it is, or type the name.', 'warn');
+    drawGemini(); show();
+  } }, '🖼 Photo or screenshot');
+  v.append(h('div', { class: 'card' }, input, h('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' }, scanBtn, photoBtn), video, msg), res, gem);
+  setTimeout(() => { if (!haveQuery && !haveFile) input.focus(); }, 0);
+
+  function show() {
+    const r = haveLookup(haveQuery, ctx);
+    if (r.verdict === 'empty') { res.replaceChildren(); return; }
+    const head = r.verdict === 'yes' ? '✅ You have it' : r.verdict === 'maybe' ? `🟡 Maybe: ${plural(r.hits.length, 'car', 'cars')} to check` : '❌ Not in your garage';
+    const rows = r.hits.map(({ model: m, why, exact }) => {
+      const cs = ownedBy.get(m.model_id) || [];
+      const boxes = [...new Set(cs.map(c => c.storage_location).filter(Boolean))];
+      const img = h('img', { class: 'havethumb', alt: '' });
+      const p = photoOf.get(m.model_id); if (p) photoUrl(p, 'thumb').then(u => { if (u) img.src = u; });
+      return h('a', { class: `haverow${exact ? ' exact' : ''}`, href: `#/item/${encodeURIComponent(m.model_id)}` }, img,
+        h('span', { class: 'havetxt' }, h('b', {}, m.display_name || m.product_code || 'Car with no name yet'),
+          h('span', { class: 'small muted' }, [names.brand[m.brand_id], scaleLabel[m.scale_id], m.product_code].filter(Boolean).join(' · ')),
+          h('span', { class: 'small' }, cs.length ? `${plural(cs.length, 'copy', 'copies')} owned${boxes.length ? ` · ${boxes.join(', ')}` : ' · no storage box yet'}` : 'Not owned now (sold, given away or archived copy)'),
+          h('span', { class: 'small muted' }, why)), h('span', { class: 'chev' }, '›'));
+    });
+    const notes = [];
+    if (r.verdict !== 'yes' && r.kind === 'barcode') notes.push('Barcodes and codes only match what you saved: try the car\'s name too.');
+    if (r.verdict !== 'yes' && unfindable) notes.push(`${plural(unfindable, 'car has', 'cars have')} no name or code yet, so ${unfindable === 1 ? 'it' : 'they'} can't be ruled out.`);
+    if (r.verdict === 'maybe' && r.kind === 'words') notes.push('Names can be close without being the same car: compare the photo, colour and code.');
+    res.replaceChildren(h('div', { class: `card have-${r.verdict}` }, h('h3', { class: 'haveverdict' }, head), ...rows,
+      notes.length ? h('p', { class: 'muted small', style: 'margin:8px 0 0' }, notes.join(' ')) : null));
+  }
+
+  function drawGemini() {
+    if (!haveFile) { gem.replaceChildren(); return; }
+    const url = URL.createObjectURL(haveFile);
+    const box = h('div', { class: 'card havegem' }, h('div', { class: 'row', style: 'gap:12px;align-items:flex-start' },
+      h('img', { src: url, alt: 'Your photo', class: 'havephoto' }),
+      h('div', { style: 'flex:1' }, h('b', {}, '✨ Ask Gemini what car this is'),
+        h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'Shares a copy of this photo without location data, with a one-line question. Paste the answer here and the app searches your garage with it.'))));
+    if (!haveAsk) {
+      box.append(h('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' },
+        h('button', { type: 'button', class: 'askgem', onclick: async () => {
+          let copy; try { copy = await noLocationCopy(haveFile); } catch (e) { toast(`Could not prepare the photo: ${e.message}`, 4000, 'bad'); return; }
+          const copied = await copyText(HAVE_PROMPT);
+          try {
+            if (navigator.canShare?.({ files: [copy] })) await navigator.share({ files: [copy], text: HAVE_PROMPT, title: 'Which car is this?' });
+            else throw new Error('no-file-share');
+          } catch (e) {
+            if (e.name === 'AbortError') { toast('Share cancelled'); return; }
+            toast(copied ? 'This phone can\'t share the photo from here. Question copied: open Gemini, add the photo and paste.' : 'Sharing isn\'t available here.', 5000, 'warn');
+          }
+          const log = await store.create('ai_log', { ai_tool: 'gemini_or_claude_app (copy-paste)', prompt_version: 'have-v1', input_photo_ids: '', processed_at: store.nowIso() });
+          haveAsk = { logId: log.ai_log_id }; drawGemini();
+          if (copied) toast('Shared ✓ If the question is missing in Gemini, paste it (already copied).', 4000);
+        } }, '✨ Share to Gemini'),
+        h('button', { type: 'button', class: 'ghost small', onclick: () => { haveFile = null; haveAsk = null; drawGemini(); } }, 'Remove photo')));
+    } else {
+      const ta = h('textarea', { rows: 3, placeholder: 'Paste Gemini\'s answer here', 'aria-label': 'Gemini\'s answer' });
+      const use = async () => {
+        const raw = ta.value.trim(); if (!raw) { toast('Nothing pasted yet. In Gemini, tap Copy under the answer.', 3500, 'warn'); return; }
+        const a = parseHaveAnswer(raw);
+        await store.update('ai_log', haveAsk.logId, { ai_response_raw: raw.slice(0, 2000), suggested_values: JSON.stringify(a) }).catch(() => {});
+        haveSays = a; haveQuery = a.code || a.name; input.value = haveQuery; haveAsk = null; drawGemini(); show();
+        say(a.code || a.name ? 'Searched with Gemini\'s answer. Check it against the photo.' : 'Gemini didn\'t name a car. Type what you see instead.', a.code || a.name ? 'muted' : 'warn');
+      };
+      box.append(ta, h('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' },
+        h('button', { type: 'button', onclick: async () => { try { ta.value = await navigator.clipboard.readText(); } catch { toast('Long-press the box above and choose Paste', 3500, 'warn'); return; } use(); } }, '📋 Paste & search'),
+        h('button', { type: 'button', class: 'quiet', onclick: use }, 'Search'),
+        h('button', { type: 'button', class: 'ghost small', onclick: () => { haveAsk = null; drawGemini(); } }, 'Cancel')));
+    }
+    if (haveSays && (haveSays.name || haveSays.code)) {
+      box.append(h('div', { class: 'havesays' }, h('p', { class: 'small', style: 'margin:8px 0 4px' }, h('b', {}, 'Gemini says: '), [haveSays.brand, haveSays.name, haveSays.code].filter(Boolean).join(' · '), h('span', { class: 'muted' }, ' (not checked)')),
+        h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px' },
+          haveSays.code ? h('button', { type: 'button', class: 'chip', onclick: () => { haveQuery = haveSays.code; input.value = haveQuery; show(); } }, `Search code ${haveSays.code}`) : null,
+          haveSays.name ? h('button', { type: 'button', class: 'chip', onclick: () => { haveQuery = haveSays.name; input.value = haveQuery; show(); } }, 'Search the name') : null)));
+    }
+    gem.replaceChildren(box);
+  }
+  drawGemini(); show();
 }
 
 async function renderGarage(v) {
@@ -1311,6 +1440,8 @@ async function renderGarage(v) {
   const nameless = active.filter(r => !String(r.data.display_name || '').trim()).length;
   const search = h('input', { type: 'search', placeholder: 'Search cars, codes, brands, boxes', value: garageSearch, oninput: (e) => { garageSearch = e.target.value; draw(); } });
   v.append(search);
+  // "Do I have it?" (s1-0.75.0): type, scan or use a photo at a shop or from a listing
+  v.append(h('a', { href: '#/have', class: 'btn wide havebtn' }, '🔍 Do I have it? Scan, photo or name'));
   // The shelf on the home screen (B, 24 Nov): tap a box to see what's inside; tap it again for everything.
   {
     const used = await boxesInUse();
@@ -2296,7 +2427,7 @@ async function aiColours(ref) {
   const names = [...ref.brands.map(x => x.name), ...ref.lines.map(x => x.name), ...KNOWN_BRANDS];
   const out = new Map();
   for (const log of logs.sort((a, b) => String(a.processed_at || '').localeCompare(String(b.processed_at || '')))) {
-    if (!log.ai_response_raw) continue;
+    if (!log.ai_response_raw || String(log.prompt_version || '').startsWith('have-')) continue; // "Do I have it?" answers aren't car names for the garage
     const order = String(log.input_photo_ids || '').split(',').filter((_, i) => i % 2 === 0).map(id => modelOfPhoto.get(id));
     for (const it of parseAnswer(log.ai_response_raw, order.length || 10, names).items) {
       const mid = order[it.n - 1]; if (!mid) continue;

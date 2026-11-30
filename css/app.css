@@ -979,3 +979,18 @@ body:has(.m-drive) .toast, body:has(.m-pack) .toast { top: calc(66px + 84px + en
 .boxtile.packed .boxlook .tub .dot, .shelfbox .boxlook .tape ~ .dot { opacity: .55; }
 .shelf { align-items: start; }
 .shelf .boxtile .packedmark, .shelfbox .packedmark { color: var(--accent); font-weight: 700; font-size: .78rem; }
+/* Do I have it? (s1-0.75.0) */
+.havebtn { display: flex; align-items: center; justify-content: center; margin: 8px 0 4px; text-decoration: none; }
+.haveq { font-size: 1.05rem; }
+.haveverdict { margin: 0 0 6px; }
+.have-yes { border-left: 5px solid var(--ok); }
+.have-maybe { border-left: 5px solid var(--warn); }
+.have-no { border-left: 5px solid var(--line); }
+.haverow { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); color: var(--text); text-decoration: none; min-height: 44px; }
+.haverow:first-of-type { border-top: 0; }
+.haverow.exact .havetxt b { color: var(--ok); }
+.havethumb { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; background: var(--surface2); flex: none; }
+.havetxt { display: grid; gap: 1px; flex: 1; min-width: 0; }
+.havetxt b { overflow: hidden; text-overflow: ellipsis; }
+.havephoto { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; flex: none; background: var(--surface2); }
+.havegem textarea { width: 100%; margin-top: 8px; }

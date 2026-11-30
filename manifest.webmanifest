@@ -52,5 +52,20 @@
         }
       ]
     }
-  }
+  },
+  "shortcuts": [
+    {
+      "name": "Do I have it?",
+      "short_name": "Do I have it?",
+      "description": "Scan, photo or name: check your garage",
+      "url": "./#/have",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
 }
