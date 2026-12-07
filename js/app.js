@@ -34,7 +34,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.77.0';
+export const APP_VERSION = 's1-0.78.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -482,6 +482,19 @@ async function newBox() {
   autoSyncSoon();
   return label;
 }
+// Empty boxes (B, 7 Dec: keep "New box" and let him fill an empty box instead). Empty = in use, with no owned cars.
+async function emptyBoxLabels() { return (await boxesInUse()).filter(([, n]) => n === 0).map(([k]) => k); }
+async function nextBoxLabel() { const used = await boxesInUse(); return `Box ${Math.max(0, ...used.map(([k]) => boxNum(k)).filter(Number.isFinite)) + 1}`; }
+// "New box" on the Garage home: when empty boxes exist, offer them first (B: fill an empty box, or start the next number).
+let newBoxChoice = false;
+async function addNewBox() { const label = await newBox(); newBoxChoice = false; garageFilter = 'all'; garageSearch = label; toast(`${label} added`); route(); }
+function newBoxChooser(empties, nextLabel, onFill, onNew) {
+  return h('div', { class: 'card newboxpick' },
+    h('div', { class: 'small muted' }, 'Fill an empty box, or start the next one:'),
+    h('div', { class: 'chips scroll', style: 'margin-top:8px' },
+      empties.map(label => h('button', { type: 'button', class: 'chip', onclick: () => onFill(label) }, `Fill ${label}`)),
+      h('button', { type: 'button', class: 'chip on', onclick: onNew }, `＋ New ${nextLabel}`)));
+}
 // Start (or continue) a photo run straight into this box.
 // The box decides the brand (B, 24 Nov): a brand box presets the brand; a mixed box asks per car.
 async function applyBoxBrand(label) {
@@ -539,10 +552,10 @@ function shelfEl(boxes, names, onTap, { selected = '', scroll = false, onNew = n
   return h('div', { class: `shelf${scroll ? ' scrollrow' : ''}${selected && boxes.some(([k]) => k.toLowerCase() === selected.toLowerCase()) ? ' hassel' : ''}` }, ...boxes.map(([k, n]) => {
     const r = names.get(k.toLowerCase()) || {};
     const sel = selected && selected.toLowerCase() === k.toLowerCase();
-    return h('button', { type: 'button', class: `boxtile${sel ? ' sel' : ''}${r.box_packed_at ? ' packed' : ''}`, style: `--bxsel:${boxColour(k)}`, 'aria-pressed': sel ? 'true' : 'false', onclick: () => onTap(k, sel), 'aria-label': `${k}${r.box_name ? ', ' + r.box_name : ''}${r.box_size ? ', size ' + r.box_size : ''}: ${plural(n, 'car', 'cars')}${r.box_packed_at ? `, packed ${packedDate(r)}` : ''}` },
+    return h('button', { type: 'button', class: `boxtile${sel ? ' sel' : ''}${r.box_packed_at ? ' packed' : ''}`, style: `--bxsel:${boxColour(k)}`, 'aria-pressed': sel ? 'true' : 'false', onclick: () => onTap(k, sel), 'aria-label': `${k}${r.box_name ? ', ' + r.box_name : ''}${r.box_size ? ', size ' + r.box_size : ''}: ${n ? plural(n, 'car', 'cars') : 'empty'}${r.box_packed_at ? `, packed ${packedDate(r)}` : ''}` },
       boxLook(k, colours.get(k) || [], r.box_size || '', { packed: !!r.box_packed_at }), sel ? h('span', { class: 'selck', 'aria-hidden': 'true' }, '✓') : null,
       /^box\s*\d+$/i.test(k.trim()) ? null : h('span', { class: 'bxname' }, k),
-      h('span', { class: 'bxl' }, plural(n, 'car', 'cars')),
+      h('span', { class: 'bxl' }, n ? plural(n, 'car', 'cars') : 'Empty'),
       r.box_packed_at ? h('span', { class: 'packedmark', title: `Packed ${packedDate(r)}` }, '📦 Packed') : null,
       (() => { const t = r.box_name || [r.box_brand === 'mixed' ? 'Mixed' : brandNameCache[r.box_brand], r.box_scale === 'mixed' ? '' : scaleLabelCache[r.box_scale]].filter(Boolean).join(' · '); return t ? h('i', {}, t) : null; })());
   }), onNew ? h('button', { type: 'button', class: 'boxtile newbox', onclick: onNew, 'aria-label': 'Add a new storage box' }, boxLook('', [], '', { plus: true }), h('span', { class: 'bxl' }, 'New box')) : null);
@@ -884,7 +897,7 @@ async function renderDash(v) {
   const names = await boxNames();
   const noBox = copies.filter(i => !i.storage_location).length;
   v.append(h('div', { class: 'card' }, h('h3', {}, 'Storage boxes · tap to open'), boxes.length > 3 ? h('p', { class: 'muted small', style: 'margin:-4px 0 6px' }, `${plural(boxes.length, 'box', 'boxes')} · swipe for more`) : null,
-    shelfEl(boxes, names, (k) => goGarage('all', k), { scroll: true, colours: await boxCarColours(), onNew: async () => goGarage('all', await newBox()) }),
+    shelfEl(boxes, names, (k) => goGarage('all', k), { scroll: true, colours: await boxCarColours(), onNew: async () => { if (!(await emptyBoxLabels()).length) return goGarage('all', await newBox()); newBoxChoice = true; goGarage('all', ''); } }),
     (() => { // packing progress (D30)
       const used = boxes.filter(([, n]) => n > 0);
       if (!used.length) return null;
@@ -1445,9 +1458,10 @@ async function renderGarage(v) {
   // Overview (B, 24 Nov): how far the backlog has got, and how many storage boxes are in use.
   const est = collectionEstimate();
   const boxesUsed = new Set(copies.map(i => i.storage_location).filter(Boolean)).size;
+  const emptyN = (await emptyBoxLabels()).length;
   const pct = Math.min(100, Math.round((copies.length / est) * 100));
   v.append(h('div', { class: 'overview' },
-    h('div', { class: 'ovtext' }, h('b', {}, plural(copies.length, 'box', 'boxes')), ' catalogued', boxesUsed ? ` · ${plural(boxesUsed, 'storage box', 'storage boxes')} in use` : ''),
+    h('div', { class: 'ovtext' }, h('b', {}, plural(copies.length, 'box', 'boxes')), ' catalogued', boxesUsed ? ` · ${plural(boxesUsed, 'storage box', 'storage boxes')} in use` : '', emptyN ? ` · ${emptyN} empty` : ''),
     h('div', { class: 'bar', role: 'progressbar', 'aria-valuenow': String(pct), 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-label': 'rough progress' }, h('span', { style: `width:${Math.max(pct, copies.length ? 1 : 0)}%` }))));
   const nameless = active.filter(r => !String(r.data.display_name || '').trim()).length;
   // Quick matches right under the search box (B, 30 Nov: typing on the home screen showed nothing — the list sat
@@ -1488,7 +1502,9 @@ async function renderGarage(v) {
     const sel = (garageSearch.trim().match(/^box\s*[a-z0-9-]+$/i) || [''])[0];
     v.append(h('div', { class: 'shelfhome' }, h('div', { class: 'row' }, h('h3', {}, 'Storage boxes'), sel ? h('button', { type: 'button', class: 'quiet small', onclick: () => { garageSearch = ''; route(); } }, 'Show all') : null),
       shelfEl(used, names, (k, isSel) => { garageFilter = 'all'; garageSearch = isSel ? '' : k; route(); },
-        { selected: sel, scroll: true, colours: await boxCarColours(), onNew: async () => { const label = await newBox(); garageFilter = 'all'; garageSearch = label; toast(`${label} added`); route(); } })));
+        { selected: sel, scroll: true, colours: await boxCarColours(), onNew: async () => { if (!(await emptyBoxLabels()).length) return addNewBox(); newBoxChoice = !newBoxChoice; route(); } })));
+    if (newBoxChoice) v.append(newBoxChooser(await emptyBoxLabels(), await nextBoxLabel(),
+      (label) => { newBoxChoice = false; garageFilter = 'all'; garageSearch = label; route(); }, addNewBox));
     if (sel) setTimeout(() => document.querySelector('.shelfhome .boxtile.sel')?.scrollIntoView({ inline: 'center', block: 'nearest' }), 0);
   }
   if (!garageSearch.trim() && garageFilter === 'all') { const cd = await carOfTheDay(active.map(r => r.data), photos, names); if (cd) v.append(cd); }
@@ -2359,7 +2375,9 @@ let runFocusNext = false;
 function focusRunAction(v) {
   if (!runFocusNext) return; runFocusNext = false;
   requestAnimationFrame(() => { const el = v.querySelector('.seqshot') || v.querySelector('button.runshot') || v.querySelector('.brandpick') || v.querySelector('.banner.warn');
-    el?.scrollIntoView({ block: 'center', behavior: motionOn() ? 'smooth' : 'auto' }); });
+    // 'nearest': scroll only when the next control is off screen. 'center' moved the page after every photo, even
+    // when the button was already in view (B, 29 Nov: the page jumped away after the barcode photo).
+    el?.scrollIntoView({ block: 'nearest', behavior: motionOn() ? 'smooth' : 'auto' }); });
 }
 let runSaving = false; // a car is being saved: no second "Save" tap can start another save of the same car
 async function saveRunBox() {
