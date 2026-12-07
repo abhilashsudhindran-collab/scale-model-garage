@@ -119,14 +119,14 @@ def main():
         # Garage shows what needs a name
         page.goto(base + '#/'); page.wait_for_selector('.tile'); page.wait_for_timeout(300)
         check(page.locator('.chips.scroll .chip', has_text='Needs a name (3)').count() == 1, 'Garage chip "Needs a name (3)"')
-        check(page.is_visible('text=3 boxes need a name: name them'), 'Garage link to name them')
+        check(page.is_visible('text=3 cars need a name: name them'), 'Garage link to name them')
 
         # Name them
-        page.get_by_text('3 boxes need a name: name them').click(); page.wait_for_selector('text=Name them')
+        page.get_by_text('3 cars need a name: name them').click(); page.wait_for_selector('text=Name them')
         page.screenshot(path=f'{SHOTS}/03-name-them.png')
         page.fill('input[aria-label=Name]', 'Range Rover Camel Trophy'); page.fill('input[aria-label="Product code"]', 'MGT01311-L')
         page.get_by_role('button', name='Save & next').click(); page.wait_for_timeout(500)
-        check(page.is_visible('text=2 boxes need a name'), 'Save & next moves to the next nameless box')
+        check(page.is_visible('text=2 cars need a name'), 'Save & next moves to the next nameless box')
         page.get_by_role('button', name='Skip').click(); page.wait_for_timeout(300)
         page.fill('input[aria-label=Name]', 'Porsche 911 GT3'); page.get_by_role('button', name='Save & next').click(); page.wait_for_timeout(500)
         page.fill('input[aria-label=Name]', 'Honda NSX'); page.press('input[aria-label=Name]', 'Enter'); page.press('input[aria-label="Product code"]', 'Enter'); page.wait_for_timeout(500)

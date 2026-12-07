@@ -74,7 +74,7 @@ def main():
         # Prepare and share
         page.goto(base + '#/name'); page.wait_for_selector('text=Names, codes, colours and notes from Gemini')
         page.wait_for_timeout(300); page.screenshot(path=f'{SHOTS}/00-name.png')
-        page.get_by_role('button', name='Do the next 3 boxes with Gemini').click(); page.wait_for_selector('text=6 photos ready')
+        page.get_by_role('button', name='Do the next 3 cars with Gemini').click(); page.wait_for_selector('text=6 photos ready')
         page.wait_for_timeout(200); page.locator('.aicard').screenshot(path=f'{SHOTS}/00b-ready.png')
         page.get_by_role('button', name='Share to Gemini or Claude').click(); page.wait_for_selector('.pastehint')
         shared = ev('window.__shared')

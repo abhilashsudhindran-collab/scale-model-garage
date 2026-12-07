@@ -34,7 +34,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.78.0';
+export const APP_VERSION = 's1-0.79.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -219,7 +219,7 @@ async function refreshStatus() {
   if (helperInfo) return refreshHelperStatus();
   const [c, p, config] = await Promise.all([store.counts(), store.pendingSummary(), getConfig()]);
   const pill = $('#status');
-  const what = p.boxes ? plural(p.boxes, 'box', 'boxes') : (p.other ? 'changes' : '');
+  const what = p.boxes ? plural(p.boxes, 'car', 'cars') : (p.other ? 'changes' : '');
   let txt, cls;
   if (isSyncing()) { txt = 'Syncing…'; cls = 'info'; }
   else if (!navigator.onLine) { txt = what ? `Offline · ${what} waiting` : 'Offline'; cls = 'warn'; }
@@ -256,7 +256,7 @@ async function syncButtons() {
     b.disabled = busy || offline;
     b.setAttribute('aria-busy', busy ? 'true' : 'false');
     b.classList.toggle('quiet', !busy && !offline && !waiting);
-    b.textContent = busy ? 'Syncing…' : offline ? 'Offline: sync later' : waiting ? `Sync now · ${p.boxes ? plural(p.boxes, 'box', 'boxes') : 'changes'}` : 'Sync now';
+    b.textContent = busy ? 'Syncing…' : offline ? 'Offline: sync later' : waiting ? `Sync now · ${p.boxes ? plural(p.boxes, 'car', 'cars') : 'changes'}` : 'Sync now';
   });
 }
 window.addEventListener('online', () => syncButtons());
@@ -770,7 +770,7 @@ async function renderDash(v) {
   if (animate) countUp(bigNum, copies.length);
   v.append(h('div', { class: 'card hero' },
     bigNum,
-    h('div', {}, plural(copies.length, 'box', 'boxes').replace(/^[\d,]+ /, '') + ' catalogued'),
+    h('div', {}, plural(copies.length, 'car', 'cars').replace(/^[\d,]+ /, '') + ' catalogued'),
     wk.thisWeek ? h('div', { class: 'wkline' }, `+${wk.thisWeek.toLocaleString('en-IN')} this week${wk.best ? ' · best week yet' : ''}`) : null,
     await heroShelf(copies, byId, goGarage, animate),
     h('div', { class: 'bar', role: 'progressbar', 'aria-valuenow': String(pct), 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-label': 'rough progress' }, h('span', { style: `width:${Math.max(pct, 1)}%` })),
@@ -930,9 +930,9 @@ async function renderDash(v) {
   if (pc.medianSec != null) {
     const last = pc.sessions[pc.sessions.length - 1];
     v.append(h('div', { class: 'card pacecard' }, h('h3', {}, '⏱ Shooting pace'),
-      h('p', {}, h('b', {}, `${pc.medianSec} s per box`), h('span', { class: 'muted' }, ` typical (median) · ${pc.avgSec} s on average incl. short pauses · ${plural(pc.measured + pc.sessions.length, 'box', 'boxes')} timed`)),
-      h('p', { class: 'muted small' }, `Last session: ${plural(last.boxes, 'box', 'boxes')} in ${last.minutes} min · typical ${last.medianSec} s, average ${last.avgSec} s · ${new Date(last.start).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`),
-      h('p', { class: 'muted small' }, 'Measured from when each box\'s front photo was taken. Pauses over 10 minutes start a new session.')));
+      h('p', {}, h('b', {}, `${pc.medianSec} s per car`), h('span', { class: 'muted' }, ` typical (median) · ${pc.avgSec} s on average incl. short pauses · ${plural(pc.measured + pc.sessions.length, 'car', 'cars')} timed`)),
+      h('p', { class: 'muted small' }, `Last session: ${plural(last.boxes, 'car', 'cars')} in ${last.minutes} min · typical ${last.medianSec} s, average ${last.avgSec} s · ${new Date(last.start).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`),
+      h('p', { class: 'muted small' }, 'Measured from when each car\'s front photo was taken. Pauses over 10 minutes start a new session.')));
   }
 
   // Removed boxes: history with Restore
@@ -1461,7 +1461,7 @@ async function renderGarage(v) {
   const emptyN = (await emptyBoxLabels()).length;
   const pct = Math.min(100, Math.round((copies.length / est) * 100));
   v.append(h('div', { class: 'overview' },
-    h('div', { class: 'ovtext' }, h('b', {}, plural(copies.length, 'box', 'boxes')), ' catalogued', boxesUsed ? ` · ${plural(boxesUsed, 'storage box', 'storage boxes')} in use` : '', emptyN ? ` · ${emptyN} empty` : ''),
+    h('div', { class: 'ovtext' }, h('b', {}, plural(copies.length, 'car', 'cars')), ' catalogued', boxesUsed ? ` · ${plural(boxesUsed, 'storage box', 'storage boxes')} in use` : '', emptyN ? ` · ${emptyN} empty` : ''),
     h('div', { class: 'bar', role: 'progressbar', 'aria-valuenow': String(pct), 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-label': 'rough progress' }, h('span', { style: `width:${Math.max(pct, copies.length ? 1 : 0)}%` }))));
   const nameless = active.filter(r => !String(r.data.display_name || '').trim()).length;
   // Quick matches right under the search box (B, 30 Nov: typing on the home screen showed nothing — the list sat
@@ -1508,7 +1508,7 @@ async function renderGarage(v) {
     if (sel) setTimeout(() => document.querySelector('.shelfhome .boxtile.sel')?.scrollIntoView({ inline: 'center', block: 'nearest' }), 0);
   }
   if (!garageSearch.trim() && garageFilter === 'all') { const cd = await carOfTheDay(active.map(r => r.data), photos, names); if (cd) v.append(cd); }
-  if (nameless) v.append(h('a', { href: '#/name', class: 'namelink' }, `✎ ${plural(nameless, 'box needs', 'boxes need')} a name: name them`, h('span', { 'aria-hidden': 'true' }, ' ›')));
+  if (nameless) v.append(h('a', { href: '#/name', class: 'namelink' }, `✎ ${plural(nameless, 'car needs', 'cars need')} a name: name them`, h('span', { 'aria-hidden': 'true' }, ' ›')));
   const photosByModel = new Map();
   photos.forEach(p => { if (p.model_id) (photosByModel.get(p.model_id) || photosByModel.set(p.model_id, []).get(p.model_id)).push(p); });
   const isPending = (r) => r.dirty || (photosByModel.get(r.data.model_id) || []).some(p => !p.original_file_id);
@@ -1740,7 +1740,7 @@ const photosToSave = () => Object.fromEntries(Object.entries(cap.photos).filter(
 async function renderAdd(v) {
   if (!cap) cap = await loadDraft();
   if (!cap) cap = freshCapture({ scaleId: localStorage.getItem('smg.lastScale') || '', brandId: recentBrands()[0] || '' });
-  if (cap.restored) { v.append(h('div', { class: 'banner info' }, 'Restored the box you were working on. Carry on, or tap Discard to start again.')); cap.restored = false; }
+  if (cap.restored) { v.append(h('div', { class: 'banner info' }, 'Restored the car you were working on. Carry on, or tap Discard to start again.')); cap.restored = false; }
   const ref = await refData();
   const [models, ids] = await Promise.all([store.list('models'), store.list('product_identifiers')]);
   v.append(h('div', { class: 'row' }, h('h2', {}, 'Quick capture'), h('div', { class: 'muted', style: 'text-align:right' }, cap.count ? `${cap.count} saved this session` : 'Box by box')));
@@ -1911,7 +1911,7 @@ async function renderAdd(v) {
   v.append(h('div', { class: 'savebar' },
     h('div', { class: 'need' }, missing.length ? `Still needed: ${missing.join(', ')}` : 'Ready to save'),
     h('button', { class: 'save', disabled: missing.length ? true : undefined, onclick: () => saveCapture() }, 'Save & next box')));
-  v.append(h('button', { class: 'wide ghost', style: 'margin-top:8px', onclick: async () => { if (confirm('Discard this box?')) { await clearDraft(); cap = freshCapture({ brandId: cap.brandId, scaleId: cap.scaleId, count: cap.count }); route(); } } }, 'Discard'));
+  v.append(h('button', { class: 'wide ghost', style: 'margin-top:8px', onclick: async () => { if (confirm('Discard this car?')) { await clearDraft(); cap = freshCapture({ brandId: cap.brandId, scaleId: cap.scaleId, count: cap.count }); route(); } } }, 'Discard'));
 
   async function takePhoto(role) {
     if (await takeCapPhoto(role, (t) => { busy.textContent = t; })) route();
@@ -2032,7 +2032,7 @@ async function renderRun(v) {
   const scalePer = localStorage.getItem('smg.scalePerCar') === '1';
   const setScalePer = (on) => { localStorage.setItem('smg.scalePerCar', on ? '1' : '0'); if (on) cap.scaleId = ''; else if (!cap.scaleId) cap.scaleId = localStorage.getItem('smg.lastScale') || ''; saveDraftSoon(); route(); };
   const scaleReady = scalePer || !!scale;
-  v.append(h('div', { class: 'row' }, h('h2', {}, 'Photo run'), h('a', { href: '#/add', class: 'btn ghost small', style: 'flex:0 0 auto' }, 'One box at a time')));
+  v.append(h('div', { class: 'row' }, h('h2', {}, 'Photo run'), h('a', { href: '#/add', class: 'btn ghost small', style: 'flex:0 0 auto' }, 'One car at a time')));
   if (cap.box) {
     const bn = (await boxNames()).get(`box ${cap.box}`.toLowerCase())?.box_name;
     v.append(h('div', { class: 'banner fill' }, h('div', {}, h('b', {}, icon('box'), `Filling Box ${cap.box}`), bn ? ` · ${bn}` : ''),
@@ -2241,10 +2241,10 @@ async function renderRun(v) {
     toast(`Another ${runLast.label} added · now ${n} copies${box ? ` in ${box}` : ''} ✓`, 3000); route();
   } }, runLast.copies ? `＋1 more of ${runLast.label} (now ${runLast.copies})` : `Got another of ${runLast.label}? ＋1`));
   if (runLast) v.append(h('button', { class: 'wide ghost', style: 'margin-top:10px', onclick: async () => {
-    if (!confirm(`Undo the last box (${runLast.label})? It is archived, not deleted, and can be restored from Garage → Archived.`)) return;
+    if (!confirm(`Undo the last car (${runLast.label})? It is archived, not deleted, and can be restored from Garage → Archived.`)) return;
     await store.archive('models', runLast.id); toast('Last car undone (archived)'); runLast = null; route(); autoSyncSoon();
   } }, `Undo last car (${runLast.label})`));
-  v.append(h('p', { class: 'muted', style: 'margin-top:14px' }, h('a', { href: '#/name' }, 'Name the boxes from this run →')));
+  v.append(h('p', { class: 'muted', style: 'margin-top:14px' }, h('a', { href: '#/name' }, 'Name the cars from this run →')));
 
   focusRunAction(v);
 
@@ -2546,8 +2546,8 @@ const aiCombine = () => localStorage.getItem('smg.aiCombine') !== '0';
 function combineChips() {
   const setMode = (on) => { if (aiCombine() === on) return; localStorage.setItem('smg.aiCombine', on ? '1' : '0'); if (aiPrep && aiPrep.mode === 'names') { aiPrep = null; nameAutoNext = true; } route(); };
   return h('div', { class: 'chips', style: 'margin:8px 0' },
-    h('button', { type: 'button', class: `chip ${!aiCombine() ? 'on' : ''}`, onclick: () => setMode(false) }, '2 photos per box · 5 boxes'),
-    h('button', { type: 'button', class: `chip ${aiCombine() ? 'on' : ''}`, onclick: () => setMode(true) }, 'Combine front + back · 10 boxes'));
+    h('button', { type: 'button', class: `chip ${!aiCombine() ? 'on' : ''}`, onclick: () => setMode(false) }, '2 photos per car · 5 cars'),
+    h('button', { type: 'button', class: `chip ${aiCombine() ? 'on' : ''}`, onclick: () => setMode(true) }, 'Combine front + back · 10 cars'));
 }
 const batchSize = () => (aiCombine() ? MAX_BATCH_COMBINED : MAX_BATCH);
 // Front on the left, back on the right, same height (up to the display copy's 1600 px), one JPEG. No location data
@@ -2882,7 +2882,7 @@ async function renderName(v) {
   const redoCars = live.filter(m => redoMap[m.model_id] && String(m.display_name || '').trim()).sort((a, b) => String(redoMap[a.model_id]).localeCompare(String(redoMap[b.model_id])));
   // Cars sent back with "Redo with Gemini" go first: B asked for them just now (s1-0.73.2)
   const todo = [...redoCars, ...nameless, ...incomplete.filter(m => !redoMap[m.model_id])];
-  v.append(h('div', { class: 'row' }, h('h2', {}, 'Name them'), h('div', { class: 'muted', style: 'text-align:right' }, [nameless.length ? `${plural(nameless.length, 'box needs', 'boxes need')} a name` : '', incomplete.length ? `${plural(incomplete.length, 'named car misses', 'named cars miss')} a code, colour or note` : ''].filter(Boolean).join(' · '))));
+  v.append(h('div', { class: 'row' }, h('h2', {}, 'Name them'), h('div', { class: 'muted', style: 'text-align:right' }, [nameless.length ? `${plural(nameless.length, 'car needs', 'cars need')} a name` : '', incomplete.length ? `${plural(incomplete.length, 'named car misses', 'named cars miss')} a code, colour or note` : ''].filter(Boolean).join(' · '))));
   const scoreCard = await geminiScoreCard(ref);
   // Cars Gemini already tried that still have no product code (B, 28 Nov): ask again, or type it from the box
   const noCodeAsked = live.filter(m => asked[m.model_id] && !String(m.product_code || '').trim() && m.code_absent !== 'yes');
@@ -2908,7 +2908,7 @@ async function renderName(v) {
         h('div', { class: 'hd' }, 'In Gemini: paste the instructions with the photos'),
         h('div', {}, 'Gemini\'s app often drops them. Long-press the message box in Gemini → Paste → send.'),
         batch.prompt ? h('button', { type: 'button', class: 'small', style: 'margin-top:8px', onclick: async () => { toast(await copyText(batch.prompt) ? 'Instructions copied ✓ Paste them in Gemini' : 'Could not copy', 2500); } }, 'Copy the instructions again') : null),
-      h('p', { class: 'muted' }, `Then copy Gemini's whole reply for ${plural(batch.ids.length, 'box', 'boxes')} and paste it here.`), ta,
+      h('p', { class: 'muted' }, `Then copy Gemini's whole reply for ${plural(batch.ids.length, 'car', 'cars')} and paste it here.`), ta,
       h('div', { class: 'row', style: 'margin-top:8px' },
         h('button', { type: 'button', onclick: async () => { try { ta.value = await navigator.clipboard.readText(); } catch { toast('Long-press the box above and choose Paste', 3500, 'warn'); return; } if (ta.value.trim()) aiCard.querySelector('.useanswer').click(); else toast('Nothing copied yet. In Gemini, tap Copy under the reply.', 3500, 'warn'); } }, '📋 Paste & use'),
         h('button', { type: 'button', class: 'quiet useanswer', onclick: async () => {
@@ -2925,12 +2925,12 @@ async function renderName(v) {
           await store.update('ai_log', batch.logId, { ai_response_raw: ta.value.slice(0, 5000), suggested_values: JSON.stringify(r.items.map(it => ({ model_id: batch.ids[it.n - 1], name: it.name, code: it.code, brand: it.brand }))), processed_at: store.nowIso() });
           await meta.set('aiBatch', null);
           nameFlipIn = true;
-          toast(`Suggestions for ${r.items.length} of ${plural(batch.ids.length, 'box', 'boxes')}: check each one`, 3500); route(); autoSyncSoon();
+          toast(`Suggestions for ${r.items.length} of ${plural(batch.ids.length, 'car', 'cars')}: check each one`, 3500); route(); autoSyncSoon();
         } }, 'Use this answer')),
       h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: async () => { await meta.set('aiBatch', null); route(); } }, 'Cancel'));
   } else if (aiPrep) {
     const canFiles = !!(navigator.canShare && navigator.canShare({ files: aiPrep.files }));
-    aiCard.append(aiPrep.mode === 'names' ? combineChips() : '', h('p', { class: 'muted' }, `${plural(aiPrep.ids.length, 'box', 'boxes')}, ${aiPrep.files.length} photos ready (copies without location data).`),
+    aiCard.append(aiPrep.mode === 'names' ? combineChips() : '', h('p', { class: 'muted' }, `${plural(aiPrep.ids.length, 'car', 'cars')}, ${aiPrep.files.length} photos ready (copies without location data).`),
       h('button', { type: 'button', class: 'wide', onclick: async () => {
         const copied = await copyText(aiPrep.prompt);
         try {
@@ -2953,10 +2953,10 @@ async function renderName(v) {
     if (nameAutoNext && left.length) prepareInBackground(left, ref); // straight after "Save all": the next photos are got ready without a tap
     nameAutoNext = false;
     const nNext = Math.min(batchSize(), left.length) || 0;
-    aiCard.append(h('p', { class: 'muted' }, nSugg ? `${plural(nSugg, 'box has', 'boxes have')} an AI suggestion waiting below.` : 'One round: share the photos, paste Gemini\'s answer, check, save. Each car gets its name, code, colour and note together; nothing is saved until you check it.'),
+    aiCard.append(h('p', { class: 'muted' }, nSugg ? `${plural(nSugg, 'car has', 'cars have')} an AI suggestion waiting below.` : 'One round: share the photos, paste Gemini\'s answer, check, save. Each car gets its name, code, colour and note together; nothing is saved until you check it.'),
       combineChips(),
-      aiPreparing ? h('button', { type: 'button', class: 'wide aiprepping', disabled: true, 'aria-busy': 'true' }, `Getting the next ${plural(nNext, 'box', 'boxes')} ready…`)
-        : h('button', { type: 'button', class: nSugg ? 'quiet wide' : 'wide', onclick: () => { prepareInBackground(left, ref); route(); } }, `Do the next ${plural(nNext, 'box', 'boxes')} with Gemini`));
+      aiPreparing ? h('button', { type: 'button', class: 'wide aiprepping', disabled: true, 'aria-busy': 'true' }, `Getting the next ${plural(nNext, 'car', 'cars')} ready…`)
+        : h('button', { type: 'button', class: nSugg ? 'quiet wide' : 'wide', onclick: () => { prepareInBackground(left, ref); route(); } }, `Do the next ${plural(nNext, 'car', 'cars')} with Gemini`));
   }
   if (batch?.mode === 'extras' || aiPrep?.mode === 'extras') aiCard.querySelector('h3').textContent = '🎉 Notes & colours from Gemini';
   v.append(aiCard);
@@ -3373,7 +3373,7 @@ async function shootingPace() {
   }
   return paceFromTimes([...firstFront.values()]);
 }
-const paceText = (pc) => (pc.medianSec == null ? null : `median ${pc.medianSec} s per box (${plural(pc.measured + pc.sessions.length, 'box', 'boxes')} in ${plural(pc.sessions.length, 'session', 'sessions')}, from photo times)`);
+const paceText = (pc) => (pc.medianSec == null ? null : `median ${pc.medianSec} s per car (${plural(pc.measured + pc.sessions.length, 'car', 'cars')} in ${plural(pc.sessions.length, 'session', 'sessions')}, from photo times)`);
 async function logTiming(secs) {
   const t = await meta.get(TIMES_KEY, []);
   t.push(secs); await meta.set(TIMES_KEY, t.slice(-500));
@@ -4490,7 +4490,7 @@ async function renderSettings(v) {
   v.append(acct);
 
   const sync = h('div', { class: 'card' }, h('h3', {}, 'Sync'),
-    h('p', {}, ps.boxes || ps.other ? `${ps.boxes ? plural(ps.boxes, 'box', 'boxes') : 'Some changes'} waiting${ps.photos ? ` · ${plural(ps.photos, 'photo', 'photos')} not uploaded yet` : ''}${c.conflicts ? ` · ${plural(c.conflicts, 'clash', 'clashes')} to review` : ''}` : (c.conflicts ? `${plural(c.conflicts, 'clash', 'clashes')} to review` : 'Nothing waiting to sync.')),
+    h('p', {}, ps.boxes || ps.other ? `${ps.boxes ? plural(ps.boxes, 'car', 'cars') : 'Some changes'} waiting${ps.photos ? ` · ${plural(ps.photos, 'photo', 'photos')} not uploaded yet` : ''}${c.conflicts ? ` · ${plural(c.conflicts, 'clash', 'clashes')} to review` : ''}` : (c.conflicts ? `${plural(c.conflicts, 'clash', 'clashes')} to review` : 'Nothing waiting to sync.')),
     h('p', { class: 'muted', id: 'syncMsg' }, lastSyncMsg || (last ? `Last sync ${new Date(last.finishedAt).toLocaleString()} · ${last.errors.length ? last.errors.length + ' error(s)' : 'no errors'}` : 'Never synced.')),
     last?.errors?.length ? h('details', {}, h('summary', {}, 'Show errors'), h('pre', { style: 'white-space:pre-wrap;font-size:.8rem' }, last.errors.join('\n'))) : null,
     hasToken() ? h('button', { class: 'syncbtn', onclick: () => runSync(true) }, 'Sync now')
@@ -4591,7 +4591,7 @@ async function renderSettings(v) {
     h('dl', { class: 'kv' },
       h('dt', {}, 'Storage used'), h('dd', {}, est ? `${(est.usage / 1048576).toFixed(1)} MB of ${(est.quota / 1073741824).toFixed(1)} GB` : '—'),
       h('dt', {}, 'Protected storage'), h('dd', {}, persisted ? 'Yes ✓' : 'No'),
-      h('dt', {}, 'Capture time'), h('dd', {}, median ? `median ${median} s per box (${plural(times.length, 'box', 'boxes')}; time spent on each box in the app)` : 'Not measured yet (counts from this version on)'),
+      h('dt', {}, 'Capture time'), h('dd', {}, median ? `median ${median} s per car (${plural(times.length, 'car', 'cars')}; time spent on each car in the app)` : 'Not measured yet (counts from this version on)'),
       h('dt', {}, 'Shooting pace'), h('dd', {}, paceText(await shootingPace()) || 'Not enough photos yet'),
       h('dt', {}, 'Last photos'), h('dd', {}, (() => { try { const l = JSON.parse(localStorage.getItem('smg.photoTiming') || '[]').slice(0, 4); return l.length ? l.map(x => `${SHOT_ROLES[x.role]?.label || x.role}: ${(x.total / 1000).toFixed(1)} s`).join(' · ') + ' (prepared in the background)' : 'Not measured yet'; } catch { return '—'; } })()),
       h('dt', {}, 'App version'), h('dd', {}, APP_VERSION),

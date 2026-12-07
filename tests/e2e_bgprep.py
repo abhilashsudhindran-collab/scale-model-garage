@@ -40,7 +40,7 @@ def main():
         t = time.time(); page.click('#nameSaveAll')
         page.wait_for_selector('.aiprepping', timeout=10000); dt = time.time() - t
         check(dt < 1.5, f'page back with "Getting the next boxes ready…" straight after Save ({dt:.2f} s; photo reading takes 1.5 s each)')
-        check('Getting the next 6 boxes ready' in page.inner_text('.aiprepping') and page.locator('.aiprepping').is_disabled(), 'busy button names the boxes and cannot be tapped')
+        check('Getting the next 6 cars ready' in page.inner_text('.aiprepping') and page.locator('.aiprepping').is_disabled(), 'busy button names the boxes and cannot be tapped')
         check(page.locator('#nameSaveAll').count() == 0, 'the saved suggestions are gone from the page')
         t2 = time.time(); page.wait_for_selector('text=/Share to Gemini or Claude|Copy instructions and get the photos/', timeout=60000); print(f'   photos ready after {time.time() - t2:.1f} s more')
         check(page.locator('.aiprepping').count() == 0, 'share button appears once the photos are ready')

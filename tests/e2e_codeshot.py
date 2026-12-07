@@ -40,7 +40,7 @@ def main():
           for (const k of ['original', 'display', 'thumb']) { const bl = await idb.blobs.get(rear.photo_id + ':' + k); if (bl) await idb.blobs.put(lab.photo_id + ':' + k, bl); }
           return ms.map(x => x.model_id); })()""")
         page.goto(base + '#/name'); page.wait_for_selector('text=Names, codes, colours and notes from Gemini')
-        page.get_by_role('button', name='Do the next 2 boxes with Gemini').click(); page.wait_for_selector('text=photos ready', timeout=20000)
+        page.get_by_role('button', name='Do the next 2 cars with Gemini').click(); page.wait_for_selector('text=photos ready', timeout=20000)
         page.get_by_role('button', name='Share to Gemini or Claude').click(); page.wait_for_selector('.pastehint')
         sh = page.evaluate('window.__shared')
         check('Box 1: photo 1 = box front (left half) and a close-up of its product code (right half)' in sh['text'], 'prompt: box 1 is sent with its code close-up')

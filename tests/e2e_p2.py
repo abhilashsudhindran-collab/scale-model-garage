@@ -80,7 +80,7 @@ def main():
         # Garage: overview, box badges, group by box, search by box
         page.goto(base + '#/'); page.wait_for_selector('.tile'); page.wait_for_timeout(300)
         ov = page.inner_text('.overview')
-        check('2 boxes catalogued' in ov and '1,000' not in ov and '2 storage boxes in use' in ov, f'overview shows progress and boxes ("{ov}")')
+        check('2 cars catalogued' in ov and '1,000' not in ov and '2 storage boxes in use' in ov, f'overview shows progress and boxes ("{ov}")')
         check(page.locator('.tile .b.box', has_text='Box 1').count() == 1, 'tile shows its storage box')
         page.get_by_role('button', name='By box').click(); page.wait_for_timeout(300)
         heads = [' · '.join(x.upper().replace('\n›', ' ›').split('\n')) for x in page.locator('h3.group').all_inner_texts()]
