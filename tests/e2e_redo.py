@@ -42,7 +42,7 @@ def main():
         page.locator('.redorow').get_by_role('button', name='Cancel').click(); page.wait_for_selector('.redobtn')
         check(page.evaluate("(async () => Object.keys(await (await import('./js/idb.js')).meta.get('aiRedo', {})).length)()") == 0, 'Cancel takes it out')
         page.locator('.redobtn').click(); page.wait_for_selector('text=Names, codes, colours and notes from Gemini')
-        btn = page.get_by_role('button', name='Do the next 1 box with Gemini')
+        btn = page.get_by_role('button', name='Do the next 1 car with Gemini')
         check(btn.count() == 1, 'the Name page offers a round for the redo car (others are complete)')
         btn.click(); page.wait_for_selector('text=photos ready', timeout=20000)
         page.get_by_role('button', name='Share to Gemini or Claude').click(); page.wait_for_selector('.pastehint')

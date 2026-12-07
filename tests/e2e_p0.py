@@ -64,7 +64,7 @@ def main():
         page.get_by_role('button', name='Save & next box').click(); page.wait_for_selector('.toast'); page.wait_for_timeout(500)
 
         # S1 + S2: one box, not signed in
-        check(pill() == 'Sign in to sync · 1 box', f'S1/S2 after 1 box pill says "Sign in to sync · 1 box" (got "{pill()}")')
+        check(pill() == 'Sign in to sync · 1 car', f'S1/S2 after 1 box pill says "Sign in to sync · 1 car" (got "{pill()}")')
         page.screenshot(path=f'{SHOTS}/01-pill-sign-in.png')
 
         # D2: exact duplicate banner uses the "have" style
@@ -105,13 +105,13 @@ def main():
         start_box(brand='Tomica')
         page.fill('input[placeholder^="e.g. Range Rover"]', 'Draft survives reload'); page.wait_for_timeout(900)
         page.reload(); page.wait_for_selector('text=Quick capture'); page.wait_for_timeout(500)
-        check(page.is_visible('text=Restored the box you were working on'), 'C5 restore banner shown after reload')
+        check(page.is_visible('text=Restored the car you were working on'), 'C5 restore banner shown after reload')
         check(page.input_value('input[placeholder^="e.g. Range Rover"]') == 'Draft survives reload', 'C5 name restored')
         check(page.is_visible('text=Box front ✓') and page.is_visible('text=Barcode close-up ✓'), 'C5 photos restored')
         page.screenshot(path=f'{SHOTS}/03-draft-restored.png')
         page.get_by_role('button', name='Discard').click(); page.wait_for_timeout(400)
         page.reload(); page.wait_for_selector('text=Quick capture'); page.wait_for_timeout(400)
-        check(not page.is_visible('text=Restored the box'), 'C5 Discard clears the draft')
+        check(not page.is_visible('text=Restored the car'), 'C5 Discard clears the draft')
 
         # I1: edit then "Mark complete" keeps the edit; edit then leave keeps the edit
         mid = ev("(async () => (await (await import('./js/store.js')).list('models')).find(x => x.display_name.startsWith('Range Rover')).model_id)()")
@@ -147,7 +147,7 @@ def main():
         page.goto(base + '#/settings'); page.wait_for_selector('text=Google account'); page.wait_for_timeout(300)
         txt = page.inner_text('main')
         check('Nothing waiting to sync.' in txt, 'Settings shows "Nothing waiting to sync."')
-        check('median' in txt and 'time spent on each box in the app' in txt, 'Settings shows the new capture-time median')
+        check('median' in txt and 'time spent on each car in the app' in txt, 'Settings shows the new capture-time median')
         check(not [e for e in errors if 'ERR_CONNECTION' not in e], f'no page errors ({errors[:3]})')
         browser.close()
     httpd.shutdown()

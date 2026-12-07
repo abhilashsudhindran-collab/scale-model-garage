@@ -29,7 +29,7 @@ def main():
           for (const x of ms.slice(0, 13)) await st.update('models', x.model_id, { display_name: '', product_code: '', product_code_cmp: '' });
           const t = ms[13]; await st.update('models', t.model_id, { display_name: 'Range Rover test car', product_code: 'MGT00509-L', product_code_cmp: 'MGT00509-L', colour_family: 'yellow', colour_name: 'Yellow', car_note: 'A note.', car_note_source: 'gemini' });
           return t.model_id; })()""")
-        page.goto(base + '#/name'); page.get_by_role('button', name='Do the next 10 boxes with Gemini').click()
+        page.goto(base + '#/name'); page.get_by_role('button', name='Do the next 10 cars with Gemini').click()
         page.wait_for_selector('text=Share to Gemini or Claude', timeout=30000)
         # Redo on the named car while that batch waits to be shared
         page.goto(base + f'#/item/{mid}'); page.wait_for_selector('.redobtn'); page.locator('.redobtn').click()
