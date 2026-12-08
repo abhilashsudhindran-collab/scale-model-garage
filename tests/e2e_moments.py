@@ -43,7 +43,7 @@ def main():
         check(tr not in ('none', '') and '-6' in tr, f'open box lifts ({tr})')
         check(rim != 'none', f'open box: its lid lifts with a shadow ({rim})')
         # import 1 car into Box 2 → drive-in, then the 25-car flag
-        page.locator('.boxcard button', has_text='📥 Import photos into Box').click(); page.wait_for_selector('text=📥 Import from gallery')
+        page.locator('.boxcard button', has_text='Import photos into Box').click(); page.wait_for_selector('text=Import from gallery')
         page.select_option('select[aria-label="Brand for imported cars"]', label='Mini GT'); page.wait_for_timeout(300)
         page.locator('.chip', has_text='1:64').first.click(); page.wait_for_timeout(300)
         with page.expect_file_chooser() as fc: page.get_by_role('button', name='Pick photos from the gallery').click()
@@ -61,7 +61,7 @@ def main():
         check(page.locator('.moment').count() == 0, 'moments clean themselves up')
         # packed
         page.goto(base + '#/'); page.fill('input[type=search]', 'Box 2'); page.wait_for_selector('.boxcard')
-        page.get_by_role('button', name='📦 Mark as packed').click(); page.wait_for_selector('.m-pack', timeout=5000)
+        page.get_by_role('button', name='Mark as packed').click(); page.wait_for_selector('.m-pack', timeout=5000)
         os.environ.get('SHOTS') and (page.wait_for_timeout(1400), page.screenshot(path='/tmp/mom-pack.png'))
         check('BOX 2 ✓' in page.inner_text('.mp-lbl'), f"packed: label stamps on ({page.inner_text('.mp-lbl')})")
         page.wait_for_timeout(2200)
@@ -78,7 +78,7 @@ def main():
         page.goto(base + '#/settings'); page.locator('.card:has(h3:text("Look")) .chip', has_text='Off').first.click(); page.wait_for_timeout(300)
         page.goto(base + '#/'); page.fill('input[type=search]', 'Box 2'); page.wait_for_selector('.boxcard')
         page.get_by_role('button', name='Open again').click(); page.wait_for_timeout(300)
-        page.get_by_role('button', name='📦 Mark as packed').click(); page.wait_for_timeout(600)
+        page.get_by_role('button', name='Mark as packed').click(); page.wait_for_timeout(600)
         check(page.locator('.m-pack').count() == 0, 'Moments off: no packing animation')
         check(not errors, f'no page errors {errors[:2]}')
         b.close()

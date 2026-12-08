@@ -39,7 +39,7 @@ def main():
                 page.wait_for_timeout(200)
             return False
         page.locator('.shelfhome .boxtile.newbox').click(); page.wait_for_selector('.boxcard')
-        page.locator('.boxcard button', has_text='📥 Import photos into Box').click(); page.wait_for_selector('text=📥 Import from gallery')
+        page.locator('.boxcard button', has_text='Import photos into Box').click(); page.wait_for_selector('text=Import from gallery')
         page.select_option('select[aria-label="Brand for imported cars"]', label='Mini GT'); page.wait_for_timeout(300)
         page.locator('.chip', has_text='1:64').first.click(); page.wait_for_timeout(300)
         with page.expect_file_chooser() as fc: page.get_by_role('button', name='Pick photos from the gallery').click()

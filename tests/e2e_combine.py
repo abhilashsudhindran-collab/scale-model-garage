@@ -53,7 +53,7 @@ def main():
         check(log['prompt_version'].endswith('-combined') and len(log['input_photo_ids'].split(',')) == 20, f"AI_LOG marks the mode and keeps front/back pairs ({log['prompt_version']})")
         ans = '| Box | Car name | Year | Product code | Brand | Colour | Note |\n|---|---|---|---|---|---|---|\n' + '\n'.join(f'| Box {k} | Test Car {k} | 2024 | MGT00{100 + k} | Mini GT | Red | - |' for k in range(1, 11))
         page.evaluate(f'window.__clip = {json.dumps(ans)}')
-        page.get_by_role('button', name='📋 Paste & use').click(); page.wait_for_selector('.namelist')
+        page.get_by_role('button', name='Paste & use').click(); page.wait_for_selector('.namelist')
         check(page.locator('.nl-row').count() == 10, 'all 10 suggestions on one page')
         first = page.locator('.nl-row').first.locator('input[aria-label="Name"]').input_value()
         check(first.startswith('Test Car 1') and not first.startswith('Test Car 10'), f'box 1 matched to the first car ({first})')

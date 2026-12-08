@@ -62,7 +62,7 @@ def main():
         # Through a real gallery import (front + blurred rear, front taken first): the barcode lands on the car
         import time as _t
         t0 = _t.time() - 600; os.utime(front, (t0, t0)); os.utime(blurred, (t0 + 15, t0 + 15))
-        page.goto(base + '#/import'); page.wait_for_selector('text=📥 Import from gallery')
+        page.goto(base + '#/import'); page.wait_for_selector('text=Import from gallery')
         page.select_option('select[aria-label="Brand for imported cars"]', label='Mini GT'); page.wait_for_timeout(300)
         page.locator('.chip', has_text='1:64').first.click(); page.wait_for_timeout(200)
         with page.expect_file_chooser() as fc: page.get_by_role('button', name='Pick photos from the gallery').click()

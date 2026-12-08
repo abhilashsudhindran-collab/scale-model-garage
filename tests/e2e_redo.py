@@ -49,7 +49,7 @@ def main():
         sh = page.evaluate('window.__shared')
         check('already named' not in sh['text'] and 'SilEighty' not in sh['text'], 'sent without its saved name (fresh reading)')
         page.evaluate(f'window.__clip = {json.dumps(ANS)}')
-        page.get_by_role('button', name='📋 Paste & use').click(); page.wait_for_selector('.namelist')
+        page.get_by_role('button', name='Paste & use').click(); page.wait_for_selector('.namelist')
         row = page.locator('.nl-row').first
         check(row.locator('input[aria-label="Name"]').input_value() == "'96 Nissan 180SX Type X 1996 & Nissan SilEighty", "Gemini's new name pre-filled")
         check(row.locator('input[aria-label="Product code"]').input_value() == 'HKF30', 'pack code pre-filled')

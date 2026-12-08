@@ -43,7 +43,7 @@ def main():
         page.click('#pdpSave'); page.wait_for_timeout(600)
         lid = page.evaluate(f"(async () => {{ const st = await import('./js/store.js'); const m = await st.get('models', '{car['id']}'); const l = (await st.list('product_lines')).find(x => x.line_id === m.line_id); return [l?.name, m.duplicate_check_status, m.code_namespace_type]; }})()")
         check(lid[0] == 'Kaido House' and lid[2] == 'brand', f'line saved; duplicate check still by brand ({lid})')
-        # new line via ＋ New line… (prompt answered "Premium")
+        # new line via New line… (prompt answered "Premium")
         page.goto(base + f'#/item/{car["other"]}'); page.wait_for_selector('#pdpDetails')
         page.select_option('select[aria-label="Product line"]', '__new'); page.wait_for_timeout(500)
         check(page.input_value('select[aria-label="Product line"]') != '' and 'Premium' in page.locator('select[aria-label="Product line"]').inner_text(), 'new line created and picked')

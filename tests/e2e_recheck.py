@@ -33,7 +33,7 @@ def main():
         ctx.route('https://www.googleapis.com/**', fake.handle); ctx.route('https://sheets.googleapis.com/**', fake.handle)
         page = ctx.new_page(); errors = []; page.on('pageerror', lambda e: errors.append(str(e))); page.on('dialog', lambda d: d.accept())
         ev = page.evaluate
-        page.goto(base + '#/import'); page.wait_for_selector('text=📥 Import from gallery')
+        page.goto(base + '#/import'); page.wait_for_selector('text=Import from gallery')
         page.select_option('select[aria-label="Brand for imported cars"]', label='Mini GT'); page.wait_for_timeout(300)
         page.locator('.chip', has_text='1:64').first.click(); page.wait_for_timeout(200)
         with page.expect_file_chooser() as fc: page.get_by_role('button', name='Pick photos from the gallery').click()
@@ -58,7 +58,7 @@ def main():
         lnk.click(); page.wait_for_selector('.card.recheck', timeout=10000)
         txt = page.inner_text('.card.recheck')
         check('Re-check 2 cars' in txt and 'Bottom' in txt and 'Wi-Fi' in txt, f'No barcode list offers the re-check for both cars ({txt[:120]!r})')
-        page.get_by_role('button', name='🔁 Re-check 2 cars').click()
+        page.get_by_role('button', name='Re-check 2 cars').click()
         page.wait_for_selector('.toast:has-text("Found")', timeout=60000)
         toast = page.inner_text('.toast')
         check('Found 1 barcode · 2 cars, 2 photos read' in toast, f'result: one barcode found, the other photo has none ({toast!r})')
@@ -82,7 +82,7 @@ def main():
         page.locator('text=No barcode').first.click(); page.wait_for_selector('.card.recheck button', timeout=10000)
         txt3 = page.inner_text('.card.recheck')
         check('Re-check 1 car' in txt3 and '1 photo to read' in txt3, f'a new Bottom photo brings the car back, only the unread photo counted ({txt3[:120]!r})')
-        page.get_by_role('button', name='🔁 Re-check 1 car').click()
+        page.get_by_role('button', name='Re-check 1 car').click()
         page.wait_for_selector('.toast:has-text("Found 1 barcode · 1 car, 1 photo read")', timeout=60000)
         got = ev(f"""(async () => {{ const st = await import('./js/store.js'); const ph = await st.list('photos');
           return (await st.list('product_identifiers')).filter(i => i.model_id === '{mid2}' && i.identifier_type === 'barcode' && !i.deleted_at).map(i => [i.value_raw, ph.find(p => p.photo_id === i.evidence_photo_id)?.shot_role]); }})()""")

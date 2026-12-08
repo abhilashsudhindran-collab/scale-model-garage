@@ -52,7 +52,7 @@ def main():
         page.goto(base + f'#/item/{ids[0][1]}'); page.wait_for_selector('.copy')
         page.evaluate("document.querySelectorAll('details.copy').forEach(d => d.open = true)")
         def event(kind, amount='', fees=''):
-            page.get_by_role('button', name='＋ Sold, gift, refund, repair…').first.click()
+            page.get_by_role('button', name='Sold, gift, refund, repair…').first.click()
             page.select_option('select[aria-label="What happened"]', label=kind)
             if amount: page.fill('input[aria-label="Amount"]', amount)
             if fees: page.fill('input[aria-label="Fees"]', fees)
