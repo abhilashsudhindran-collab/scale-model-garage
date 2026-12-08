@@ -1138,3 +1138,6 @@ details.dsec .replink { display: flex; align-items: center; gap: var(--sp-12); t
 
 /* Field edges (cv-03 §2, audit V2): typed-in fields get an edge that reaches 3:1, measured by tool. Cards and tiles keep their quiet edge. */
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { border: 1px solid var(--edge); }
+
+/* Saved car: what and where (cv-03 R13) */
+.lastwhat { font-size: var(--fs-3); font-weight: var(--fw-strong); margin-top: var(--sp-4); }

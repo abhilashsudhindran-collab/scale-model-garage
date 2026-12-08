@@ -75,6 +75,9 @@ def main():
         check(order == ['button in bar', 'lastcar<extras'], f'order: next button in the bottom bar, car just done, extra-photo buttons ({order})')
         strip = page.locator('.card.lastcar .shot')
         check(page.is_visible('text=Car 1 · saved ✓') and strip.count() == 2, f'saved car shown as tiles ({strip.count()})')
+        # s1-0.96.0 (cv-03 R13): the saved car says what and where
+        what = page.inner_text('.card.lastcar .lastwhat') if page.locator('.card.lastcar .lastwhat').count() else ''
+        check(('Box' in what or 'no storage box' in what) and ' · ' in what, f'saved car shows brand/scale and box ({what!r})')
         pick(page.locator('.card.extras').get_by_role('button', name='Back', exact=True)); page.wait_for_selector('text=Back added to car 1', timeout=15000); idle(); page.wait_for_timeout(300)
         check(page.locator('.card.lastcar .shot').count() == 3 and 'Back ✓' in page.inner_text('.card.lastcar'), 'extra photo joins the tiles (3)')
         page.locator('.card.lastcar').scroll_into_view_if_needed(); page.screenshot(path=f'{T}/lastset.png')

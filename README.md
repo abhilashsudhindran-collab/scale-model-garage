@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.95.0
+## Status: Stage 1 (quick-capture slice), version s1-0.96.0
+
+**s1-0.96.0 (8 Dec 2026): the saved car says what and where (cv-03 R13).** On the Photo run, the card for the car just saved (its photo tiles) now has a clear line under "Car N · saved ✓": brand · scale · box and how full the box is, e.g. "Hot Wheels · 1:64 · Box 3 (4 cars)". The car's name is added in front once it is known (names usually come later from Gemini). Not phone-tested.
 
 **s1-0.95.0 (8 Dec 2026): visible edges on fields you type in (audit V2, cv-03 §2).** Text boxes, drop-downs and notes fields had an edge only 1.35:1 against their card (WCAG asks 3:1 for the edge of a control), which is hard to see in daylight. They now have a slightly darker edge, measured at 4.0:1 on white and 3.3:1 on the field's own fill. Cards, tiles and chips keep their quiet look. A small trade against "few borders" (DV-0.1), made for readability. Not phone-tested.
 
