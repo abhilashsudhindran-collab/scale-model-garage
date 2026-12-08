@@ -312,6 +312,11 @@ const PHOTO_REF = /\bbox\s*(\d{1,2})[-_ ]?(?:front|back)(?:\.jpe?g)?(?:\s*\+\d+)
 function labelKind(key) {
   const k = key.toLowerCase();
   if (/import|distribut|seller|retail/.test(k)) return '';
+  // s1-0.90.1 (B 8 Dec, "Catalogue Keywords" lost): keywords, colour and edition before code/name, since
+  // "Catalogue Keywords" also contains "catalog" and "Model colour" contains "model"
+  if (/keyword|tags?\b/.test(k)) return 'keywords';
+  if (/colou?r|finish|paint|livery/.test(k)) return 'colour';
+  if (/edition|limited|numbered|note/.test(k)) return 'note';
   if (/year/.test(k)) return 'year';
   if (/code|item\s*no|item\s*number|catalog|\bref\b|sku|product\s*(no|number)|model\s*(no|number)/.test(k)) return 'code';
   if (/brand|maker|manufacturer/.test(k)) return 'brand';
@@ -320,7 +325,7 @@ function labelKind(key) {
 }
 function parseLabelled(text, expected) {
   const boxes = new Map();
-  let current = null;
+  let current = null, pending = null;
   for (const raw of String(text || '').split(/\r?\n/).slice(0, 300)) {
     let line = raw.replace(/\*\*|__/g, '').trim();
     let hint = null;
@@ -329,14 +334,19 @@ function parseLabelled(text, expected) {
     if (!line) continue;
     const hd = line.match(/^box\s*#?(\d{1,2})\b\s*[:.)\-–]?\s*(.*)$/i);
     if (hd) { current = Number(hd[1]); line = hd[2].trim(); if (!line) continue; }
-    const kv = line.match(/^([A-Za-z][A-Za-z /&.]{1,30}?)\s*[:：]\s*(.+)$/);
-    if (!kv) continue;
-    const kind = labelKind(kv[1]);
-    if (!kind) continue;
     const n = current ?? hint ?? (expected === 1 ? 1 : null);
+    // A label alone on its line ("Catalogue Keywords:") takes the next line as its value (s1-0.90.1)
+    const lone = line.match(/^([A-Za-z][A-Za-z /&.]{1,30}?)\s*[:：]\s*$/);
+    if (lone) { pending = labelKind(lone[1]) || null; continue; }
+    const kv = line.match(/^([A-Za-z][A-Za-z /&.]{1,30}?)\s*[:：]\s*(.+)$/);
+    let kind, rawVal;
+    if (kv && labelKind(kv[1])) { kind = labelKind(kv[1]); rawVal = kv[2]; }
+    else if (pending) { kind = pending; rawVal = line; }
+    pending = null;
+    if (!kind) continue;
     if (!n || n < 1 || n > expected) continue;
     const b = boxes.get(n) || {};
-    const val = clean(kv[2], kind === 'name' ? 120 : 60);
+    const val = clean(rawVal, kind === 'name' ? 120 : kind === 'keywords' || kind === 'note' ? 600 : 60);
     if (!(kind in b) && !blank(val)) b[kind] = val;
     boxes.set(n, b);
   }
@@ -349,7 +359,8 @@ function parseLabelled(text, expected) {
     if (name && year && !name.includes(year)) name = name.includes(' (') ? name.replace(' (', ` ${year} (`) : `${name} ${year}`;
     let code = b.code || '';
     if (code && !validCode(code)) { notes.push(`code "${code.slice(0, 20)}" ignored (unexpected characters)`); code = ''; }
-    out.push({ n, name: name.slice(0, 120), code, brand: b.brand || '', notes });
+    const keywords = normaliseKeywords(b.keywords || '');
+    out.push({ n, name: name.slice(0, 120), code, brand: b.brand || '', colour: b.colour || '', carNote: b.note ? fitNote(b.note) : '', keywords, notes });
   }
   return out;
 }

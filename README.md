@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.90.0
+## Status: Stage 1 (quick-capture slice), version s1-0.90.1
+
+**s1-0.90.1 (8 Dec 2026): Gemini's keywords kept when it answers with a list (B's phone, 18:54).** When Gemini sends "Model: …, Maker: …, Catalogue Keywords: …" instead of the table, the app now also keeps the keywords (even when they are on the line under the label), the colour and the edition (as a note). Answers already pasted are read again, so suggestions waiting on the check page get their keywords without pasting again. Not phone-tested.
 
 **s1-0.90.0 (8 Dec 2026): Send to Gemini directly; no stray "null" (B's phone, 18:05).** The sold-price and shop-price rounds now have **Send the list to Gemini**: it opens your phone's share list with the list attached, you pick Gemini, and the list arrives there (a web app can't open Gemini with text already typed, so one tap in the share list remains). The list is still copied too, as a backup; "Send to Gemini again" repeats it. Fixed: a stray word "null" under the button on the Replacement value, Collection value and MRP pages (an empty spot printed as text); tests/e2e_usability.py now checks these pages and Insights too (it fails on s1-0.89.0). Not phone-tested.
 

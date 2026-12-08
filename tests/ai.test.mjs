@@ -224,5 +224,28 @@ Additional Packaging Notes
   eq(ps.includes('photo 3 = box front') && !/left half/.test(ps), true, 'separate prompt unchanged');
 }
 
+// s1-0.90.1: B's real Gemini answer (8 Dec, 18:54), a labelled list with "Catalogue Keywords:" and its value on the next line
+{
+  const g = `* Model: Koenigsegg Sadair's Spear (Jesko Odin / Sadair's Spear #7165)
+ * Maker: Gryning Model (Resin 64)
+ * Scale: 1:64
+ * Color / Finish: Exposed Carbon Black with white and green accents
+ * Edition: Limited Edition 031 / 199
+Catalogue Keywords:
+Koenigsegg, Sadair's Spear, Jesko, hypercar, Swedish, track car, carbon fiber, supercar, V8, Megacar, Odin
+Would you like a deeper breakdown of the real-world car's history or custom fields formatted for your collection sheet?`;
+  const r = parseAnswer(g, 1);
+  const it = r.items[0] || {};
+  eq(it.name, "Koenigsegg Sadair's Spear (Jesko Odin / Sadair's Spear #7165)", 'labelled: name from Model');
+  eq(it.brand, 'Gryning Model (Resin 64)', 'labelled: brand from Maker');
+  eq(/Koenigsegg/.test(it.keywords || '') && /Megacar/.test(it.keywords || '') && /hypercar/.test(it.keywords || ''), true, `labelled: keywords from the line after "Catalogue Keywords:" (${it.keywords})`);
+  eq(/Would you like/.test(it.keywords || ''), false, 'labelled: only one line taken as keywords');
+  eq(it.colour, 'Exposed Carbon Black with white and green accents', 'labelled: colour from Color / Finish');
+  eq(it.carNote, 'Limited Edition 031 / 199', 'labelled: edition kept as a note');
+  eq(it.code, '', 'labelled: "Catalogue Keywords" is not read as a product code');
+  const same = parseAnswer('Name: Porsche 911\nKeywords: Porsche, 911, Carrera', 1).items[0];
+  eq(/Carrera/.test(same.keywords), true, 'labelled: keywords on the same line');
+}
+
 console.log(fails ? `${fails} of ${n} AI parser tests FAILED` : `All ${n} AI parser tests passed`);
 process.exit(fails ? 1 : 0);
