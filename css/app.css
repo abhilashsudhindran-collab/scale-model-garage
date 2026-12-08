@@ -1059,3 +1059,11 @@ details.dsec > .card { box-shadow: none; border: 0; margin: 0; border-top: 1px s
 .mrptotal .big { font-size: 2.2rem; font-weight: 800; }
 .mrpsave { margin-top: 12px; }
 details.dsec .mrplink { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; }
+
+/* Market value (s1-0.85.0) */
+.valuecard .valstatus { margin: 8px 0; }
+.valuecard .evrow { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); }
+.valuecard .evtx { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.valuecard .evform select, .valuecard .evform input:not([type=checkbox]) { margin-top: 6px; }
+.valuecard .evform input[type=checkbox] { width: 22px; height: 22px; }
+.valuecard .evadd { margin-top: 8px; }

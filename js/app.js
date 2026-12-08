@@ -13,6 +13,7 @@ import { newId, isId } from './ids.js';
 import { resolveName, moreBrands, KNOWN_BRANDS, looksLike, normName } from './brands.js';
 import { COLOUR_FAMILIES, familyFrom, familyLabel, familySwatch } from './colours.js';
 import { weekStats, nextMilestone, questList, shelfDots, nextActions } from './dashfun.js';
+import * as ev from './evidence.js';
 import { MRP_PROMPT_VERSION, MRP_BATCH, STICKER_ROLES, buildMrpPrompt, parseMrpAnswer, normaliseMrp, mrpTotals, paidTotals } from './mrp.js';
 import { boxColour, lidText } from './boxlook.js';
 import { enhanceParams, svgFilter, applyToImageData, parseLook, lookParams, lookIsPlain, isIdentity, LOOK_KEYS, IDENTITY } from './enhance.js';
@@ -35,7 +36,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.84.0';
+export const APP_VERSION = 's1-0.85.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -379,6 +380,8 @@ async function route() {
   updateNameBadge();
   if (token === routeSeq) {
     view().replaceChildren(v); syncButtons(); // style Sync buttons once the page is on screen
+    // Photos that finished loading while the page was still being built missed the document 'load' listener: enhance them now
+    v.querySelectorAll('img').forEach(i => { if (i.complete && i.naturalWidth) applyEnhance(i); });
     if (prevHash !== hash) window.scrollTo(0, isGarage(hash) && prevHash?.startsWith('#/item/') ? garageScroll : 0);
   }
   refreshStatus();
@@ -768,6 +771,68 @@ async function renderInsights(v) {
   v.append(h('a', { href: '#/dash', class: 'back' }, '← Dashboard'));
   if (!copies.length) { v.append(h('h2', {}, 'Collection insights'), h('p', { class: 'muted' }, 'Nothing catalogued yet.')); return; }
   await insightCards(v, { active, copies, byId, photos, brandName, goGarage });
+}
+
+// ---------- Market value: price evidence (s1-0.85.0, Stage 9 part 1; brief §9B, D3) ----------
+// Assisted research: the app opens searches; B records what he finds (type, price, source, date, condition) and
+// confirms it is the exact same product. Asking prices are never treated as sales. No estimate is shown until B sets
+// the rule for "enough evidence" (C18), so the status stays "Insufficient Market Data" with what is recorded so far.
+let evidenceFormFor = null;
+async function valueCard(m, ref, inv) {
+  const all = (await store.list('price_evidence')).filter(e => e.model_id === m.model_id);
+  const sum = ev.evidenceSummary(all);
+  const brand = ref.brands.find(b => b.brand_id === m.brand_id)?.name || m.printed_brand_text || '';
+  const scale = ref.scales.find(x => x.scale_id === m.scale_id)?.label || '';
+  const mrp = inv.map(c => normaliseMrp(c.mrp_reference_amount)).find(x => x != null);
+  const card = h('details', { class: 'card more valuecard', open: evidenceFormFor === m.model_id || undefined },
+    h('summary', {}, 'Market value', h('span', { class: 'muted', style: 'font-weight:400' }, sum.n ? ` · ${plural(sum.n, 'price', 'prices')} recorded` : ' · not researched yet')));
+  card.append(h('div', { class: 'banner info valstatus' }, h('b', {}, 'Insufficient Market Data'),
+    h('div', { class: 'small' }, sum.n
+      ? `${[sum.by.completed_sale ? plural(sum.by.completed_sale, 'sold price', 'sold prices') : '', sum.by.asking ? plural(sum.by.asking, 'asking price', 'asking prices') : '', sum.by.retail ? `${sum.by.retail} shop` : '', sum.by.msrp ? `${sum.by.msrp} list` : '', sum.by.unverified ? `${sum.by.unverified} not sure` : ''].filter(Boolean).join(' · ')}${sum.soldRange ? ` · sold for ${rupees(sum.soldRange[0])}${sum.soldRange[1] !== sum.soldRange[0] ? `–${rupees(sum.soldRange[1])}` : ''} (exact matches)` : ''}. No estimate yet: the rule for how much evidence is enough is still to be set.`
+      : 'No prices recorded. Open a search below, then add what you find.')));
+  if (mrp != null) card.append(h('p', { class: 'muted small' }, `MRP on your copy's sticker: ${rupees(mrp)} (a retail reference, not a market price).`));
+  card.append(h('div', { class: 'chips', style: 'margin:8px 0' }, ev.searchLinks({ brand, name: m.display_name, code: m.product_code, scale }).map(l =>
+    h('a', { class: 'chip', href: l.url, target: '_blank', rel: 'noopener noreferrer' }, `🔎 ${l.label}`))));
+  // Recorded prices, newest first
+  const live = all.filter(e => !e.deleted_at).sort((a, b) => String(b.observed_date || '').localeCompare(String(a.observed_date || '')));
+  for (const e of live) {
+    const inr = ev.inrValue(e), url = ev.safeUrl(e.url);
+    card.append(h('div', { class: 'evrow', 'data-ev': e.evidence_id },
+      h('div', { class: 'evtx' }, h('b', {}, `${ev.typeLabel(e.evidence_type)}: ${String(e.currency || 'INR').toUpperCase() === 'INR' ? rupees(ev.priceNum(e.price)) : `${e.currency} ${e.price}`}`),
+        h('span', { class: 'muted small' }, [inr == null ? 'in ₹: not computable (no exchange rate)' : String(e.currency || 'INR').toUpperCase() !== 'INR' ? `≈ ${rupees(inr)} at ${e.fx_rate}` : '', e.source_name, e.observed_date, e.condition_text, e.match_confirmed === 'yes' ? 'exact same product ✓' : 'match not confirmed'].filter(Boolean).join(' · ')),
+        url ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: 'small' }, 'Open the listing') : null),
+      h('button', { type: 'button', class: 'ghost small', 'aria-label': `Remove this price (${ev.typeLabel(e.evidence_type)})`, onclick: async () => {
+        if (!confirm('Remove this price? It is kept in the history (CHANGE_LOG) and can be added again.')) return;
+        await store.archive('price_evidence', e.evidence_id); await store.logChange('price_evidence', e.evidence_id, 'deleted_at', '', 'removed', 'price evidence removed');
+        evidenceFormFor = m.model_id; toast('Price removed'); autoSyncSoon(); route();
+      } }, 'Remove')));
+  }
+  // Add a price
+  const f = { type: h('select', { 'aria-label': 'Kind of price' }, ev.EVIDENCE_TYPES.map(([k, l]) => h('option', { value: k }, l))),
+    price: h('input', { inputmode: 'decimal', placeholder: 'Price, e.g. 1499', 'aria-label': 'Price' }),
+    cur: h('select', { 'aria-label': 'Currency' }, ['INR', 'USD', 'EUR', 'GBP', 'JPY', 'AED', 'SGD'].map(c => h('option', { value: c }, c))),
+    fx: h('input', { inputmode: 'decimal', placeholder: 'Rate to ₹ (e.g. 84.5), if not INR', 'aria-label': 'Exchange rate to rupees' }),
+    src: h('input', { placeholder: 'Where (e.g. eBay, a WhatsApp group, a shop)', 'aria-label': 'Source' }),
+    url: h('input', { type: 'url', placeholder: 'Link (optional)', 'aria-label': 'Link' }),
+    date: h('input', { type: 'date', value: todayIso(), 'aria-label': 'Date seen' }),
+    cond: h('input', { placeholder: 'Condition as listed (e.g. sealed, box worn)', 'aria-label': 'Condition as listed' }),
+    exact: h('input', { type: 'checkbox', 'aria-label': 'Exact same product' }) };
+  card.append(h('div', { class: 'evform' }, h('h3', { style: 'margin:12px 0 4px' }, 'Add a price you found'),
+    f.type, h('div', { class: 'row' }, f.price, f.cur), f.fx, f.src, f.url, f.date, f.cond,
+    h('label', { class: 'row', style: 'gap:8px;justify-content:flex-start;margin:6px 0' }, f.exact, 'Exact same product (same code, same version)'),
+    h('button', { type: 'button', class: 'evadd', onclick: async () => {
+      const price = ev.priceNum(f.price.value);
+      if (price == null) { toast('Type the price as a number, e.g. 1499', 3000, 'warn'); return; }
+      const url = f.url.value.trim(); if (url && !ev.safeUrl(url)) { toast('The link must start with https:// or http://', 3000, 'warn'); return; }
+      const fx = f.cur.value === 'INR' ? '' : (Number(f.fx.value) > 0 ? String(Number(f.fx.value)) : '');
+      const rec = await store.create('price_evidence', { model_id: m.model_id, evidence_type: f.type.value, source_name: f.src.value.trim().slice(0, 80), url: ev.safeUrl(url), observed_date: f.date.value,
+        price: String(price), currency: f.cur.value, region: f.cur.value === 'INR' ? 'IN' : '', condition_text: f.cond.value.trim().slice(0, 80), condition_mapped: 'unknown',
+        listing_type: { completed_sale: 'auction', asking: 'fixed_price', retail: 'retail', msrp: 'retail' }[f.type.value] || 'other', match_confirmed: f.exact.checked ? 'yes' : 'no',
+        fx_rate: fx, fx_source: fx ? 'typed by B' : '', fx_date: fx ? todayIso() : '' });
+      await store.logChange('price_evidence', rec.evidence_id, 'created', '', `${f.type.value} ${f.cur.value} ${price}`, 'price evidence added by B');
+      evidenceFormFor = m.model_id; toast(fx || f.cur.value === 'INR' ? 'Price added ✓' : 'Price added ✓ (no rate, so it isn\'t counted in ₹)', 3000); autoSyncSoon(); route();
+    } }, 'Add this price')));
+  return card;
 }
 
 // ---------- MRP round (s1-0.84.0, B 8 Dec) ----------
@@ -3980,6 +4045,7 @@ async function renderItem(v, modelId) {
     toast('Your changes were saved ✓');
     autoSyncSoon();
   });
+  if (!m.deleted_at) v.append(await valueCard(m, ref, inv));
   v.append(h('details', { class: 'card more' }, h('summary', {}, 'Record info'), h('dl', { class: 'kv' },
     h('dt', {}, 'Duplicate check'), h('dd', {}, { checkable: 'Checkable', not_checkable: 'Not checkable yet (no code)', needs_review: 'Brand needs review' }[m.duplicate_check_status] || m.duplicate_check_status),
     h('dt', {}, 'Added'), h('dd', {}, new Date(m.created_at).toLocaleString()),
