@@ -14,6 +14,7 @@ import { resolveName, moreBrands, KNOWN_BRANDS, looksLike, normName } from './br
 import { COLOUR_FAMILIES, familyFrom, familyLabel, familySwatch } from './colours.js';
 import { weekStats, nextMilestone, questList, shelfDots, nextActions } from './dashfun.js';
 import * as ev from './evidence.js';
+import { RULE as VALUE_RULE, estimateFor, valueTotals, paperGain } from './valuation.js';
 import { MRP_PROMPT_VERSION, MRP_BATCH, STICKER_ROLES, buildMrpPrompt, parseMrpAnswer, normaliseMrp, mrpTotals, paidTotals } from './mrp.js';
 import { boxColour, lidText } from './boxlook.js';
 import { enhanceParams, svgFilter, applyToImageData, parseLook, lookParams, lookIsPlain, isIdentity, LOOK_KEYS, IDENTITY } from './enhance.js';
@@ -36,7 +37,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.85.0';
+export const APP_VERSION = 's1-0.86.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -130,6 +131,7 @@ function applyEnhance(img) {
     enhDefs.insertAdjacentHTML('beforeend', xml); enhFilters.add(id);
   }
   img.style.filter = `url(#${id})`; img.classList.add('enh');
+  img.dispatchEvent(new Event('smg-enh')); // s1-0.86.0: lets the before/after button appear when enhancing happens after load
 }
 const reEnhanceAll = () => document.querySelectorAll('img').forEach(applyEnhance);
 document.addEventListener('load', (e) => applyEnhance(e.target), true);
@@ -352,6 +354,7 @@ async function route() {
     else if (hash.startsWith('#/dash')) await renderDash(v);
     else if (hash.startsWith('#/insights')) await renderInsights(v);
     else if (hash.startsWith('#/mrp')) await renderMrp(v);
+    else if (hash.startsWith('#/value')) await renderValue(v);
     else if (hash.startsWith('#/item/') && helperInfo && (await store.getRecord('models', decodeURIComponent(hash.slice(7))))?.lookup) await renderLookupItem(v, decodeURIComponent(hash.slice(7)));
     else if (hash.startsWith('#/item/')) await renderItem(v, decodeURIComponent(hash.slice(7)));
     else if (hash.startsWith('#/crop/')) await renderCrop(v, decodeURIComponent(hash.slice(7)));
@@ -786,10 +789,12 @@ async function valueCard(m, ref, inv) {
   const mrp = inv.map(c => normaliseMrp(c.mrp_reference_amount)).find(x => x != null);
   const card = h('details', { class: 'card more valuecard', open: evidenceFormFor === m.model_id || undefined },
     h('summary', {}, 'Market value', h('span', { class: 'muted', style: 'font-weight:400' }, sum.n ? ` · ${plural(sum.n, 'price', 'prices')} recorded` : ' · not researched yet')));
-  card.append(h('div', { class: 'banner info valstatus' }, h('b', {}, 'Insufficient Market Data'),
-    h('div', { class: 'small' }, sum.n
-      ? `${[sum.by.completed_sale ? plural(sum.by.completed_sale, 'sold price', 'sold prices') : '', sum.by.asking ? plural(sum.by.asking, 'asking price', 'asking prices') : '', sum.by.retail ? `${sum.by.retail} shop` : '', sum.by.msrp ? `${sum.by.msrp} list` : '', sum.by.unverified ? `${sum.by.unverified} not sure` : ''].filter(Boolean).join(' · ')}${sum.soldRange ? ` · sold for ${rupees(sum.soldRange[0])}${sum.soldRange[1] !== sum.soldRange[0] ? `–${rupees(sum.soldRange[1])}` : ''} (exact matches)` : ''}. No estimate yet: the rule for how much evidence is enough is still to be set.`
-      : 'No prices recorded. Open a search below, then add what you find.')));
+  const est = estimateFor(all);
+  const kinds = [sum.by.completed_sale ? plural(sum.by.completed_sale, 'sold price', 'sold prices') : '', sum.by.asking ? plural(sum.by.asking, 'asking price', 'asking prices') : '', sum.by.retail ? `${sum.by.retail} shop` : '', sum.by.msrp ? `${sum.by.msrp} list` : '', sum.by.unverified ? `${sum.by.unverified} not sure` : ''].filter(Boolean).join(' · ');
+  if (est.status === 'valued') card.append(h('div', { class: 'banner ok valstatus' }, h('b', {}, `Estimated value: ${rupees(est.value)}`),
+    h('div', { class: 'small' }, `Middle of ${est.n} sold prices for this exact product from the last ${VALUE_RULE.months} months (${rupees(est.range[0])}–${rupees(est.range[1])}) · ${est.confidence} confidence. Same estimate for each copy; condition differences are not adjusted. Asking prices are not used.`)));
+  else card.append(h('div', { class: 'banner info valstatus' }, h('b', {}, 'Insufficient Market Data'),
+    h('div', { class: 'small' }, `${sum.n ? `${kinds}. ` : 'No prices recorded yet. '}An estimate needs ${est.need === VALUE_RULE.minSold ? VALUE_RULE.minSold : `${est.need} more`} sold price${est.need === 1 ? '' : 's'} for the exact same product from the last ${VALUE_RULE.months} months.`)));
   if (mrp != null) card.append(h('p', { class: 'muted small' }, `MRP on your copy's sticker: ${rupees(mrp)} (a retail reference, not a market price).`));
   card.append(h('div', { class: 'chips', style: 'margin:8px 0' }, ev.searchLinks({ brand, name: m.display_name, code: m.product_code, scale }).map(l =>
     h('a', { class: 'chip', href: l.url, target: '_blank', rel: 'noopener noreferrer' }, `🔎 ${l.label}`))));
@@ -833,6 +838,52 @@ async function valueCard(m, ref, inv) {
       evidenceFormFor = m.model_id; toast(fx || f.cur.value === 'INR' ? 'Price added ✓' : 'Price added ✓ (no rate, so it isn\'t counted in ₹)', 3000); autoSyncSoon(); route();
     } }, 'Add this price')));
   return card;
+}
+
+// ---------- Collection value (s1-0.86.0, Stage 9 part 2; rule C18 by B, 8 Dec) ----------
+async function estimateMap() {
+  const all = await store.list('price_evidence', { includeDeleted: true });
+  const by = new Map(); for (const e of all) (by.get(e.model_id) || by.set(e.model_id, []).get(e.model_id)).push(e);
+  return new Map([...by.entries()].map(([k, list]) => [k, estimateFor(list)]));
+}
+async function renderValue(v) {
+  const [models, inventory, ref, runs] = await Promise.all([store.list('models'), store.list('inventory'), refData(), store.list('valuation_runs')]);
+  const live = new Map(models.filter(m => !m.deleted_at).map(m => [m.model_id, m]));
+  const copies = inventory.filter(i => i.ownership_status === 'Owned' && !i.deleted_at && live.has(i.model_id)); // sold, gifted, traded, missing left out
+  const est = await estimateMap();
+  const T = valueTotals(copies, est), G = paperGain(copies, est);
+  const brandName = Object.fromEntries(ref.brands.map(b => [b.brand_id, b.name]));
+  v.append(h('a', { href: '#/dash', class: 'back' }, '← Dashboard'), h('h2', {}, '💎 Collection value'));
+  v.append(h('div', { class: 'card valtotal' },
+    h('div', { class: 'big' }, T.valued ? rupees(T.sum) : '—'),
+    h('div', {}, `Estimated for ${T.valued} of ${plural(T.total, 'car', 'cars')} · ${T.unvalued} without enough market data (not counted, never ₹0)`),
+    G.n ? h('div', { class: 'small', style: 'margin-top:6px' }, h('b', {}, `${G.gain >= 0 ? '▲' : '▼'} ${rupees(Math.abs(G.gain))} on paper`), h('span', { class: 'muted' }, ` vs price paid, on ${plural(G.n, 'car', 'cars')} where both are known. Not a realised gain.`)) : null,
+    h('p', { class: 'muted small', style: 'margin:8px 0 0' }, `Rule: a car is valued only with at least ${VALUE_RULE.minSold} sold prices for the exact same product from the last ${VALUE_RULE.months} months, recorded on its page. Asking prices never count. Condition differences are not adjusted.`)));
+  // Per storage box
+  const byBox = new Map(); copies.forEach(c => { const k = c.storage_location || ''; if (k) (byBox.get(k) || byBox.set(k, []).get(k)).push(c); });
+  const boxRows = [...byBox.entries()].sort((a, b) => (parseInt(a[0].replace(/\D/g, ''), 10) || 0) - (parseInt(b[0].replace(/\D/g, ''), 10) || 0));
+  if (boxRows.length) v.append(h('div', { class: 'card' }, h('h3', {}, 'By storage box'), h('div', { class: 'checklist' }, boxRows.map(([k, cs]) => { const t = valueTotals(cs, est);
+    return h('a', { href: '#/', class: 'checkrow valbox', onclick: (e) => { e.preventDefault(); garageFilter = 'all'; garageSearch = k; location.hash = '#/'; } }, h('span', {}, k), h('b', {}, t.valued ? rupees(t.sum) : '—'), h('span', { class: 'muted small' }, `${t.valued} of ${cs.length}`)); }))));
+  // Highest-value cars
+  const top = [...live.values()].map(m => ({ m, e: est.get(m.model_id) })).filter(x => x.e?.status === 'valued').sort((a, b) => b.e.value - a.e.value).slice(0, 10);
+  if (top.length) v.append(h('div', { class: 'card' }, h('h3', {}, 'Highest-value cars'), ...top.map(({ m, e }) => h('a', { class: 'haverow valtop', href: `#/item/${encodeURIComponent(m.model_id)}` },
+    h('span', { class: 'havetxt' }, h('b', {}, m.display_name || m.product_code || 'Car with no name yet'), h('span', { class: 'small muted' }, `${brandName[m.brand_id] || ''} · ${plural(e.n, 'sold price', 'sold prices')} · ${e.confidence} confidence`)),
+    h('b', {}, rupees(e.value)), h('span', { class: 'chev' }, '›')))));
+  else v.append(h('div', { class: 'card' }, h('p', { class: 'muted', style: 'margin:0' }, 'No car has enough sold prices yet. Open a car, then Market value → search → add the sold prices you find.')));
+  // Snapshots: "Update collection value" saves today's figures; past runs stay as history
+  const done = runs.filter(r => r.status === 'complete').sort((a, b) => String(b.finished_at).localeCompare(String(a.finished_at)));
+  v.append(h('div', { class: 'card valhist' }, h('h3', {}, 'Value history'),
+    h('button', { type: 'button', class: 'wide valupdate', onclick: async (e) => {
+      e.currentTarget.disabled = true;
+      const run = await store.create('valuation_runs', { scope: 'collection', status: 'running', started_at: store.nowIso(), items_total: String(copies.length), items_done: '0', currency: 'INR' });
+      const rows = [];
+      for (const c of copies) { const x = est.get(c.model_id); if (x?.status === 'valued') rows.push({ run_id: run.run_id, inventory_id: c.inventory_id, model_id: c.model_id, status: 'valued', estimated_value: String(x.value), currency: 'INR', evidence_ids: JSON.stringify(x.evidenceIds), evidence_count: String(x.n), confidence: x.confidence, method_note: `median of exact-match sold prices, last ${VALUE_RULE.months} months (rule C18)`, valued_at: store.nowIso() }); }
+      for (const r of rows) await store.create('value_history', r);
+      await store.update('valuation_runs', run.run_id, { status: 'complete', finished_at: store.nowIso(), items_done: String(copies.length), owned_copies: String(copies.length), valued_copies: String(T.valued), coverage_pct: String(copies.length ? Math.round(100 * T.valued / copies.length) : 0), total_estimated_value: String(T.sum) });
+      toast(`Collection value saved: ${T.valued ? rupees(T.sum) : 'no car valued yet'} · ${T.valued} of ${plural(copies.length, 'car', 'cars')}`, 3500); autoSyncSoon(); route();
+    } }, 'Update collection value'),
+    h('p', { class: 'muted small' }, 'Saves today\'s estimate for every valued car as a snapshot, so you can see how the value changes over time.'),
+    done.length ? h('div', { class: 'checklist' }, done.slice(0, 12).map(r => h('div', { class: 'checkrow valrun' }, h('span', {}, fmtDay(r.finished_at)), h('b', {}, Number(r.valued_copies) ? rupees(Number(r.total_estimated_value)) : '—'), h('span', { class: 'muted small' }, `${r.valued_copies} of ${r.owned_copies} (${r.coverage_pct}%)`)))) : h('p', { class: 'muted small' }, 'No snapshots yet.')));
 }
 
 // ---------- MRP round (s1-0.84.0, B 8 Dec) ----------
@@ -1134,6 +1185,10 @@ async function renderDash(v) {
   { const mt = mrpTotals(copies);
     v.querySelector('details.dsec[data-sec="money"]')?.append(h('a', { href: '#/mrp', class: 'card navlink mrplink' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, '🏷'),
       h('span', { class: 'wl-tx' }, h('b', {}, mt.known ? `MRP (retail): ${rupees(mt.sum)}` : 'MRP (retail)'), h('span', { class: 'muted small' }, mt.known ? `known for ${mt.known} of ${plural(mt.total, 'car', 'cars')} · not what you paid, not market value` : 'Read the India import stickers with Gemini')),
+      h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))); }
+  { const est = await estimateMap(); const vt = valueTotals(copies, est);
+    v.querySelector('details.dsec[data-sec="money"]')?.append(h('a', { href: '#/value', class: 'card navlink valuelink' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, '💎'),
+      h('span', { class: 'wl-tx' }, h('b', {}, vt.valued ? `Estimated value: ${rupees(vt.sum)}` : 'Collection value'), h('span', { class: 'muted small' }, vt.valued ? `for ${vt.valued} of ${plural(vt.total, 'car', 'cars')} · from sold prices you recorded` : 'No car has enough sold prices yet')),
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))); }
   // By brand, by scale
   sec('dist', 'By brand and scale', h('div', { class: 'card' }, h('div', { class: 'row', style: 'align-items:baseline' }, h('h3', {}, 'By brand'), h('a', { href: '#/brands', class: 'small' }, 'Manage brands ›')),
@@ -1832,6 +1887,7 @@ async function renderGarage(v) {
       const rec = names.get(label.toLowerCase());
       const inBox = inventory.filter(i => i.ownership_status === 'Owned' && activeIds.has(i.model_id) && String(i.storage_location || '').toLowerCase() === label.toLowerCase());
       const byBrand = tally(inBox, i => brandName[modelById.get(i.model_id)?.brand_id] || 'Brand not set').map(([k, c]) => `${k} ${c}`).join(' · ');
+      const boxEst = inBox.length ? valueTotals(inBox, await estimateMap()) : null;
       const nameIn = h('input', { value: rec?.box_name || '', placeholder: 'e.g. Mixed, HW Box, Le Mans racers', 'aria-label': 'Box name', maxlength: '60' });
       const save = async () => { await saveBox(label, { box_name: nameIn.value }); toast('Box name saved ✓'); autoSyncSoon(); route(); };
       nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
@@ -1841,7 +1897,8 @@ async function renderGarage(v) {
         // What this box holds in money (s1-0.84.0): price paid and MRP, each with coverage; unknown is never ₹0
         inBox.length ? (() => { const pd = paidTotals(inBox), mr = mrpTotals(inBox);
           return h('div', { class: 'small boxmoney' }, h('b', {}, `Paid ${pd.known ? rupees(pd.sum) : '—'}`), h('span', { class: 'muted' }, ` (${pd.known} of ${inBox.length} known)`),
-            ' · ', h('b', {}, `MRP ${mr.known ? rupees(mr.sum) : '—'}`), h('span', { class: 'muted' }, ` (${mr.known} of ${inBox.length})`)); })() : null,
+            ' · ', h('b', {}, `MRP ${mr.known ? rupees(mr.sum) : '—'}`), h('span', { class: 'muted' }, ` (${mr.known} of ${inBox.length})`),
+            boxEst ? [' · ', h('b', {}, `Value ${boxEst.valued ? rupees(boxEst.sum) : '—'}`), h('span', { class: 'muted' }, ` (${boxEst.valued} of ${inBox.length})`)] : null); })() : null,
         ...(inBox.length ? (() => { const j = boxJourneyFrom(jdata, label, rec); return [journeyTrack(j), journeyNext(j, label)]; })() : []),
         h('button', { type: 'button', class: 'wide', style: 'margin-top:10px', onclick: () => fillBox(label) }, icon('camera'), `Fill ${label}`),
         h('button', { type: 'button', class: 'ghost wide', style: 'margin-top:6px', onclick: () => importBox(label) }, `📥 Import photos into ${label}`),
@@ -3780,7 +3837,8 @@ async function renderItem(v, modelId) {
       const tog = h('button', { type: 'button', class: 'enhtog small', hidden: true });
       const paint = () => { const off = enhanceOffSet().has(heroP.photo_id); tog.textContent = off ? '✨ Enhance' : 'Show original'; tog.setAttribute('aria-pressed', off ? 'false' : 'true'); };
       tog.onclick = () => { setPhotoEnhance(heroP.photo_id, enhanceOffSet().has(heroP.photo_id)); paint(); reEnhanceAll(); };
-      himg.addEventListener('load', () => { setTimeout(() => { if (himg.classList.contains('enh') || enhanceOffSet().has(heroP.photo_id)) { tog.hidden = false; paint(); } }, 0); });
+      const reveal = () => setTimeout(() => { if (himg.classList.contains('enh') || enhanceOffSet().has(heroP.photo_id)) { tog.hidden = false; paint(); } }, 0);
+      himg.addEventListener('load', reveal); himg.addEventListener('smg-enh', reveal);
       hero.append(tog);
     }
     v.append(hero);

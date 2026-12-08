@@ -1067,3 +1067,10 @@ details.dsec .mrplink { display: flex; align-items: center; gap: 10px; text-deco
 .valuecard .evform select, .valuecard .evform input:not([type=checkbox]) { margin-top: 6px; }
 .valuecard .evform input[type=checkbox] { width: 22px; height: 22px; }
 .valuecard .evadd { margin-top: 8px; }
+
+/* Collection value (s1-0.86.0) */
+.valtotal .big { font-size: 2.2rem; font-weight: 800; }
+.valtop { display: flex; align-items: center; gap: 10px; }
+.valtop .havetxt { flex: 1; }
+details.dsec .valuelink { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; }
+.banner.ok.valstatus { background: color-mix(in srgb, var(--ok, #2e7d32) 12%, var(--surface)); }
