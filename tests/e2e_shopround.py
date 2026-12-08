@@ -12,7 +12,8 @@ import e2e_mock as m
 from perf_1500 import SEED
 from playwright.sync_api import sync_playwright
 
-MOCK = "Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__clip = t; }, readText: async () => window.__clip || '' }, configurable: true });"
+MOCK = "Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__clip = t; }, readText: async () => window.__clip || '' }, configurable: true });" \
+       "navigator.share = async (d) => { window.__shared = d; };"
 
 
 def main():
@@ -38,6 +39,9 @@ def main():
         before = page.inner_text('.reptotal .big')
         page.locator('.shopround .prgo').click(); page.wait_for_selector('textarea[aria-label="Prices answer"]')
         clip = page.evaluate('window.__clip')
+        shared = page.evaluate('window.__shared')
+        check(shared and shared.get('text') == clip, 's1-0.90.0: the list opens the share sheet (pick Gemini); also copied as backup')
+        check('null' not in page.inner_text('.shopround'), 'no stray "null" in the card')
         import re
         check('| # | Price | Currency | Date seen | Shop | Link |' in clip and re.search(r'\| MGT\d{5}-[LR] \| \d{12,13} \|', clip) and 'NEW' in clip, 'list carries product codes and barcodes, asks for the price new')
         reply = f"""| # | Price | Currency | Date seen | Shop | Link |

@@ -33,7 +33,10 @@ def main():
                    ('Needs review', '#/review', 'h2'), ('Split an order', '#/order', 'input[aria-label="Order shipping total"]'),
                    ('Name', '#/name', 'text=Name them'), ('Photo run', '#/run', 'text=Photo run'), ('Add', '#/add', 'text=Quick capture'),
                    ('Settings', '#/settings', 'text=Look'), ('Brands', '#/brands', 'h2'), ('Share', '#/share', 'h2'),
-                   ('Showroom', '#/showroom/3', '.sr-info h2'), ('Contents sheet', '#/boxsheet/3', 'text=BOX 3')]
+                   ('Showroom', '#/showroom/3', '.sr-info h2'), ('Contents sheet', '#/boxsheet/3', 'text=BOX 3'),
+                   # s1-0.90.0: money pages (a stray "null" under the shop-price button on B's phone, 8 Dec)
+                   ('Collection value', '#/value', '.valtotal'), ('Replacement value', '#/typical', '.shopround .prgo'), ('MRP', '#/mrp', '.mrpround'),
+                   ('Insights', '#/insights', '.facts')]
         for label, url, sel in screens:
             page.goto(base + '#/settings'); page.wait_for_selector('text=Settings'); page.goto(base + url); page.wait_for_selector(sel, timeout=15000); page.wait_for_timeout(400)
             junk = page.evaluate(JUNK)

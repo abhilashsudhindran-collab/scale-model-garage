@@ -39,7 +39,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.89.0';
+export const APP_VERSION = 's1-0.90.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -785,6 +785,19 @@ async function renderInsights(v) {
 // confirms it is the exact same product. Asking prices are never treated as sales. No estimate is shown until B sets
 // the rule for "enough evidence" (C18), so the status stays "Insufficient Market Data" with what is recorded so far.
 let evidenceFormFor = null;
+// Append children, skipping empty spots (null/false). Element.append prints null as the text "null" (s1-0.90.0)
+// Send a text list to Gemini (s1-0.90.0, B: "Shouldn't this directly take me to Gemini?"). A web app can't open the
+// Gemini app with text filled in, so it opens the phone's share sheet with the list; B picks Gemini. Copied as backup.
+async function sendToGemini(text, title) {
+  const copied = await copyText(text);
+  if (navigator.share) {
+    try { await navigator.share({ text, title }); return 'shared'; }
+    catch (e) { if (e.name === 'AbortError') return copied ? 'cancelled-copied' : 'cancelled'; }
+  }
+  return copied ? 'copied' : 'failed';
+}
+function put(parent, ...kids) { parent.append(...kids.flat().filter(k => k != null && k !== false)); }
+
 async function valueCard(m, ref, inv) {
   const all = (await store.list('price_evidence')).filter(e => e.model_id === m.model_id);
   const sum = ev.evidenceSummary(all);
@@ -795,18 +808,18 @@ async function valueCard(m, ref, inv) {
     h('summary', {}, 'Market value', h('span', { class: 'muted', style: 'font-weight:400' }, sum.n ? ` · ${plural(sum.n, 'price', 'prices')} recorded` : ' · not researched yet')));
   const est = estimateFor(all);
   const kinds = [sum.by.completed_sale ? plural(sum.by.completed_sale, 'sold price', 'sold prices') : '', sum.by.asking ? plural(sum.by.asking, 'asking price', 'asking prices') : '', sum.by.retail ? `${sum.by.retail} shop` : '', sum.by.msrp ? `${sum.by.msrp} list` : '', sum.by.unverified ? `${sum.by.unverified} not sure` : ''].filter(Boolean).join(' · ');
-  if (est.status === 'valued') card.append(h('div', { class: 'banner ok valstatus' }, h('b', {}, `Estimated value: ${rupees(est.value)}`),
+  if (est.status === 'valued') put(card, h('div', { class: 'banner ok valstatus' }, h('b', {}, `Estimated value: ${rupees(est.value)}`),
     h('div', { class: 'small' }, `Middle of ${est.n} sold prices for this exact product from the last ${VALUE_RULE.months} months (${rupees(est.range[0])}–${rupees(est.range[1])}) · ${est.confidence} confidence. Same estimate for each copy; condition differences are not adjusted. Asking prices are not used.`)));
-  else card.append(h('div', { class: 'banner info valstatus' }, h('b', {}, 'Insufficient Market Data'),
+  else put(card, h('div', { class: 'banner info valstatus' }, h('b', {}, 'Insufficient Market Data'),
     h('div', { class: 'small' }, `${sum.n ? `${kinds}. ` : 'No prices recorded yet. '}An estimate needs ${est.need === VALUE_RULE.minSold ? VALUE_RULE.minSold : `${est.need} more`} sold price${est.need === 1 ? '' : 's'} for the exact same product from the last ${VALUE_RULE.months} months.`)));
-  if (mrp != null) card.append(h('p', { class: 'muted small' }, `MRP on your copy's sticker: ${rupees(mrp)} (a retail reference, not a market price).`));
-  card.append(h('div', { class: 'chips', style: 'margin:8px 0' }, ev.searchLinks({ brand, name: m.display_name, code: m.product_code, scale }).map(l =>
+  if (mrp != null) put(card, h('p', { class: 'muted small' }, `MRP on your copy's sticker: ${rupees(mrp)} (a retail reference, not a market price).`));
+  put(card, h('div', { class: 'chips', style: 'margin:8px 0' }, ev.searchLinks({ brand, name: m.display_name, code: m.product_code, scale }).map(l =>
     h('a', { class: 'chip', href: l.url, target: '_blank', rel: 'noopener noreferrer' }, `🔎 ${l.label}`))));
   // Recorded prices, newest first
   const live = all.filter(e => !e.deleted_at).sort((a, b) => String(b.observed_date || '').localeCompare(String(a.observed_date || '')));
   for (const e of live) {
     const inr = ev.inrValue(e), url = ev.safeUrl(e.url);
-    card.append(h('div', { class: 'evrow', 'data-ev': e.evidence_id },
+    put(card, h('div', { class: 'evrow', 'data-ev': e.evidence_id },
       h('div', { class: 'evtx' }, h('b', {}, `${ev.typeLabel(e.evidence_type)}: ${String(e.currency || 'INR').toUpperCase() === 'INR' ? rupees(ev.priceNum(e.price)) : `${e.currency} ${e.price}`}`),
         h('span', { class: 'muted small' }, [inr == null ? 'in ₹: not computable (no exchange rate)' : String(e.currency || 'INR').toUpperCase() !== 'INR' ? `≈ ${rupees(inr)} at ${e.fx_rate}` : '', e.source_name, e.observed_date, e.condition_text, e.match_confirmed === 'yes' ? 'exact same product ✓' : 'match not confirmed'].filter(Boolean).join(' · ')),
         url ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: 'small' }, 'Open the listing') : null),
@@ -826,7 +839,7 @@ async function valueCard(m, ref, inv) {
     date: h('input', { type: 'date', value: todayIso(), 'aria-label': 'Date seen' }),
     cond: h('input', { placeholder: 'Condition as listed (e.g. sealed, box worn)', 'aria-label': 'Condition as listed' }),
     exact: h('input', { type: 'checkbox', 'aria-label': 'Exact same product' }) };
-  card.append(h('div', { class: 'evform' }, h('h3', { style: 'margin:12px 0 4px' }, 'Add a price you found'),
+  put(card, h('div', { class: 'evform' }, h('h3', { style: 'margin:12px 0 4px' }, 'Add a price you found'),
     f.type, h('div', { class: 'row' }, f.price, f.cur), f.fx, f.src, f.url, f.date, f.cond,
     h('label', { class: 'row', style: 'gap:8px;justify-content:flex-start;margin:6px 0' }, f.exact, 'Exact same product (same code, same version)'),
     h('button', { type: 'button', class: 'evadd', onclick: async () => {
@@ -901,14 +914,14 @@ const ROUNDS = {
     intro: 'Open each sale. Tick it only if it is the exact same product (same maker, code and version) and it really sold. Unticked prices are not saved.',
     none: 'Gemini found no sold price with a link.', reason: 'sold price from Gemini, confirmed by B', version: () => PRICE_PROMPT_VERSION,
     line: (r) => ` · sold ${r.date}${r.condition ? ` · ${r.condition}` : ''} · ${sourceOf(r.url)}`, tickLabel: (r) => `Exact same product, sold: ${r.currency} ${r.price} on ${r.date}`,
-    waitingText: (n) => `${plural(n, 'named car has', 'named cars have')} no estimate yet. Copy the list, paste it in Gemini (it searches the web), then paste its answer here. You check every sale before it counts.`,
+    waitingText: (n) => `${plural(n, 'named car has', 'named cars have')} no estimate yet. Send the list to Gemini (pick Gemini in your share list; it searches the web), copy its reply, then paste it here. You check every sale before it counts.`,
     emptyText: 'No named car waiting: every car is valued or was already asked.', againText: (n) => `Ask again for ${plural(n, 'car', 'cars')} still without an estimate`,
     prompt: (cars) => buildPricePrompt(cars), example: '| 1 | 1499 | INR | 2026-10-12 | sealed | https://… |' },
   shop: { title: '🛒 Find shop prices with Gemini', key: 'shop', word: ['shop price', 'shop prices'], open: 'Open the shop page ›', type: 'retail', listing: 'retail',
     intro: 'Open each shop page. Tick it only if it is the exact same product (same maker, code or barcode, same version), sold new. Unticked prices are not saved.',
     none: 'Gemini found no shop selling it, with a link.', reason: 'shop price from Gemini, confirmed by B', version: () => SHOP_PROMPT_VERSION,
     line: (r) => ` · new · seen ${r.date}${r.condition ? ` · ${r.condition}` : ''} · ${sourceOf(r.url)}`, tickLabel: (r) => `Exact same product, new in a shop: ${r.currency} ${r.price}`,
-    waitingText: (n) => `${plural(n, 'named car has', 'named cars have')} no shop price yet. Copy the list (with product codes and barcodes), paste it in Gemini, then paste its answer here. You check every shop page before it counts.`,
+    waitingText: (n) => `${plural(n, 'named car has', 'named cars have')} no shop price yet. Send the list (with product codes and barcodes) to Gemini (pick Gemini in your share list), copy its reply, then paste it here. You check every shop page before it counts.`,
     emptyText: 'No named car waiting: every car has a shop price or was already asked.', againText: (n) => `Ask again for ${plural(n, 'car', 'cars')} still without a shop price`,
     prompt: (cars) => buildShopPrompt(cars), example: '| 1 | 1099 | INR | 2026-12-08 | Shop name | https://… |' },
 };
@@ -921,21 +934,21 @@ async function roundCard(kind, live, stillNeeded, ref) {
   const waiting = Object.keys(sugg).filter(id => live.has(id));
   if (waiting.length) {
     const rows = [];
-    card.append(h('p', { class: 'muted small' }, R.intro));
+    put(card, h('p', { class: 'muted small' }, R.intro));
     for (const id of waiting) {
       const m = live.get(id), list = sugg[id].rows || [];
-      card.append(h('div', { class: 'prcar' }, h('b', {}, m.display_name || m.product_code || 'Car'), h('span', { class: 'muted small' }, ` ${[brandName[m.brand_id], m.product_code].filter(Boolean).join(' · ')}`)));
-      if (!list.length) card.append(h('p', { class: 'muted small', style: 'margin:2px 0 8px' }, R.none));
+      put(card, h('div', { class: 'prcar' }, h('b', {}, m.display_name || m.product_code || 'Car'), h('span', { class: 'muted small' }, ` ${[brandName[m.brand_id], m.product_code].filter(Boolean).join(' · ')}`)));
+      if (!list.length) put(card, h('p', { class: 'muted small', style: 'margin:2px 0 8px' }, R.none));
       for (const r of list) {
         const tick = h('input', { type: 'checkbox', 'aria-label': R.tickLabel(r) });
         const fx = r.currency === 'INR' ? null : h('input', { inputmode: 'decimal', class: 'prfx', placeholder: `Rate ${r.currency} → ₹ (optional)`, 'aria-label': `Rate ${r.currency} to rupees` });
         rows.push({ id, r, tick, fx });
-        card.append(h('div', { class: 'prrow' },
+        put(card, h('div', { class: 'prrow' },
           h('label', { class: 'prtick' }, tick, h('span', {}, h('b', {}, r.currency === 'INR' ? rupees(r.price) : `${r.currency} ${r.price}`), h('span', { class: 'muted small' }, R.line(r)))),
           h('a', { href: r.url, target: '_blank', rel: 'noopener noreferrer', class: 'small' }, R.open), fx));
       }
     }
-    card.append(h('button', { type: 'button', class: 'wide prsave', onclick: async () => {
+    put(card, h('button', { type: 'button', class: 'wide prsave', onclick: async () => {
       let n = 0;
       for (const x of rows) {
         if (!x.tick.checked) continue;
@@ -967,29 +980,29 @@ async function roundCard(kind, live, stillNeeded, ref) {
       const found = [...got.values()].reduce((x, rs) => x + rs.length, 0);
       toast(`${plural(found, R.word[0], R.word[1])} with a link: open and check them`, 3500); route(); autoSyncSoon();
     };
-    card.append(h('p', { class: 'muted' }, `Paste Gemini's reply for ${plural(batch.ids.length, 'car', 'cars')} here.`), ta,
+    put(card, h('p', { class: 'muted' }, `Paste Gemini's reply for ${plural(batch.ids.length, 'car', 'cars')} here.`), ta,
       h('div', { class: 'row', style: 'margin-top:8px' },
         h('button', { type: 'button', onclick: async () => { try { ta.value = await navigator.clipboard.readText(); } catch { toast('Long-press the box above and choose Paste', 3500, 'warn'); return; } if (ta.value.trim()) use(); else toast('Nothing copied yet', 2500, 'warn'); } }, 'Paste & use'),
         h('button', { type: 'button', class: 'quiet pruse', onclick: use }, 'Use this answer')),
       h('div', { class: 'row', style: 'margin-top:8px' },
-        h('button', { type: 'button', class: 'ghost small', onclick: async () => { toast(await copyText(batch.prompt) ? 'List copied ✓ Paste it in Gemini' : 'Could not copy', 2500); } }, 'Copy the list again'),
+        h('button', { type: 'button', class: 'ghost small', onclick: async () => { const how = await sendToGemini(batch.prompt, R.title.replace(/^\S+\s/, '')); if (how !== 'shared') toast(how.includes('copied') ? 'List copied ✓ Paste it in Gemini' : 'Could not send or copy', 2500); } }, 'Send to Gemini again'),
         h('button', { type: 'button', class: 'ghost small', onclick: async () => { await meta.set(`${K}Batch`, null); route(); } }, 'Cancel')));
     return card;
   }
   const need = [...live.values()].filter(m => String(m.display_name || '').trim() && stillNeeded(m) && !asked[m.model_id])
     .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
   const askedLeft = [...live.values()].filter(m => asked[m.model_id] && stillNeeded(m));
-  card.append(h('p', { class: 'muted small' }, need.length ? R.waitingText(need.length) : R.emptyText),
+  put(card, h('p', { class: 'muted small' }, need.length ? R.waitingText(need.length) : R.emptyText),
     need.length ? h('button', { type: 'button', class: 'wide prgo', onclick: async () => {
       const go = need.slice(0, PRICE_BATCH);
       const bc = new Map();
       if (kind === 'shop') for (const i of await store.list('product_identifiers')) if (i.identifier_type === 'barcode' && String(i.value_raw || '').trim() && !bc.has(i.model_id)) bc.set(i.model_id, String(i.value_raw).trim());
       const prompt = R.prompt(go.map(m => ({ brand: brandName[m.brand_id] || m.printed_brand_text || '', name: m.display_name, code: m.product_code || '', barcode: bc.get(m.model_id) || '', scale: scaleLabel[m.scale_id] || '' })));
-      const copied = await copyText(prompt);
       const log = await store.create('ai_log', { ai_tool: 'gemini_or_claude_app (copy-paste)', prompt_version: R.version(), input_photo_ids: '', processed_at: store.nowIso() });
       await meta.set(`${K}Batch`, { logId: log.ai_log_id, ids: go.map(m => m.model_id), prompt });
-      toast(copied ? 'List copied ✓ Paste it in Gemini, then copy its reply back here' : 'Could not copy: tap "Copy the list again"', 4500); route();
-    } }, `Copy the list for ${plural(Math.min(PRICE_BATCH, need.length), 'car', 'cars')}`) : null,
+      const how = await sendToGemini(prompt, R.title.replace(/^\S+\s/, ''));
+      toast({ shared: 'Sent ✓ When Gemini answers, copy its reply and come back here', 'cancelled-copied': 'Not sent. The list is copied: paste it in Gemini', cancelled: 'Not sent: tap "Send to Gemini again"', copied: 'List copied ✓ Open Gemini, paste it, then copy its reply back here', failed: 'Could not send or copy: tap "Send to Gemini again"' }[how], 4500); route();
+    } }, `Send the list to Gemini (${plural(Math.min(PRICE_BATCH, need.length), 'car', 'cars')})`) : null,
     askedLeft.length ? h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: async () => { const a = { ...(await meta.get(`${K}Asked`, {})) }; for (const m of askedLeft) delete a[m.model_id]; await meta.set(`${K}Asked`, a); toast(`${plural(askedLeft.length, 'car', 'cars')} can be asked again`); route(); } }, R.againText(askedLeft.length)) : null);
   return card;
 }
@@ -1132,7 +1145,7 @@ async function renderMrp(v) {
       await meta.set('mrpSuggest', rest);
       toast(n ? `MRP saved for ${plural(n, 'car', 'cars')} ✓` : 'Nothing saved', 2500); autoSyncSoon(); route();
     } }, 'Save ticked MRPs');
-    card.append(h('p', { class: 'muted small' }, 'Compare each amount with the sticker (tap a car on its page to see the photos). Fix or untick anything unsure. Unticked cars are not saved and are not asked again unless you choose "Ask again".'),
+    put(card, h('p', { class: 'muted small' }, 'Compare each amount with the sticker (tap a car on its page to see the photos). Fix or untick anything unsure. Unticked cars are not saved and are not asked again unless you choose "Ask again".'),
       ...rows.map(r => r.el), save,
       h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: async () => { await meta.set('mrpSuggest', {}); route(); } }, 'Discard all'));
     return;
@@ -1149,7 +1162,7 @@ async function renderMrp(v) {
       const read = [...got.values()].filter(g => g.mrp != null).length;
       toast(`MRP read for ${read} of ${plural(st.batch.ids.length, 'car', 'cars')}: check them`, 3500); route(); autoSyncSoon();
     };
-    card.append(h('p', { class: 'muted' }, `Paste Gemini's reply for ${plural(st.batch.ids.length, 'car', 'cars')} here.`), ta,
+    put(card, h('p', { class: 'muted' }, `Paste Gemini's reply for ${plural(st.batch.ids.length, 'car', 'cars')} here.`), ta,
       h('div', { class: 'row', style: 'margin-top:8px' },
         h('button', { type: 'button', onclick: async () => { try { ta.value = await navigator.clipboard.readText(); } catch { toast('Long-press the box above and choose Paste', 3500, 'warn'); return; } if (ta.value.trim()) use(); else toast('Nothing copied yet', 2500, 'warn'); } }, 'Paste & use'),
         h('button', { type: 'button', class: 'quiet mrpuseans', onclick: use }, 'Use this answer')),
@@ -1163,14 +1176,14 @@ async function renderMrp(v) {
   const askedNone = [...st.live.values()].filter(m => st.asked[m.model_id] && st.firstCopy.has(m.model_id) && normaliseMrp(st.firstCopy.get(m.model_id).mrp_reference_amount) == null);
   if (mrpPrep) {
     const canFiles = !!(navigator.canShare && navigator.canShare({ files: mrpPrep.files }));
-    card.append(h('p', { class: 'muted' }, `${plural(mrpPrep.ids.length, 'car', 'cars')} ready: one picture per car of its back, bottom and sides (copies without location data).`),
+    put(card, h('p', { class: 'muted' }, `${plural(mrpPrep.ids.length, 'car', 'cars')} ready: one picture per car of its back, bottom and sides (copies without location data).`),
       h('button', { type: 'button', class: 'wide mrpshare', onclick: async () => {
         const copied = await copyText(mrpPrep.prompt);
         try { if (canFiles) await navigator.share({ files: mrpPrep.files, text: mrpPrep.prompt, title: 'MRP stickers' }); else throw new Error('no-file-share'); }
         catch (e) {
           if (e.name === 'AbortError') { toast('Share cancelled'); return; }
           toast(copied ? 'This phone can\'t share photos from here. Instructions copied; download the pictures below.' : 'Sharing isn\'t available here.', 5000, 'warn');
-          card.append(h('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' }, mrpPrep.files.map(f => h('a', { class: 'btn quiet small', href: URL.createObjectURL(f), download: f.name }, f.name))));
+          put(card, h('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' }, mrpPrep.files.map(f => h('a', { class: 'btn quiet small', href: URL.createObjectURL(f), download: f.name }, f.name))));
           return;
         }
         const log = await store.create('ai_log', { ai_tool: 'gemini_or_claude_app (copy-paste)', prompt_version: MRP_PROMPT_VERSION, input_photo_ids: JSON.stringify(mrpPrep.photoIds), processed_at: store.nowIso() });
@@ -1180,7 +1193,7 @@ async function renderMrp(v) {
       h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: () => { mrpPrep = null; route(); } }, 'Cancel'));
     return;
   }
-  card.append(h('p', { class: 'muted small' }, need.length
+  put(card, h('p', { class: 'muted small' }, need.length
     ? `${plural(need.length, 'car has', 'cars have')} side photos and no MRP yet. Gemini looks for the import sticker on the back, bottom and sides; you check every amount before it is saved.`
     : 'No cars waiting: every car with side photos has an MRP or was already asked.'),
     need.length ? h('button', { type: 'button', class: 'wide mrpgo', onclick: async (e) => {
