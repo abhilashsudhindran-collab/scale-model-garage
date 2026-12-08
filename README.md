@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.91.1
+## Status: Stage 1 (quick-capture slice), version s1-0.92.0
+
+**s1-0.92.0 (8 Dec 2026): a clearer "saved" message (cv-03 R13, first part).** After each car in a Photo run, the message now says which car of the run it was and how full the box is: "Saved ✓ car 5 · Box 3 now has 4 cars (12 s) — next car" (it used to show only the time and the box number). It stays up a little longer (2.6 s). **Not done yet:** the car's photo and name in the message, and the end-of-run summary (R14). Not phone-tested.
 
 **s1-0.91.1 (8 Dec 2026): one display size for the headline number (B: "Go with B").** The Dashboard count ("40 cars catalogued") and the totals on the Collection value, Replacement value and MRP pages use one extra size, 40 px, so the key number stands out again (s1-0.91.0 had shrunk them to 24 px). It is the only exception to the four text sizes: one headline number per screen. Not phone-tested.
 

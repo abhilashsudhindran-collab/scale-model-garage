@@ -39,7 +39,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.91.1';
+export const APP_VERSION = 's1-0.92.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -3542,6 +3542,13 @@ async function savePhotoRecords(modelId, photos) {
   return items;
 }
 
+// Cars owned and not removed in a storage box (for the "saved" confirmation, cv-03 R13).
+async function boxCarCount(box) {
+  const [models, inv] = await Promise.all([store.list('models'), store.list('inventory')]);
+  const live = new Set(models.filter(m => !m.deleted_at).map(m => m.model_id)); const label = boxLoc(box);
+  return inv.filter(i => !i.deleted_at && i.ownership_status === 'Owned' && live.has(i.model_id) && i.storage_location === label).length;
+}
+
 // Moments after cars are added: drive into the box (with its new count), then any milestone flag.
 async function celebrateSave(box) {
   try {
@@ -3840,7 +3847,7 @@ async function saveCapture({ quiet = false } = {}) {
   if (boughtGet().on) rememberShop(boughtGet().source);
   const savedBox = cap.box;
   cap = freshCapture({ brandId: nextBrandId(), scaleId: nextScaleId(), count: cap.count + 1 });
-  if (!quiet) { toast(`Saved ✓ (${secs} s)${cap.box ? ` · Box ${cap.box}` : ''} — next car`); if (location.hash.startsWith('#/run')) runFocusNext = true; else window.scrollTo(0, 0); route(); celebrateSave(savedBox); }
+  if (!quiet) { toast(`Saved ✓ car ${cap.count}${savedBox ? ` · ${boxLoc(savedBox)} now has ${plural(await boxCarCount(savedBox), 'car', 'cars')}` : ''} (${secs} s) — next car`, 2600); if (location.hash.startsWith('#/run')) runFocusNext = true; else window.scrollTo(0, 0); route(); celebrateSave(savedBox); }
   autoSyncSoon();
   return true;
 }
