@@ -39,7 +39,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.92.0';
+export const APP_VERSION = 's1-0.93.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -2529,6 +2529,7 @@ async function renderRun(v) {
   const setScalePer = (on) => { localStorage.setItem('smg.scalePerCar', on ? '1' : '0'); if (on) cap.scaleId = ''; else if (!cap.scaleId) cap.scaleId = localStorage.getItem('smg.lastScale') || ''; saveDraftSoon(); route(); };
   const scaleReady = scalePer || !!scale;
   v.append(h('div', { class: 'row' }, h('h2', {}, 'Photo run'), h('a', { href: '#/add', class: 'btn ghost small', style: 'flex:0 0 auto' }, 'One car at a time')));
+  { const t = await todaySummary(); if (t.cars) v.append(h('a', { href: '#/dash', class: 'todaystrip' }, h('b', {}, `${plural(t.cars, 'car', 'cars')} added today`), ` · ${plural(t.boxes, 'box', 'boxes')}`, h('span', { class: 'muted' }, ' · see what\'s next ›'))); }
   if (cap.box) {
     const bn = (await boxNames()).get(`box ${cap.box}`.toLowerCase())?.box_name;
     v.append(h('div', { class: 'banner fill' }, h('div', {}, h('b', {}, icon('box'), `Filling Box ${cap.box}`), bn ? ` · ${bn}` : ''),
@@ -3540,6 +3541,15 @@ async function savePhotoRecords(modelId, photos) {
       source: 'camera', original_filename: p.prep.original_filename, captured_at: p.capturedAt, ai_processed: 'no' } });
   }
   return items;
+}
+
+// End-of-session summary (cv-03 R14): what was added today, from the phone's own records. Counts only; no guesses.
+async function todaySummary() {
+  const [models, inv] = await Promise.all([store.list('models'), store.list('inventory')]);
+  const live = new Set(models.filter(m => !m.deleted_at).map(m => m.model_id));
+  const t = new Date(); const same = (iso) => { const d = new Date(iso); return !isNaN(d) && d.getFullYear() === t.getFullYear() && d.getMonth() === t.getMonth() && d.getDate() === t.getDate(); };
+  const mine = inv.filter(i => !i.deleted_at && i.ownership_status === 'Owned' && live.has(i.model_id) && same(i.created_at));
+  return { cars: mine.length, boxes: new Set(mine.map(i => i.storage_location).filter(Boolean)).size };
 }
 
 // Cars owned and not removed in a storage box (for the "saved" confirmation, cv-03 R13).

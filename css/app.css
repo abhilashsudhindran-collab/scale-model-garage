@@ -1131,3 +1131,6 @@ details.dsec .valuelink { display: flex; align-items: center; gap: var(--sp-12);
 .typlist .typin { width: 110px; flex: none; }
 .typlist .typsave { margin-top: var(--sp-12); }
 details.dsec .replink { display: flex; align-items: center; gap: var(--sp-12); text-decoration: none; color: inherit; }
+
+/* End-of-session summary (cv-03 R14): one quiet line at the top of the Photo run */
+.todaystrip { display: block; margin: var(--sp-8) 0 var(--sp-12); padding: var(--sp-12) var(--sp-16); border-radius: var(--radius); background: var(--surface); color: var(--text); text-decoration: none; font-size: var(--fs-2); }

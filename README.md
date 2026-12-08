@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.92.0
+## Status: Stage 1 (quick-capture slice), version s1-0.93.0
+
+**s1-0.93.0 (8 Dec 2026): today's summary on the Photo run (cv-03 R14).** The top of the Photo run shows one line once you have added cars today: "12 cars added today · 3 boxes · see what's next ›". Tapping it opens the Dashboard, where the To do list is. Counts come from this phone's own records (copies created today, not removed). It does not say how many cars "need checking": that number would depend on a rule not agreed yet. Not phone-tested.
 
 **s1-0.92.0 (8 Dec 2026): a clearer "saved" message (cv-03 R13, first part).** After each car in a Photo run, the message now says which car of the run it was and how full the box is: "Saved ✓ car 5 · Box 3 now has 4 cars (12 s) — next car" (it used to show only the time and the box number). It stays up a little longer (2.6 s). **Not done yet:** the car's photo and name in the message, and the end-of-run summary (R14). Not phone-tested.
 
