@@ -1074,3 +1074,33 @@ details.dsec .mrplink { display: flex; align-items: center; gap: 10px; text-deco
 .valtop .havetxt { flex: 1; }
 details.dsec .valuelink { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; }
 .banner.ok.valstatus { background: color-mix(in srgb, var(--ok, #2e7d32) 12%, var(--surface)); }
+
+
+/* Motion foundation v1: shared timings; route transitions are brief and non-blocking. */
+:root {
+  --motion-instant: 100ms;
+  --motion-fast: 160ms;
+  --motion-standard: 240ms;
+  --motion-emphasis: 360ms;
+  --motion-story: 600ms;
+  --ease-standard: cubic-bezier(.2,.7,.2,1);
+  --ease-enter: cubic-bezier(.16,1,.3,1);
+  --ease-exit: cubic-bezier(.4,0,1,1);
+}
+@keyframes smg-view-enter {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.view.motion-enter {
+  animation: smg-view-enter var(--motion-fast) var(--ease-enter) both;
+}
+
+/* Reduced motion is global: retain state changes, remove decorative movement. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

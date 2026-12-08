@@ -382,6 +382,7 @@ async function route() {
   }
   updateNameBadge();
   if (token === routeSeq) {
+    if (prevHash !== null && prevHash !== hash && motionOn()) v.classList.add('motion-enter');
     view().replaceChildren(v); syncButtons(); // style Sync buttons once the page is on screen
     // Photos that finished loading while the page was still being built missed the document 'load' listener: enhance them now
     v.querySelectorAll('img').forEach(i => { if (i.complete && i.naturalWidth) applyEnhance(i); });
@@ -4908,7 +4909,7 @@ async function renderSettings(v) {
     h('p', { class: 'muted' }, 'Accent colour, used for the main buttons and where you are in the app.'),
     h('div', { class: 'swatches' }, ACCENTS.map(([k, label, hex]) => h('button', { type: 'button', class: `swatch ${curAccent === k ? 'on' : ''}`, style: `background:${hex}`, 'aria-label': label, 'aria-pressed': curAccent === k ? 'true' : 'false', title: label, onclick: () => { localStorage.setItem('smg.accent', k); applyAccent(); route(); } }))),
     h('p', { class: 'muted', style: 'margin-top:8px' }, ACCENTS.find(x => x[0] === curAccent)?.[1] || ''),
-    h('label', { class: 'f', style: 'margin-top:12px' }, 'Moments (car drives into its box, start lights, chequered flag…)'),
+    h('label', { class: 'f', style: 'margin-top:12px' }, 'Motion & moments (screen transitions, car drives into its box, start lights, chequered flag…)'),
     (() => { const off = (() => { try { return localStorage.getItem('smg.motion') === 'off'; } catch { return false; } })();
       const set = (v) => { try { localStorage.setItem('smg.motion', v); } catch {} route(); };
       return h('div', { class: 'chips' }, h('button', { type: 'button', class: `chip ${!off ? 'on' : ''}`, onclick: () => set('on') }, 'On'), h('button', { type: 'button', class: `chip ${off ? 'on' : ''}`, onclick: () => set('off') }, 'Off')); })(),

@@ -39,9 +39,9 @@ export function packed(label, cars) {
 export const MILESTONES = [25, 50, 100, 250, 500, 750, 1000, 1500, 2000, 3000];
 export function nextMilestoneHit(prev, now) { return MILESTONES.filter(m => m > prev && m <= now).pop() || 0; }
 export function flag(text) {
+  if (!motionOn()) return;
   const banner = layer('m-flag', '<b></b>', 2600);
   banner.querySelector('b').textContent = text;
-  if (!motionOn()) return;
   const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent') || '#2f6a4f';
   const cols = ['#111', '#fff', '#111', '#fff', accent];
   for (let i = 0; i < 64; i++) {
