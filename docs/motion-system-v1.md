@@ -1,7 +1,7 @@
 # Scale Model Garage — Motion System v1.0
 
 **Direction:** 70% collector's archive / 30% inventory utility  
-**Status:** Design specification; no production behaviour changed in this commit.  
+**Status:** Specification plus initial production foundation on the feature branch. The first implementation adds shared CSS tokens, a short route-entry transition and global reduced-motion CSS; milestone flags now respect the in-app Off setting.  
 **Compatibility target:** Existing vanilla JavaScript + CSS application, mobile-first, Android 10 test device.
 
 ## 1. Experience principle
@@ -107,7 +107,7 @@ The current code already includes:
 
 ## 7. Suggested CSS foundation
 
-These are proposed tokens, not yet wired into the live stylesheet:
+The shared tokens below are now wired into `css/app.css`. The `.motion-press` utility remains a proposed pattern and is not yet applied across controls:
 
 ```css
 :root {
@@ -139,12 +139,12 @@ These are proposed tokens, not yet wired into the live stylesheet:
 }
 ```
 
-The global reduced-motion snippet should be reconciled with the app's existing `.still` and `motionOn()` behaviour before adoption; do not paste it blindly.
+The global reduced-motion rule is now present in `css/app.css`. Existing component-specific overrides and `.still` behaviour remain in place; regression testing is still required.
 
 ## 8. Implementation sequence
 
 1. **Baseline and inventory:** map all motion call sites and current Settings behaviour; record any duplicate or conflicting CSS.
-2. **Foundation:** add tokens and a shared motion helper without changing action logic.
+2. **Foundation (started):** shared tokens, route-entry transition and global reduced-motion handling; next consolidate remaining component timings and verify the Settings label.
 3. **Core journey:** refine collection browse, model detail, photo viewer, capture and save feedback.
 4. **Utility states:** refine duplicate, offline, sync, error and success feedback.
 5. **Collector moments:** refine storage shelf, packed box and milestone effects.
