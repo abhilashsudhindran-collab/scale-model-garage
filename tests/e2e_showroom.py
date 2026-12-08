@@ -40,6 +40,12 @@ def main():
         page.locator('text=▶ Showroom').click(); page.wait_for_selector('.showroom')
         n = page.locator('.sr-ticks i').count()
         check(n >= 2, f'showroom opens with one tick per car ({n})')
+        # s1-0.87.0: the screen-change animation must not leave a transform on the page, or the full-screen Showroom
+        # becomes part of the page instead of covering the screen (motion system v1 regression, 8 Dec)
+        page.wait_for_timeout(400)
+        tf = page.evaluate("getComputedStyle(document.querySelector('#view > .view')).transform")
+        sr = page.evaluate("(() => { const r = document.querySelector('.showroom').getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height), innerHeight]; })()")
+        check(tf == 'none' and sr[0] == 0 and sr[1] == sr[2], f'Showroom covers the whole screen; no transform left on the page ({tf}, {sr})')
         if os.environ.get('SHOTS'): page.wait_for_timeout(700); page.screenshot(path='/tmp/sr-show.png')
         first = page.inner_text('.sr-name')
         check('Sample note' in page.inner_text('.sr-note') and page.locator('.sr-name .cdot').count() == 1, 'car name, colour dot and note shown')
