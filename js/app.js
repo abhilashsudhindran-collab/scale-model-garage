@@ -39,7 +39,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.90.1';
+export const APP_VERSION = 's1-0.91.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -449,9 +449,9 @@ async function setPacked(label, on) {
 }
 function packButton(label, rec) {
   return rec?.box_packed_at
-    ? h('div', { class: 'row packedrow', style: 'align-items:center;margin-top:8px' }, h('span', { style: 'flex:1' }, '✅ ', h('b', {}, 'Packed'), ` · ${packedDate(rec)}`),
+    ? h('div', { class: 'row packedrow', style: 'align-items:center;margin-top:var(--sp-8)' }, h('span', { style: 'flex:1' }, '✅ ', h('b', {}, 'Packed'), ` · ${packedDate(rec)}`),
         h('button', { type: 'button', class: 'ghost small', onclick: async () => { await setPacked(label, false); route(); } }, 'Open again'))
-    : h('button', { type: 'button', class: 'quiet wide', style: 'margin-top:6px', onclick: async () => { await setPacked(label, true); route(); } }, '📦 Mark as packed');
+    : h('button', { type: 'button', class: 'quiet wide', style: 'margin-top:var(--sp-8)', onclick: async () => { await setPacked(label, true); route(); } }, '📦 Mark as packed');
 }
 // A storage box drawn like the real see-through box (B's sketch, 24 Nov): count big inside; size, number and name below.
 // Style 3 "Colour + peek" (s1-0.62.0): coloured lid with the box number (and size), cars inside as dots in their
@@ -504,7 +504,7 @@ async function addNewBox() { const label = await newBox(); newBoxChoice = false;
 function newBoxChooser(empties, nextLabel, onFill, onNew) {
   return h('div', { class: 'card newboxpick' },
     h('div', { class: 'small muted' }, 'Fill an empty box, or start the next one:'),
-    h('div', { class: 'chips scroll', style: 'margin-top:8px' },
+    h('div', { class: 'chips scroll', style: 'margin-top:var(--sp-8)' },
       empties.map(label => h('button', { type: 'button', class: 'chip', onclick: () => onFill(label) }, `Fill ${label}`)),
       h('button', { type: 'button', class: 'chip on', onclick: onNew }, `＋ New ${nextLabel}`)));
 }
@@ -551,7 +551,7 @@ async function fillBox(label) {
 // One tap to put the next car in any box already in use (B: moving on shouldn't need "box full").
 function boxPicker(current, used, names, pick) {
   if (!used.length) return null;
-  return h('div', { class: 'chips scroll', style: 'margin-top:8px' }, used.map(([k]) => {
+  return h('div', { class: 'chips scroll', style: 'margin-top:var(--sp-8)' }, used.map(([k]) => {
     const id = k.replace(/^Box\s*/i, ''); const nm = names.get(k.toLowerCase())?.box_name;
     const on = String(current).toLowerCase() === id.toLowerCase();
     return h('button', { type: 'button', class: `chip ${on ? 'on' : ''}`, 'aria-pressed': on ? 'true' : 'false', onclick: () => pick(id) }, nm ? `${id} · ${nm}` : `Box ${id}`);
@@ -813,7 +813,7 @@ async function valueCard(m, ref, inv) {
   else put(card, h('div', { class: 'banner info valstatus' }, h('b', {}, 'Insufficient Market Data'),
     h('div', { class: 'small' }, `${sum.n ? `${kinds}. ` : 'No prices recorded yet. '}An estimate needs ${est.need === VALUE_RULE.minSold ? VALUE_RULE.minSold : `${est.need} more`} sold price${est.need === 1 ? '' : 's'} for the exact same product from the last ${VALUE_RULE.months} months.`)));
   if (mrp != null) put(card, h('p', { class: 'muted small' }, `MRP on your copy's sticker: ${rupees(mrp)} (a retail reference, not a market price).`));
-  put(card, h('div', { class: 'chips', style: 'margin:8px 0' }, ev.searchLinks({ brand, name: m.display_name, code: m.product_code, scale }).map(l =>
+  put(card, h('div', { class: 'chips', style: 'margin:var(--sp-8) 0' }, ev.searchLinks({ brand, name: m.display_name, code: m.product_code, scale }).map(l =>
     h('a', { class: 'chip', href: l.url, target: '_blank', rel: 'noopener noreferrer' }, `🔎 ${l.label}`))));
   // Recorded prices, newest first
   const live = all.filter(e => !e.deleted_at).sort((a, b) => String(b.observed_date || '').localeCompare(String(a.observed_date || '')));
@@ -839,9 +839,9 @@ async function valueCard(m, ref, inv) {
     date: h('input', { type: 'date', value: todayIso(), 'aria-label': 'Date seen' }),
     cond: h('input', { placeholder: 'Condition as listed (e.g. sealed, box worn)', 'aria-label': 'Condition as listed' }),
     exact: h('input', { type: 'checkbox', 'aria-label': 'Exact same product' }) };
-  put(card, h('div', { class: 'evform' }, h('h3', { style: 'margin:12px 0 4px' }, 'Add a price you found'),
+  put(card, h('div', { class: 'evform' }, h('h3', { style: 'margin:var(--sp-12) 0 var(--sp-4)' }, 'Add a price you found'),
     f.type, h('div', { class: 'row' }, f.price, f.cur), f.fx, f.src, f.url, f.date, f.cond,
-    h('label', { class: 'row', style: 'gap:8px;justify-content:flex-start;margin:6px 0' }, f.exact, 'Exact same product (same code, same version)'),
+    h('label', { class: 'row', style: 'gap:var(--sp-8);justify-content:flex-start;margin:var(--sp-8) 0' }, f.exact, 'Exact same product (same code, same version)'),
     h('button', { type: 'button', class: 'evadd', onclick: async () => {
       const price = ev.priceNum(f.price.value);
       if (price == null) { toast('Type the price as a number, e.g. 1499', 3000, 'warn'); return; }
@@ -852,7 +852,7 @@ async function valueCard(m, ref, inv) {
         listing_type: { completed_sale: 'auction', asking: 'fixed_price', retail: 'retail', msrp: 'retail' }[f.type.value] || 'other', match_confirmed: f.exact.checked ? 'yes' : 'no',
         fx_rate: fx, fx_source: fx ? 'typed by B' : '', fx_date: fx ? todayIso() : '' });
       await store.logChange('price_evidence', rec.evidence_id, 'created', '', `${f.type.value} ${f.cur.value} ${price}`, 'price evidence added by B');
-      evidenceFormFor = m.model_id; toast(fx || f.cur.value === 'INR' ? 'Price added ✓' : 'Price added ✓ (no rate, so it isn\'t counted in ₹)', 3000); autoSyncSoon(); route();
+      evidenceFormFor = m.model_id; toast(fx || f.cur.value === 'INR' ? 'Price added ✓' : 'Price added ✓ (no rate, so it isn\'t counted in ₹)', 3000, fx || f.cur.value === 'INR' ? 'ok' : 'warn'); autoSyncSoon(); route();
     } }, 'Add this price')));
   return card;
 }
@@ -874,10 +874,10 @@ async function renderValue(v) {
   v.append(h('div', { class: 'card valtotal' },
     h('div', { class: 'big' }, T.valued ? rupees(T.sum) : '—'),
     h('div', {}, `Estimated for ${T.valued} of ${plural(T.total, 'car', 'cars')} · ${T.unvalued} without enough market data (not counted, never ₹0)`),
-    G.n ? h('div', { class: 'small', style: 'margin-top:6px' }, h('b', {}, `${G.gain >= 0 ? '▲' : '▼'} ${rupees(Math.abs(G.gain))} on paper`), h('span', { class: 'muted' }, ` vs price paid, on ${plural(G.n, 'car', 'cars')} where both are known. Not a realised gain.`)) : null,
+    G.n ? h('div', { class: 'small', style: 'margin-top:var(--sp-8)' }, h('b', {}, `${G.gain >= 0 ? '▲' : '▼'} ${rupees(Math.abs(G.gain))} on paper`), h('span', { class: 'muted' }, ` vs price paid, on ${plural(G.n, 'car', 'cars')} where both are known. Not a realised gain.`)) : null,
     await (async () => { const rs = await replacementState(); const rt = replacementTotals(rs.copies, rs.modelById, rs.map, rs.shop);
-      return h('a', { href: '#/typical', class: 'small repline', style: 'display:block;margin-top:6px' }, rt.covered ? `Replacement value (your typical prices): ${rupees(rt.sum)} for ${rt.covered} of ${plural(rt.total, 'car', 'cars')} ›` : 'Set typical shop prices for a replacement value ›'); })(),
-    h('p', { class: 'muted small', style: 'margin:8px 0 0' }, `Rule: a car is valued only with at least ${VALUE_RULE.minSold} sold prices for the exact same product from the last ${VALUE_RULE.months} months, recorded on its page. Asking prices never count. Condition differences are not adjusted.`)));
+      return h('a', { href: '#/typical', class: 'small repline', style: 'display:block;margin-top:var(--sp-8)' }, rt.covered ? `Replacement value (your typical prices): ${rupees(rt.sum)} for ${rt.covered} of ${plural(rt.total, 'car', 'cars')} ›` : 'Set typical shop prices for a replacement value ›'); })(),
+    h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, `Rule: a car is valued only with at least ${VALUE_RULE.minSold} sold prices for the exact same product from the last ${VALUE_RULE.months} months, recorded on its page. Asking prices never count. Condition differences are not adjusted.`)));
   v.append(await priceRoundCard(live, est, ref));
   // Per storage box
   const byBox = new Map(); copies.forEach(c => { const k = c.storage_location || ''; if (k) (byBox.get(k) || byBox.set(k, []).get(k)).push(c); });
@@ -938,7 +938,7 @@ async function roundCard(kind, live, stillNeeded, ref) {
     for (const id of waiting) {
       const m = live.get(id), list = sugg[id].rows || [];
       put(card, h('div', { class: 'prcar' }, h('b', {}, m.display_name || m.product_code || 'Car'), h('span', { class: 'muted small' }, ` ${[brandName[m.brand_id], m.product_code].filter(Boolean).join(' · ')}`)));
-      if (!list.length) put(card, h('p', { class: 'muted small', style: 'margin:2px 0 8px' }, R.none));
+      if (!list.length) put(card, h('p', { class: 'muted small', style: 'margin:var(--sp-4) 0 var(--sp-8)' }, R.none));
       for (const r of list) {
         const tick = h('input', { type: 'checkbox', 'aria-label': R.tickLabel(r) });
         const fx = r.currency === 'INR' ? null : h('input', { inputmode: 'decimal', class: 'prfx', placeholder: `Rate ${r.currency} → ₹ (optional)`, 'aria-label': `Rate ${r.currency} to rupees` });
@@ -965,7 +965,7 @@ async function roundCard(kind, live, stillNeeded, ref) {
       await meta.set(`${K}Suggest`, {});
       toast(n ? `${plural(n, R.word[0], R.word[1])} saved ✓` : 'Nothing ticked, nothing saved', 3000); autoSyncSoon(); route();
     } }, 'Save ticked prices'),
-    h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: async () => { await meta.set(`${K}Suggest`, {}); route(); } }, 'Discard all'));
+    h('button', { type: 'button', class: 'ghost small', style: 'margin-top:var(--sp-8)', onclick: async () => { await meta.set(`${K}Suggest`, {}); route(); } }, 'Discard all'));
     return card;
   }
   if (batch) {
@@ -981,11 +981,11 @@ async function roundCard(kind, live, stillNeeded, ref) {
       toast(`${plural(found, R.word[0], R.word[1])} with a link: open and check them`, 3500); route(); autoSyncSoon();
     };
     put(card, h('p', { class: 'muted' }, `Paste Gemini's reply for ${plural(batch.ids.length, 'car', 'cars')} here.`), ta,
-      h('div', { class: 'row', style: 'margin-top:8px' },
+      h('div', { class: 'row', style: 'margin-top:var(--sp-8)' },
         h('button', { type: 'button', onclick: async () => { try { ta.value = await navigator.clipboard.readText(); } catch { toast('Long-press the box above and choose Paste', 3500, 'warn'); return; } if (ta.value.trim()) use(); else toast('Nothing copied yet', 2500, 'warn'); } }, 'Paste & use'),
         h('button', { type: 'button', class: 'quiet pruse', onclick: use }, 'Use this answer')),
-      h('div', { class: 'row', style: 'margin-top:8px' },
-        h('button', { type: 'button', class: 'ghost small', onclick: async () => { const how = await sendToGemini(batch.prompt, R.title.replace(/^\S+\s/, '')); if (how !== 'shared') toast(how.includes('copied') ? 'List copied ✓ Paste it in Gemini' : 'Could not send or copy', 2500); } }, 'Send to Gemini again'),
+      h('div', { class: 'row', style: 'margin-top:var(--sp-8)' },
+        h('button', { type: 'button', class: 'ghost small', onclick: async () => { const how = await sendToGemini(batch.prompt, R.title.replace(/^\S+\s/, '')); if (how !== 'shared') toast(how.includes('copied') ? 'List copied ✓ Paste it in Gemini' : 'Could not send or copy', 2500, how.includes('copied') ? 'ok' : 'bad'); } }, 'Send to Gemini again'),
         h('button', { type: 'button', class: 'ghost small', onclick: async () => { await meta.set(`${K}Batch`, null); route(); } }, 'Cancel')));
     return card;
   }
@@ -1001,9 +1001,9 @@ async function roundCard(kind, live, stillNeeded, ref) {
       const log = await store.create('ai_log', { ai_tool: 'gemini_or_claude_app (copy-paste)', prompt_version: R.version(), input_photo_ids: '', processed_at: store.nowIso() });
       await meta.set(`${K}Batch`, { logId: log.ai_log_id, ids: go.map(m => m.model_id), prompt });
       const how = await sendToGemini(prompt, R.title.replace(/^\S+\s/, ''));
-      toast({ shared: 'Sent ✓ When Gemini answers, copy its reply and come back here', 'cancelled-copied': 'Not sent. The list is copied: paste it in Gemini', cancelled: 'Not sent: tap "Send to Gemini again"', copied: 'List copied ✓ Open Gemini, paste it, then copy its reply back here', failed: 'Could not send or copy: tap "Send to Gemini again"' }[how], 4500); route();
+      toast({ shared: 'Sent ✓ When Gemini answers, copy its reply and come back here', 'cancelled-copied': 'Not sent. The list is copied: paste it in Gemini', cancelled: 'Not sent: tap "Send to Gemini again"', copied: 'List copied ✓ Open Gemini, paste it, then copy its reply back here', failed: 'Could not send or copy: tap "Send to Gemini again"' }[how], 4500, { shared: 'ok', copied: 'ok', 'cancelled-copied': 'warn', cancelled: 'warn', failed: 'bad' }[how] || 'ok'); route();
     } }, `Send the list to Gemini (${plural(Math.min(PRICE_BATCH, need.length), 'car', 'cars')})`) : null,
-    askedLeft.length ? h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: async () => { const a = { ...(await meta.get(`${K}Asked`, {})) }; for (const m of askedLeft) delete a[m.model_id]; await meta.set(`${K}Asked`, a); toast(`${plural(askedLeft.length, 'car', 'cars')} can be asked again`); route(); } }, R.againText(askedLeft.length)) : null);
+    askedLeft.length ? h('button', { type: 'button', class: 'ghost small', style: 'margin-top:var(--sp-8)', onclick: async () => { const a = { ...(await meta.get(`${K}Asked`, {})) }; for (const m of askedLeft) delete a[m.model_id]; await meta.set(`${K}Asked`, a); toast(`${plural(askedLeft.length, 'car', 'cars')} can be asked again`); route(); } }, R.againText(askedLeft.length)) : null);
   return card;
 }
 
@@ -1023,8 +1023,8 @@ async function renderTypical(v) {
   v.append(h('div', { class: 'card reptotal' },
     h('div', { class: 'big' }, T.covered ? rupees(T.sum) : '—'),
     h('div', {}, `Covers ${T.covered} of ${plural(T.total, 'car', 'cars')}`),
-    T.fromShop ? h('div', { class: 'small', style: 'margin-top:4px' }, `${plural(T.fromShop, 'car uses', 'cars use')} a shop price found online; the rest use your typical prices.`) : null,
-    h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'What it would roughly cost to buy these cars again at your typical shop prices. Your own estimate: not what you paid, not MRP, not market value. Groups without a price are left out, never counted as ₹0.')));
+    T.fromShop ? h('div', { class: 'small', style: 'margin-top:var(--sp-4)' }, `${plural(T.fromShop, 'car uses', 'cars use')} a shop price found online; the rest use your typical prices.`) : null,
+    h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, 'What it would roughly cost to buy these cars again at your typical shop prices. Your own estimate: not what you paid, not MRP, not market value. Groups without a price are left out, never counted as ₹0.')));
   v.append(await roundCard('shop', st.modelById, (m) => !st.shop.has(m.model_id), st.ref));
   const groups = ownedGroups(st.copies, st.modelById);
   const inputs = groups.map(g => {
@@ -1033,7 +1033,7 @@ async function renderTypical(v) {
     return { g, inp, cur };
   });
   v.append(h('div', { class: 'card typlist' }, h('h3', {}, 'Typical shop price, per brand and scale'),
-    h('p', { class: 'muted small', style: 'margin:0 0 8px' }, 'Type what one new car of each kind usually costs you. Leave empty to skip a group.'),
+    h('p', { class: 'muted small', style: 'margin:0 0 var(--sp-8)' }, 'Type what one new car of each kind usually costs you. Leave empty to skip a group.'),
     ...inputs.map(({ g, inp }) => {
       const sub = st.map.has(g.key) ? `${g.n} × ${rupees(st.map.get(g.key))} = ${rupees(g.n * st.map.get(g.key))}` : plural(g.n, 'car', 'cars');
       return h('div', { class: 'typrow' }, h('div', { class: 'typtx' }, h('b', {}, `${brandName[g.brand_id] || 'Brand not set'} · ${scaleLabel[g.scale_id] || 'scale not set'}`), h('span', { class: 'muted small' }, sub)), h('span', { class: 'typcur' }, '₹'), inp);
@@ -1109,8 +1109,8 @@ async function renderMrp(v) {
   v.append(h('div', { class: 'card mrptotal' },
     h('div', { class: 'big' }, mt.known ? rupees(mt.sum) : '—'),
     h('div', {}, `MRP known for ${mt.known} of ${plural(mt.total, 'car', 'cars')}`),
-    h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'The price printed on the India import sticker. It is not what you paid and not what a car is worth today. Cars without a sticker are left out, never counted as ₹0.'),
-    boxRows.length ? h('div', { class: 'checklist', style: 'margin-top:10px' }, boxRows.map(([k, cs]) => { const t = mrpTotals(cs); return h('div', { class: 'checkrow mrpbox' }, h('span', {}, k), h('b', {}, t.known ? rupees(t.sum) : '—'), h('span', { class: 'muted small' }, `${t.known} of ${cs.length}`)); })) : null));
+    h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, 'The price printed on the India import sticker. It is not what you paid and not what a car is worth today. Cars without a sticker are left out, never counted as ₹0.'),
+    boxRows.length ? h('div', { class: 'checklist', style: 'margin-top:var(--sp-12)' }, boxRows.map(([k, cs]) => { const t = mrpTotals(cs); return h('div', { class: 'checkrow mrpbox' }, h('span', {}, k), h('b', {}, t.known ? rupees(t.sum) : '—'), h('span', { class: 'muted small' }, `${t.known} of ${cs.length}`)); })) : null));
 
   const card = h('div', { class: 'card aicard mrpround' }, h('h3', {}, 'Read the stickers with Gemini'));
   v.append(card);
@@ -1147,7 +1147,7 @@ async function renderMrp(v) {
     } }, 'Save ticked MRPs');
     put(card, h('p', { class: 'muted small' }, 'Compare each amount with the sticker (tap a car on its page to see the photos). Fix or untick anything unsure. Unticked cars are not saved and are not asked again unless you choose "Ask again".'),
       ...rows.map(r => r.el), save,
-      h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: async () => { await meta.set('mrpSuggest', {}); route(); } }, 'Discard all'));
+      h('button', { type: 'button', class: 'ghost small', style: 'margin-top:var(--sp-8)', onclick: async () => { await meta.set('mrpSuggest', {}); route(); } }, 'Discard all'));
     return;
   }
   if (st.batch) {
@@ -1163,11 +1163,11 @@ async function renderMrp(v) {
       toast(`MRP read for ${read} of ${plural(st.batch.ids.length, 'car', 'cars')}: check them`, 3500); route(); autoSyncSoon();
     };
     put(card, h('p', { class: 'muted' }, `Paste Gemini's reply for ${plural(st.batch.ids.length, 'car', 'cars')} here.`), ta,
-      h('div', { class: 'row', style: 'margin-top:8px' },
+      h('div', { class: 'row', style: 'margin-top:var(--sp-8)' },
         h('button', { type: 'button', onclick: async () => { try { ta.value = await navigator.clipboard.readText(); } catch { toast('Long-press the box above and choose Paste', 3500, 'warn'); return; } if (ta.value.trim()) use(); else toast('Nothing copied yet', 2500, 'warn'); } }, 'Paste & use'),
         h('button', { type: 'button', class: 'quiet mrpuseans', onclick: use }, 'Use this answer')),
-      h('div', { class: 'row', style: 'margin-top:8px' },
-        h('button', { type: 'button', class: 'ghost small', onclick: async () => { toast(await copyText(st.batch.prompt) ? 'Instructions copied ✓' : 'Could not copy', 2500); } }, 'Copy the instructions again'),
+      h('div', { class: 'row', style: 'margin-top:var(--sp-8)' },
+        h('button', { type: 'button', class: 'ghost small', onclick: async () => { { const ok = await copyText(st.batch.prompt); toast(ok ? 'Instructions copied ✓' : 'Could not copy', 2500, ok ? 'ok' : 'bad'); } } }, 'Copy the instructions again'),
         h('button', { type: 'button', class: 'ghost small', onclick: async () => { await meta.set('mrpBatch', null); route(); } }, 'Cancel')));
     return;
   }
@@ -1181,16 +1181,16 @@ async function renderMrp(v) {
         const copied = await copyText(mrpPrep.prompt);
         try { if (canFiles) await navigator.share({ files: mrpPrep.files, text: mrpPrep.prompt, title: 'MRP stickers' }); else throw new Error('no-file-share'); }
         catch (e) {
-          if (e.name === 'AbortError') { toast('Share cancelled'); return; }
+          if (e.name === 'AbortError') { toast('Share cancelled', 1800, 'warn'); return; }
           toast(copied ? 'This phone can\'t share photos from here. Instructions copied; download the pictures below.' : 'Sharing isn\'t available here.', 5000, 'warn');
-          put(card, h('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' }, mrpPrep.files.map(f => h('a', { class: 'btn quiet small', href: URL.createObjectURL(f), download: f.name }, f.name))));
+          put(card, h('div', { class: 'row', style: 'margin-top:var(--sp-8);flex-wrap:wrap' }, mrpPrep.files.map(f => h('a', { class: 'btn quiet small', href: URL.createObjectURL(f), download: f.name }, f.name))));
           return;
         }
         const log = await store.create('ai_log', { ai_tool: 'gemini_or_claude_app (copy-paste)', prompt_version: MRP_PROMPT_VERSION, input_photo_ids: JSON.stringify(mrpPrep.photoIds), processed_at: store.nowIso() });
         await meta.set('mrpBatch', { logId: log.ai_log_id, ids: mrpPrep.ids, prompt: mrpPrep.prompt });
         mrpPrep = null; toast(copied ? 'Shared ✓ If the instructions are missing in Gemini, paste them (already copied).' : 'Shared', 4000); route();
       } }, canFiles ? 'Share to Gemini or Claude' : 'Copy instructions and get the pictures'),
-      h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: () => { mrpPrep = null; route(); } }, 'Cancel'));
+      h('button', { type: 'button', class: 'ghost small', style: 'margin-top:var(--sp-8)', onclick: () => { mrpPrep = null; route(); } }, 'Cancel'));
     return;
   }
   put(card, h('p', { class: 'muted small' }, need.length
@@ -1202,8 +1202,8 @@ async function renderMrp(v) {
       if (!mrpPrep.ids.length) { mrpPrep = null; toast('No photos found on this phone or in Drive for these cars', 3500, 'warn'); }
       route();
     } }, `Prepare the next ${Math.min(MRP_BATCH, need.length)} cars`) : null,
-    askedNone.length ? h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: async () => { const a = { ...(await meta.get('mrpAsked', {})) }; for (const m of askedNone) delete a[m.model_id]; await meta.set('mrpAsked', a); toast(`${plural(askedNone.length, 'car', 'cars')} can be asked again`); route(); } }, `Ask again for ${plural(askedNone.length, 'car', 'cars')} with no MRP read`) : null,
-    h('p', { class: 'muted small', style: 'margin:10px 0 0' }, 'Tip when shooting: keep the sticker sharp and free of glare. If you take a Code close-up, keep the sticker inside its frame too.'));
+    askedNone.length ? h('button', { type: 'button', class: 'ghost small', style: 'margin-top:var(--sp-8)', onclick: async () => { const a = { ...(await meta.get('mrpAsked', {})) }; for (const m of askedNone) delete a[m.model_id]; await meta.set('mrpAsked', a); toast(`${plural(askedNone.length, 'car', 'cars')} can be asked again`); route(); } }, `Ask again for ${plural(askedNone.length, 'car', 'cars')} with no MRP read`) : null,
+    h('p', { class: 'muted small', style: 'margin:var(--sp-12) 0 0' }, 'Tip when shooting: keep the sticker sharp and free of glare. If you take a Code close-up, keep the sticker inside its frame too.'));
 }
 
 async function renderDash(v) {
@@ -1267,11 +1267,11 @@ async function renderDash(v) {
     else if (key === 'sync') goGarage('pending');
     else if (key.startsWith('gap:')) goGarage(key.slice(4));
   };
-  v.append(h('div', { class: 'card quests nextup' }, h('h3', { style: 'margin:0 0 4px' }, 'Next up'),
+  v.append(h('div', { class: 'card quests nextup' }, h('h3', { style: 'margin:0 0 var(--sp-4)' }, 'Next up'),
     acts.length ? acts.map(q => h('button', { type: 'button', class: 'quest', 'data-act': q.key, onclick: () => goAct(q.key) },
       h('span', { class: 'qcheck', 'aria-hidden': 'true' }, ''), h('span', { class: 'qtx' }, h('b', {}, q.title), h('span', { class: 'muted small' }, q.sub)),
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')))
-      : h('p', { class: 'muted', style: 'margin:4px 0 0' }, 'All caught up ✓')));
+      : h('p', { class: 'muted', style: 'margin:var(--sp-4) 0 0' }, 'All caught up ✓')));
 
   // To do: one list, one row per kind of problem; Data health is the score at the top
   {
@@ -1302,7 +1302,7 @@ async function renderDash(v) {
           h('span', { class: 'muted small' }, `${hs.complete} of ${plural(hs.total, 'car has', 'cars have')} everything · ${parts.length} things checked per car`))),
       rows.length ? h('div', { class: 'checklist' }, rows.map(([k, label, n, go]) => h('button', { type: 'button', class: 'checkrow', 'data-todo': k, onclick: go || (() => goGarage(k)) },
         h('span', {}, label), h('b', {}, n.toLocaleString('en-IN')), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))))
-        : h('p', { class: 'muted', style: 'margin:8px 0 0' }, 'Nothing to do ✓ Every car has everything.'),
+        : h('p', { class: 'muted', style: 'margin:var(--sp-8) 0 0' }, 'Nothing to do ✓ Every car has everything.'),
       h('a', { href: '#/review', class: `navlink reviewlink${reviewList.length ? ' has' : ''}` }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, reviewList.length ? '🔎' : '✓'),
         h('span', { class: 'wl-tx' }, h('b', {}, 'Needs review'), h('span', { class: 'muted small' }, reviewList.length ? `${plural(reviewList.length, 'decision', 'decisions')} only you can make` : 'No decisions waiting for you')),
         reviewList.length ? h('span', { class: 'g-count' }, String(reviewList.length)) : null, h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))));
@@ -1336,8 +1336,8 @@ async function renderDash(v) {
   // Nothing money-related recorded yet → one line instead of six blanks (UR-0.1 S3, B 27 Nov: "123")
   if (!priced.length && !T.costKnown && !T.soldN && !T.repairs && !T.gifted) sec('money', 'Purchases', h('div', { class: 'card purchases' },
     h('div', { class: 'row', style: 'align-items:baseline' }, h('h3', { style: 'margin:0' }, 'Purchases'), h('span', { class: 'muted small' }, `no prices yet · ${plural(copies.length, 'car', 'cars')}`)),
-    h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Tap "🛍 Just bought?" when you photograph a new car, or add a price on a car page under its copy. Unknown prices are never counted as ₹0.'),
-    h('div', { class: 'row', style: 'gap:8px;justify-content:flex-start;margin-top:8px' }, h('a', { href: '#/order', class: 'btnlink small' }, '📦 Split an order\'s shipping'))));
+    h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, 'Tap "🛍 Just bought?" when you photograph a new car, or add a price on a car page under its copy. Unknown prices are never counted as ₹0.'),
+    h('div', { class: 'row', style: 'gap:var(--sp-8);justify-content:flex-start;margin-top:var(--sp-8)' }, h('a', { href: '#/order', class: 'btnlink small' }, '📦 Split an order\'s shipping'))));
   else sec('money', 'Purchases', h('div', { class: 'card purchases' }, h('h3', {}, 'Purchases'),
     h('div', { class: 'pgrid' },
       h('div', {}, h('div', { class: 'muted small' }, 'This month'), h('b', {}, thisMonth.length ? money(tmPriced.reduce((a, i) => a + Number(i.purchase_price), 0)) : '—'),
@@ -1345,14 +1345,14 @@ async function renderDash(v) {
       h('div', {}, h('div', { class: 'muted small' }, 'All prices known'), h('b', {}, priced.length ? money(priced.reduce((a, i) => a + Number(i.purchase_price), 0)) : '—'),
         h('div', { class: 'muted small' }, `price known for ${priced.length} of ${plural(copies.length, 'car', 'cars')}`))),
     (() => { // s1-0.48.0: cost incl. shipping − refunds, repairs, sold — each with coverage
-      return h('div', { class: 'pgrid', style: 'margin-top:10px' },
+      return h('div', { class: 'pgrid', style: 'margin-top:var(--sp-12)' },
         h('div', {}, h('div', { class: 'muted small' }, 'Cost incl. shipping, less refunds'), h('b', {}, T.costKnown ? rupees(T.cost) : '—'), h('div', { class: 'muted small' }, `known for ${T.costKnown} of ${plural(T.ownedN, 'car', 'cars')} owned`)),
         h('div', {}, h('div', { class: 'muted small' }, 'Sold'), h('b', {}, T.soldN ? rupees(T.proceeds) : '—'), h('div', { class: 'muted small' }, T.soldN ? `${plural(T.soldN, 'car', 'cars')} · ${T.gainKnown ? `${T.gain >= 0 ? 'gain' : 'loss'} ${rupees(Math.abs(T.gain))} on ${T.gainKnown}` : 'gain not computable'}` : 'nothing sold')),
         T.repairs ? h('div', {}, h('div', { class: 'muted small' }, 'Repairs / extras'), h('b', {}, rupees(T.repairs)), h('div', { class: 'muted small' }, 'shown apart')) : null,
         T.gifted ? h('div', {}, h('div', { class: 'muted small' }, 'Given away'), h('b', {}, String(T.gifted)), h('div', { class: 'muted small' }, 'no proceeds')) : null);
     })(),
-    h('div', { class: 'row', style: 'gap:8px;justify-content:flex-start;flex-wrap:wrap;margin-top:10px' }, h('a', { href: '#/order', class: 'btnlink small' }, '📦 Split an order\'s shipping')),
-    h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'Add a purchase: tap "🛍 Just bought?" when you photograph a new car. Sold, gifts, refunds and repairs: on the car page, under each copy. Unknown prices are left out, never counted as ₹0.')));
+    h('div', { class: 'row', style: 'gap:var(--sp-8);justify-content:flex-start;flex-wrap:wrap;margin-top:var(--sp-12)' }, h('a', { href: '#/order', class: 'btnlink small' }, '📦 Split an order\'s shipping')),
+    h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, 'Add a purchase: tap "🛍 Just bought?" when you photograph a new car. Sold, gifts, refunds and repairs: on the car page, under each copy. Unknown prices are left out, never counted as ₹0.')));
 
   // Replacement value (s1-0.88.0): B's typical shop prices per brand + scale
   { const rs = await replacementState(); const rt = replacementTotals(rs.copies, rs.modelById, rs.map, rs.shop);
@@ -1382,7 +1382,7 @@ async function renderDash(v) {
   const boxes = boxes0.sort((a, b) => (parseInt(a[0].replace(/\D/g, ''), 10) || 0) - (parseInt(b[0].replace(/\D/g, ''), 10) || 0));
   const names = await boxNames();
   const noBox = copies.filter(i => !i.storage_location).length;
-  sec('boxes', 'Storage boxes, packing and box journey', h('div', { class: 'card' }, h('h3', {}, 'Storage boxes · tap to open'), boxes.length > 3 ? h('p', { class: 'muted small', style: 'margin:-4px 0 6px' }, `${plural(boxes.length, 'box', 'boxes')} · swipe for more`) : null,
+  sec('boxes', 'Storage boxes, packing and box journey', h('div', { class: 'card' }, h('h3', {}, 'Storage boxes · tap to open'), boxes.length > 3 ? h('p', { class: 'muted small', style: 'margin:-4px 0 var(--sp-8)' }, `${plural(boxes.length, 'box', 'boxes')} · swipe for more`) : null,
     shelfEl(boxes, names, (k) => goGarage('all', k), { scroll: true, colours: await boxCarColours(), onNew: async () => { if (!(await emptyBoxLabels()).length) return goGarage('all', await newBox()); newBoxChoice = true; goGarage('all', ''); } }),
     (() => { // packing progress (D30)
       const used = boxes.filter(([, n]) => n > 0);
@@ -1468,7 +1468,7 @@ async function insightCards(v, { active, copies, byId, photos, brandName, goGara
     const missing = active.length - g.total;
     v.append(h('div', { class: 'card' }, h('h3', {}, g.unit === 'day' ? 'Cars added per day' : 'Cars added per month'),
       columnChart(g.points),
-      h('p', { class: 'muted small', style: 'margin:8px 0 0' }, `Busiest ${g.unit}: ${best.label}, ${plural(best.n, 'car', 'cars')}. From when each car was first photographed${missing > 0 ? ` · ${plural(missing, 'car has', 'cars have')} no photo time` : ''}.`)));
+      h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, `Busiest ${g.unit}: ${best.label}, ${plural(best.n, 'car', 'cars')}. From when each car was first photographed${missing > 0 ? ` · ${plural(missing, 'car has', 'cars have')} no photo time` : ''}.`)));
   }
 
   // By colour (saved colours only)
@@ -1476,7 +1476,7 @@ async function insightCards(v, { active, copies, byId, photos, brandName, goGara
   const withColour = colours.reduce((a, [, n]) => a + n, 0);
   if (withColour) v.append(h('div', { class: 'card' }, h('h3', {}, 'By colour'),
     barList(topN(colours.map(([k, n]) => [familyLabel(k) || k, n, k, familySwatch(k)]), 8), { onTap: () => goGarage('colour') }),
-    h('p', { class: 'muted small', style: 'margin:8px 0 0' }, `Colour saved for ${withColour} of ${plural(N, 'car', 'cars')}.`)));
+    h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, `Colour saved for ${withColour} of ${plural(N, 'car', 'cars')}.`)));
 
   // Car notes: what kind, and who checked them
   const noted = active.filter(r => r.data.car_note && r.data.car_note_source !== 'hidden').map(r => r.data);
@@ -1484,7 +1484,7 @@ async function insightCards(v, { active, copies, byId, photos, brandName, goGara
     const kinds = tallyBy(noted, m => noteParts(m.car_note).label);
     const mine = noted.filter(m => m.car_note_source === 'you').length;
     v.append(h('div', { class: 'card' }, h('h3', {}, 'Car notes'), barList(kinds),
-      h('p', { class: 'muted small', style: 'margin:8px 0 0' }, `${plural(noted.length, 'car has', 'cars have')} a note, of ${active.length} · ${mine} written or edited by you, ${noted.length - mine} from Gemini.`)));
+      h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, `${plural(noted.length, 'car has', 'cars have')} a note, of ${active.length} · ${mine} written or edited by you, ${noted.length - mine} from Gemini.`)));
   }
 
   // By product line (s1-0.47.0; only when lines are set)
@@ -1493,14 +1493,14 @@ async function insightCards(v, { active, copies, byId, photos, brandName, goGara
   const withLine = byLine.reduce((a, [, n]) => a + n, 0);
   if (withLine) v.append(h('div', { class: 'card' }, h('h3', {}, 'By product line'),
     barList(topN(byLine, 8), { onTap: () => goGarage('line') }),
-    h('p', { class: 'muted small', style: 'margin:8px 0 0' }, `Line set for ${withLine} of ${plural(N, 'car', 'cars')}.`)));
+    h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, `Line set for ${withLine} of ${plural(N, 'car', 'cars')}.`)));
 
   // By model year (only when some years are saved)
   const decades = tallyBy(copies, i => decadeOf(modelOf(i).release_year));
   const withYear = decades.reduce((a, [, n]) => a + n, 0);
   if (withYear) v.append(h('div', { class: 'card' }, h('h3', {}, 'By model year'),
     barList(decades.sort((a, b) => a[0].localeCompare(b[0]))),
-    h('p', { class: 'muted small', style: 'margin:8px 0 0' }, `Year saved for ${withYear} of ${plural(N, 'car', 'cars')}.`)));
+    h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, `Year saved for ${withYear} of ${plural(N, 'car', 'cars')}.`)));
 }
 
 // =====================================================================
@@ -1522,7 +1522,7 @@ async function renderWish(v) {
 
   v.append(h('div', { class: 'row' }, h('h2', {}, 'Wishlist'), h('div', { class: 'muted' }, plural(wanted.length, 'car wanted', 'cars wanted'))));
   const priced = wanted.filter(w => priceNum(w.target_price) != null);
-  if (wanted.length) v.append(h('p', { class: 'muted small', style: 'margin:0 2px 10px' }, priced.length ? `Target prices add up to ${money(priced.reduce((a, w) => a + priceNum(w.target_price), 0))} · price set for ${priced.length} of ${wanted.length}` : 'No target prices set yet.'));
+  if (wanted.length) v.append(h('p', { class: 'muted small', style: 'margin:0 var(--sp-4) var(--sp-12)' }, priced.length ? `Target prices add up to ${money(priced.reduce((a, w) => a + priceNum(w.target_price), 0))} · price set for ${priced.length} of ${wanted.length}` : 'No target prices set yet.'));
 
   const form = (w) => {
     const f = { name: h('input', { type: 'text', placeholder: 'e.g. Nissan Skyline GT-R R34 V-Spec', value: w?.object_name || '', 'aria-label': 'Car name' }),
@@ -1534,7 +1534,7 @@ async function renderWish(v) {
       notes: h('textarea', { rows: 2, placeholder: 'Notes (optional): colour, shop, who has it…', 'aria-label': 'Notes' }, w?.notes || '') };
     let prio = w?.priority || 'medium';
     const prioRow = h('div', { class: 'chips', role: 'radiogroup', 'aria-label': 'Priority' });
-    const drawPrio = () => prioRow.replaceChildren(h('span', { class: 'muted small', style: 'align-self:center;margin-right:4px' }, 'Priority'),
+    const drawPrio = () => prioRow.replaceChildren(h('span', { class: 'muted small', style: 'align-self:center;margin-right:var(--sp-4)' }, 'Priority'),
       ...PRIORITIES.map(([k, label]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(prio === k), class: `chip ${prio === k ? 'on' : ''}`, onclick: () => { prio = k; drawPrio(); } }, label)));
     drawPrio();
     const save = async () => {
@@ -1551,7 +1551,7 @@ async function renderWish(v) {
     };
     return h('div', { class: 'card wishform' }, h('h3', {}, w ? 'Edit' : 'Add a car you want'), f.name,
       h('div', { class: 'grid2' }, f.brand, f.scale), h('div', { class: 'grid2' }, f.code, f.price), prioRow, f.url, f.notes,
-      h('div', { class: 'row', style: 'gap:8px;justify-content:flex-end' }, h('button', { type: 'button', class: 'quiet', onclick: () => { wishEdit = null; route(); } }, 'Cancel'), h('button', { type: 'button', class: 'primary', onclick: save }, w ? 'Save' : 'Add to wishlist')));
+      h('div', { class: 'row', style: 'gap:var(--sp-8);justify-content:flex-end' }, h('button', { type: 'button', class: 'quiet', onclick: () => { wishEdit = null; route(); } }, 'Cancel'), h('button', { type: 'button', class: 'primary', onclick: save }, w ? 'Save' : 'Add to wishlist')));
   };
 
   if (wishEdit === 'new') v.append(form(null));
@@ -1566,13 +1566,13 @@ async function renderWish(v) {
     const matches = st === 'wanted' ? ownedMatches(w, owned) : [];
     const pr = PRIORITIES.find(p => p[0] === w.priority);
     return h('div', { class: `card wish ${st}` },
-      h('div', { class: 'row', style: 'align-items:flex-start;gap:8px' },
+      h('div', { class: 'row', style: 'align-items:flex-start;gap:var(--sp-8)' },
         h('div', { style: 'flex:1;min-width:0' }, h('b', { class: 'wname' }, w.object_name || '(no name)'), facts ? h('div', { class: 'muted small' }, facts) : null),
         st === 'wanted' && pr ? h('span', { class: `prio p-${pr[0]}` }, pr[1]) : h('span', { class: 'prio' }, st === 'got' ? 'Got it ✓' : 'Dropped')),
-      priceNum(w.target_price) != null || url ? h('div', { class: 'row small', style: 'gap:12px;justify-content:flex-start;margin-top:6px' },
+      priceNum(w.target_price) != null || url ? h('div', { class: 'row small', style: 'gap:var(--sp-12);justify-content:flex-start;margin-top:var(--sp-8)' },
         priceNum(w.target_price) != null ? h('span', {}, 'Target ', h('b', {}, money(priceNum(w.target_price)))) : null,
         url ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, `Open link ↗`) : null) : null,
-      w.notes ? h('p', { class: 'small', style: 'margin:6px 0 0;white-space:pre-wrap' }, w.notes) : null,
+      w.notes ? h('p', { class: 'small', style: 'margin:var(--sp-8) 0 0;white-space:pre-wrap' }, w.notes) : null,
       matches.length ? h('div', { class: 'banner warn wmatch' }, h('b', {}, matches[0].reason === 'code' ? 'You already have this code' : 'You may already have this'), ' · ',
         ...matches.slice(0, 3).flatMap((x, i) => [i ? ', ' : '', h('a', { href: `#/item/${encodeURIComponent(x.model.model_id)}` }, x.model.display_name || x.model.product_code || 'a car')]),
         matches.length > 3 ? ` and ${matches.length - 3} more` : '') : null,
@@ -1582,12 +1582,12 @@ async function renderWish(v) {
         st === 'wanted' ? h('button', { type: 'button', class: 'small quiet', onclick: () => setStatus(w, 'dropped', 'Moved to Got / dropped') }, 'Not any more') :
           h('button', { type: 'button', class: 'small quiet', onclick: async () => { if (!confirm(`Remove "${w.object_name}" from the wishlist?`)) return; await store.archive('wishlist', w.wishlist_id); toast('Removed'); autoSyncSoon(); route(); } }, 'Remove')));
   };
-  if (!all.length && wishEdit !== 'new') v.append(h('p', { class: 'muted', style: 'margin-top:14px' }, 'Nothing here yet. Add a car you\'re hunting for: if you already own one like it, the app tells you.'));
+  if (!all.length && wishEdit !== 'new') v.append(h('p', { class: 'muted', style: 'margin-top:var(--sp-16)' }, 'Nothing here yet. Add a car you\'re hunting for: if you already own one like it, the app tells you.'));
   for (const g of [['high', 'High priority'], ['medium', 'Medium'], ['low', 'Low']]) {
     const items = wanted.filter(w => (w.priority || 'medium') === g[0]);
     if (items.length) v.append(h('div', { class: 'ghead' }, h('span', { class: 'g-name' }, g[1]), h('span', { class: 'g-count' }, String(items.length))), ...items.map(card));
   }
-  if (done.length) v.append(h('details', { class: 'more', style: 'margin-top:14px' }, h('summary', {}, `Got / dropped · ${done.length}`), ...done.map(card)));
+  if (done.length) v.append(h('details', { class: 'more', style: 'margin-top:var(--sp-16)' }, h('summary', {}, `Got / dropped · ${done.length}`), ...done.map(card)));
   if (wishEdit && wishEdit !== 'new') setTimeout(() => v.querySelector('.wishform')?.scrollIntoView({ block: 'center' }), 0);
 }
 
@@ -1620,8 +1620,8 @@ async function renderReview(v) {
   const { items, live, ref, dismissed } = await reviewItems();
   v.append(h('a', { href: '#/dash', class: 'back' }, '← Dashboard'));
   v.append(h('div', { class: 'row' }, h('h2', {}, 'Needs review'), h('div', { class: 'muted' }, items.length ? plural(items.length, 'thing', 'things') : '')));
-  v.append(h('p', { class: 'muted small', style: 'margin:0 2px 12px' }, 'Things the app isn\'t sure about, so it won\'t guess. Nothing changes until you tap.'));
-  if (!items.length) { v.append(h('div', { class: 'card' }, h('p', { style: 'margin:0' }, 'Nothing needs review ✓'), Object.keys(dismissed).length ? h('p', { class: 'muted small', style: 'margin:6px 0 0' }, `${plural(Object.keys(dismissed).length, 'item', 'items')} marked "Not a problem".`) : null)); return; }
+  v.append(h('p', { class: 'muted small', style: 'margin:0 var(--sp-4) var(--sp-12)' }, 'Things the app isn\'t sure about, so it won\'t guess. Nothing changes until you tap.'));
+  if (!items.length) { v.append(h('div', { class: 'card' }, h('p', { style: 'margin:0' }, 'Nothing needs review ✓'), Object.keys(dismissed).length ? h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, `${plural(Object.keys(dismissed).length, 'item', 'items')} marked "Not a problem".`) : null)); return; }
   const dismiss = async (key) => { const d = { ...(await meta.get('reviewDismissed', {})) }; d[key] = new Date().toISOString(); await meta.set('reviewDismissed', d); toast('Marked "Not a problem"'); route(); };
   const openCar = (mid) => { location.hash = `#/item/${encodeURIComponent(mid)}`; };
   const ICON = { brand: '🏷', dupe: '⧉', alike: '≈', unsure: '?', shape: '⚠' };
@@ -1645,9 +1645,9 @@ async function renderReview(v) {
         h('button', { type: 'button', class: 'small quiet', onclick: () => dismiss(it.key) }, it.kind === 'shape' ? 'The code is right' : 'Not a problem'));
     }
     v.append(h('div', { class: `card review r-${it.kind}` },
-      h('div', { class: 'row', style: 'align-items:flex-start;gap:10px;justify-content:flex-start' }, h('span', { class: 'rv-ic', 'aria-hidden': 'true' }, ICON[it.kind]),
+      h('div', { class: 'row', style: 'align-items:flex-start;gap:var(--sp-12);justify-content:flex-start' }, h('span', { class: 'rv-ic', 'aria-hidden': 'true' }, ICON[it.kind]),
         h('div', { style: 'flex:1;min-width:0' }, h('b', {}, it.title), h('div', { class: 'muted small' }, it.detail))),
-      h('div', { class: 'row', style: 'gap:8px;justify-content:flex-start;flex-wrap:wrap;margin-top:10px' }, acts)));
+      h('div', { class: 'row', style: 'gap:var(--sp-8);justify-content:flex-start;flex-wrap:wrap;margin-top:var(--sp-12)' }, acts)));
   }
 }
 
@@ -1657,11 +1657,11 @@ async function renderReview(v) {
 const rupees = (n) => (n == null ? 'not computable' : `${n < 0 ? '−' : ''}₹${Math.abs(Math.round(n)).toLocaleString('en-IN')}`);
 function moneyBlock(c, txs) {
   const m = copyMoney(c, txs);
-  const box = h('div', { class: 'moneyblk' }, h('div', { class: 'muted small', style: 'font-weight:600;margin:14px 0 4px' }, 'Money and history'));
+  const box = h('div', { class: 'moneyblk' }, h('div', { class: 'muted small', style: 'font-weight:600;margin:var(--sp-16) 0 var(--sp-4)' }, 'Money and history'));
   const parts = [m.price == null ? 'Price unknown' : `Paid ${rupees(m.price)}`, m.extra ? `+ ${rupees(m.extra)} shipping/fees` : '', m.refunds ? `− ${rupees(m.refunds)} refund` : ''].filter(Boolean).join(' ');
   box.append(h('p', { class: 'small', style: 'margin:0' }, parts, m.price != null && (m.extra || m.refunds) ? h('b', {}, ` = ${rupees(m.tac)} cost`) : null));
-  if (m.expenses) box.append(h('p', { class: 'small', style: 'margin:2px 0 0' }, `Repairs / extras: ${rupees(m.expenses)} (shown apart; not part of the cost)`));
-  if (m.disposal && m.disposal.transaction_type !== 'GIFT_OUT') box.append(h('p', { class: 'small', style: 'margin:2px 0 0' }, `${eventLabel(m.disposal.transaction_type)}: ${rupees(m.proceeds)} after fees`, h('b', {}, m.gain == null ? ' · gain not computable' : ` · ${m.gain >= 0 ? 'gain' : 'loss'} ${rupees(Math.abs(m.gain))}`), m.gain == null ? null : h('span', { class: 'muted' }, ` (vs ${m.base})`)));
+  if (m.expenses) box.append(h('p', { class: 'small', style: 'margin:var(--sp-4) 0 0' }, `Repairs / extras: ${rupees(m.expenses)} (shown apart; not part of the cost)`));
+  if (m.disposal && m.disposal.transaction_type !== 'GIFT_OUT') box.append(h('p', { class: 'small', style: 'margin:var(--sp-4) 0 0' }, `${eventLabel(m.disposal.transaction_type)}: ${rupees(m.proceeds)} after fees`, h('b', {}, m.gain == null ? ' · gain not computable' : ` · ${m.gain >= 0 ? 'gain' : 'loss'} ${rupees(Math.abs(m.gain))}`), m.gain == null ? null : h('span', { class: 'muted' }, ` (vs ${m.base})`)));
   const list = txs.filter(t => !t.deleted_at).sort((a, b) => String(b.transaction_date).localeCompare(String(a.transaction_date)));
   for (const t of list) box.append(h('div', { class: 'txrow' }, h('span', {}, h('b', {}, eventLabel(t.transaction_type)), ` · ${t.transaction_date || 'date unknown'}`, moneyNum(t.amount) != null ? ` · ${rupees(moneyNum(t.amount))}` : '', t.counterparty ? ` · ${t.counterparty}` : '', t.notes ? h('span', { class: 'muted' }, ` · ${t.notes}`) : null),
     h('button', { type: 'button', class: 'quiet small', onclick: async () => {
@@ -1681,7 +1681,7 @@ function moneyBlock(c, txs) {
   const sync = () => { const e = EVENT_TYPES.find(x => x[0] === type.value); amt.hidden = !e[3]; amt.placeholder = e[3]; fees.hidden = type.value !== 'SALE';
     hint.textContent = e[2] ? `This copy will show as ${e[2]} and drop out of your owned counts. You can undo it.` : ''; };
   type.addEventListener('change', sync); sync();
-  form.append(type, date, amt, fees, who, note, hint, h('div', { class: 'row', style: 'gap:8px;justify-content:flex-end' },
+  form.append(type, date, amt, fees, who, note, hint, h('div', { class: 'row', style: 'gap:var(--sp-8);justify-content:flex-end' },
     h('button', { type: 'button', class: 'quiet', onclick: () => { form.hidden = true; addBtn.hidden = false; } }, 'Cancel'),
     h('button', { type: 'button', onclick: async () => {
       const e = EVENT_TYPES.find(x => x[0] === type.value);
@@ -1691,7 +1691,7 @@ function moneyBlock(c, txs) {
       await store.create('transactions', { inventory_id: c.inventory_id, transaction_type: e[0], transaction_date: date.value, amount: a ? String(moneyNum(a)) : '', currency: 'INR', fees: fees.value.trim() ? String(moneyNum(fees.value)) : '', counterparty: who.value.trim(), notes: note.value.trim() });
       if (e[2] && c.ownership_status !== e[2]) { await store.update('inventory', c.inventory_id, { ownership_status: e[2] }); await store.logChange('inventory', c.inventory_id, 'ownership_status', c.ownership_status, e[2], `event: ${e[1]}`); }
       autoSyncSoon(); toast(`${e[1]} saved ✓`); route(); } }, 'Save event')));
-  const addBtn = h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: () => { form.hidden = false; addBtn.hidden = true; } }, '＋ Sold, gift, refund, repair…');
+  const addBtn = h('button', { type: 'button', class: 'ghost small', style: 'margin-top:var(--sp-8)', onclick: () => { form.hidden = false; addBtn.hidden = true; } }, '＋ Sold, gift, refund, repair…');
   box.append(addBtn, form);
   return box;
 }
@@ -1702,7 +1702,7 @@ async function renderOrder(v) {
   const name = new Map(models.filter(m => !m.deleted_at).map(m => [m.model_id, m.display_name || m.product_code || 'Car with no name yet']));
   const cand = inventory.filter(i => i.ownership_status === 'Owned' && name.has(i.model_id)).sort((a, b) => String(b.purchase_date || '').localeCompare(String(a.purchase_date || '')) || String(b.created_at).localeCompare(String(a.created_at)));
   v.append(h('a', { href: '#/dash', class: 'back' }, '← Dashboard'), h('h2', {}, 'Split an order\'s shipping'),
-    h('p', { class: 'muted small', style: 'margin:0 2px 12px' }, 'One parcel, several cars: type the shipping and fees once, tick the cars, and each car gets its share (by price; equal if a price is missing). Prices are never changed.'));
+    h('p', { class: 'muted small', style: 'margin:0 var(--sp-4) var(--sp-12)' }, 'One parcel, several cars: type the shipping and fees once, tick the cars, and each car gets its share (by price; equal if a price is missing). Prices are never changed.'));
   const vendor = h('input', { placeholder: 'Shop / seller (optional)', 'aria-label': 'Vendor' });
   const odate = h('input', { type: 'date', value: todayIso(), 'aria-label': 'Order date' });
   const ship = h('input', { inputmode: 'decimal', placeholder: 'Shipping + fees for the whole order ₹', 'aria-label': 'Order shipping total' });
@@ -1718,10 +1718,10 @@ async function renderOrder(v) {
     preview.replaceChildren(sel.length && total != null ? h('div', { class: 'card' }, h('h3', {}, `${plural(sel.length, 'car', 'cars')} · ${rupees(total)}`),
       ...sel.map((i, k) => h('div', { class: 'txrow' }, h('span', {}, name.get(i.model_id), h('span', { class: 'muted small' }, ` · ${moneyNum(i.purchase_price) != null ? rupees(moneyNum(i.purchase_price)) : 'price unknown'}`)),
         h('input', { class: 'share', inputmode: 'decimal', value: String(used[k]), 'aria-label': `Share for ${name.get(i.model_id)}`, onchange: (e) => { manual.set(i.inventory_id, e.target.value); draw(); } }))),
-      Math.abs(sum - total) > 0.009 ? h('div', { class: 'banner warn', style: 'margin-top:8px' }, `Shares add up to ${rupees(sum)}, not ${rupees(total)}.`) : null,
+      Math.abs(sum - total) > 0.009 ? h('div', { class: 'banner warn', style: 'margin-top:var(--sp-8)' }, `Shares add up to ${rupees(sum)}, not ${rupees(total)}.`) : null,
       sel.some(i => moneyNum(i.purchase_price) == null) ? h('p', { class: 'muted small' }, 'A price is missing, so the split is equal.') : null,
       sel.some(i => i.order_id) ? h('p', { class: 'muted small' }, 'Some cars are already in an order: saving replaces their shipping share.') : null,
-      h('button', { type: 'button', class: 'wide', style: 'margin-top:10px', onclick: async () => {
+      h('button', { type: 'button', class: 'wide', style: 'margin-top:var(--sp-12)', onclick: async () => {
         const o = await store.create('orders', { vendor: vendor.value.trim(), order_date: odate.value, currency: 'INR', shipping_total: String(total), fees_total: '', notes: '' });
         for (const [k, i] of sel.entries()) { await store.update('inventory', i.inventory_id, { order_id: o.order_id, acquisition_costs: String(used[k]) }); await store.logChange('inventory', i.inventory_id, 'acquisition_costs', i.acquisition_costs || '', String(used[k]), `order ${o.order_id}`); }
         autoSyncSoon(); toast(`Order saved ✓ shipping split over ${plural(sel.length, 'car', 'cars')}`, 3000); location.hash = '#/dash'; } }, 'Save order')) : '');
@@ -1729,7 +1729,7 @@ async function renderOrder(v) {
   ship.addEventListener('input', () => { manual.clear(); draw(); });
   listEl.append(h('h3', {}, 'Which cars came in it?'), ...cand.slice(0, 80).map(i => h('label', { class: 'pickrow' }, h('input', { type: 'checkbox', onchange: (e) => { e.target.checked ? picked.add(i.inventory_id) : picked.delete(i.inventory_id); manual.clear(); draw(); } }),
     h('span', {}, name.get(i.model_id), h('span', { class: 'muted small' }, ` · ${[i.purchase_date, moneyNum(i.purchase_price) != null ? rupees(moneyNum(i.purchase_price)) : 'price unknown', i.storage_location].filter(Boolean).join(' · ')}`)))));
-  v.append(h('div', { class: 'card', style: 'display:grid;gap:8px' }, vendor, odate, ship), listEl, preview);
+  v.append(h('div', { class: 'card', style: 'display:grid;gap:var(--sp-8)' }, vendor, odate, ship), listEl, preview);
   if (orders.length) v.append(h('p', { class: 'muted small' }, `${plural(orders.filter(o => !o.deleted_at).length, 'order', 'orders')} saved so far.`));
 }
 
@@ -1754,15 +1754,15 @@ async function renderShare(v) {
   const { files, meta } = await sharedItems();
   v.append(h('a', { href: '#/', class: 'back' }, '← Garage'), h('h2', {}, 'Shared with Garage'));
   if (!meta || (!files.length && !meta.text && !meta.title)) {
-    v.append(h('div', { class: 'card' }, h('p', { style: 'margin:0' }, 'Nothing shared right now.'), h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'From WhatsApp or your gallery: tap Share → Garage. Photos of a box (front, then back) work best.')));
+    v.append(h('div', { class: 'card' }, h('p', { style: 'margin:0' }, 'Nothing shared right now.'), h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, 'From WhatsApp or your gallery: tap Share → Garage. Photos of a box (front, then back) work best.')));
     return;
   }
   const text = [meta.title, meta.text, meta.url].filter(Boolean).join(' ');
   const urls = files.map(f => URL.createObjectURL(f));
   v.append(h('div', { class: 'card' },
     files.length ? h('div', { class: 'sharegrid' }, urls.map(u => h('img', { src: u, alt: 'Shared photo' }))) : null,
-    text ? h('p', { class: 'small', style: 'margin:8px 0 0;white-space:pre-wrap;word-break:break-word' }, text.slice(0, 400)) : null,
-    h('p', { class: 'muted small', style: 'margin:8px 0 0' }, `${plural(files.length, 'photo', 'photos')}${text ? ' + text' : ''} · kept on this phone only`)));
+    text ? h('p', { class: 'small', style: 'margin:var(--sp-8) 0 0;white-space:pre-wrap;word-break:break-word' }, text.slice(0, 400)) : null,
+    h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, `${plural(files.length, 'photo', 'photos')}${text ? ' + text' : ''} · kept on this phone only`)));
   const res = h('div');
   v.append(h('div', { class: 'row sharebtns' },
     h('button', { type: 'button', onclick: async () => {
@@ -1782,7 +1782,7 @@ async function renderShare(v) {
         h('h3', {}, hits.length ? `✅ You have ${hits.length === 1 ? 'this' : `${hits.length} matches`}` : '❓ Not found by barcode or code'),
         ...hits.map(({ m, why }) => { const cs = owned.get(m.model_id) || []; return h('a', { class: 'txrow', href: `#/item/${encodeURIComponent(m.model_id)}` },
           h('span', {}, h('b', {}, m.display_name || m.product_code || 'Car with no name yet'), h('span', { class: 'muted small' }, ` · ${why} · ${cs.length ? `${plural(cs.length, 'copy', 'copies')} owned${cs[0].storage_location ? ` · ${cs[0].storage_location}` : ''}` : 'not owned now'}`)), h('span', { class: 'chev' }, '›')); }),
-        h('p', { class: 'muted small', style: 'margin:8px 0 0' }, [
+        h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, [
           `Read: ${bcs.length ? plural(bcs.length, 'barcode', 'barcodes') : 'no barcode'}${codes.length ? `, code ${codes.slice(0, 3).join(', ')}` : ''}.`,
           hits.length ? '' : ' This only checks barcodes and codes: a car you saved without either can\'t be ruled out. Try a search by name.'].join('')),
         h('button', { type: 'button', class: 'quiet small', onclick: () => { garageFilter = 'all'; garageSearch = codes[0] || (meta.title || meta.text || '').split(/\s+/).slice(0, 3).join(' '); location.hash = '#/'; } }, 'Search my garage')));
@@ -1826,7 +1826,7 @@ async function renderHave(v) {
     h('p', { class: 'muted', style: 'margin-top:0' }, 'Type a name or code, scan the barcode, or use a photo or screenshot. Checks the cars on this phone, so it works offline.'));
   const input = h('input', { type: 'search', class: 'haveq', placeholder: 'Car name, code or barcode', 'aria-label': 'Car name, code or barcode', value: haveQuery, oninput: (e) => { haveQuery = e.target.value; haveSays = null; show(); } });
   const video = h('video', { class: 'scan hide', playsinline: true, muted: true });
-  const msg = h('p', { class: 'muted small havemsg', style: 'margin:6px 0 0' }, haveMsg);
+  const msg = h('p', { class: 'muted small havemsg', style: 'margin:var(--sp-8) 0 0' }, haveMsg);
   const say = (t, tone = 'muted') => { haveMsg = t; msg.textContent = t; msg.style.color = `var(--${tone === 'muted' ? 'muted' : tone})`; };
   const res = h('div', { class: 'haveres' });
   const gem = h('div');
@@ -1847,7 +1847,7 @@ async function renderHave(v) {
     else say('No barcode in this photo. Ask Gemini what car it is, or type the name.', 'warn');
     drawGemini(); show();
   } }, '🖼 Photo or screenshot');
-  v.append(h('div', { class: 'card' }, input, h('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' }, scanBtn, photoBtn), video, msg), res, gem);
+  v.append(h('div', { class: 'card' }, input, h('div', { class: 'row', style: 'margin-top:var(--sp-8);flex-wrap:wrap' }, scanBtn, photoBtn), video, msg), res, gem);
   setTimeout(() => { if (!haveQuery && !haveFile) input.focus(); }, 0);
 
   function show() {
@@ -1867,24 +1867,24 @@ async function renderHave(v) {
     };
     const rows = r.hits.map(rowOf);
     // Nothing matched: the closest cars, to look through (s1-0.75.1, B: "the closest options")
-    if (!r.hits.length && r.closest?.length) rows.push(h('p', { class: 'small', style: 'margin:10px 0 2px' }, h('b', {}, 'Closest in your garage'), h('span', { class: 'muted' }, ' · not the same name, just similar')), ...r.closest.map(c => rowOf({ ...c, exact: false })));
+    if (!r.hits.length && r.closest?.length) rows.push(h('p', { class: 'small', style: 'margin:var(--sp-12) 0 var(--sp-4)' }, h('b', {}, 'Closest in your garage'), h('span', { class: 'muted' }, ' · not the same name, just similar')), ...r.closest.map(c => rowOf({ ...c, exact: false })));
     const notes = [];
     if (r.verdict !== 'yes' && r.kind === 'barcode') notes.push('Barcodes and codes only match what you saved: try the car\'s name too.');
     if (r.verdict !== 'yes' && unfindable) notes.push(`${plural(unfindable, 'car has', 'cars have')} no name or code yet, so ${unfindable === 1 ? 'it' : 'they'} can't be ruled out.`);
     if (r.verdict === 'maybe' && r.kind === 'words') notes.push('Names can be close without being the same car: compare the photo, colour and code.');
     res.replaceChildren(h('div', { class: `card have-${r.verdict}` }, h('h3', { class: 'haveverdict' }, head), ...rows,
-      notes.length ? h('p', { class: 'muted small', style: 'margin:8px 0 0' }, notes.join(' ')) : null));
+      notes.length ? h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, notes.join(' ')) : null));
   }
 
   function drawGemini() {
     if (!haveFile) { gem.replaceChildren(); return; }
     const url = URL.createObjectURL(haveFile);
-    const box = h('div', { class: 'card havegem' }, h('div', { class: 'row', style: 'gap:12px;align-items:flex-start' },
+    const box = h('div', { class: 'card havegem' }, h('div', { class: 'row', style: 'gap:var(--sp-12);align-items:flex-start' },
       h('img', { src: url, alt: 'Your photo', class: 'havephoto' }),
       h('div', { style: 'flex:1' }, h('b', {}, '✨ Ask Gemini what car this is'),
-        h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'Shares a copy of this photo without location data, with a one-line question. Paste the answer here and the app searches your garage with it.'))));
+        h('p', { class: 'muted small', style: 'margin:var(--sp-4) 0 0' }, 'Shares a copy of this photo without location data, with a one-line question. Paste the answer here and the app searches your garage with it.'))));
     if (!haveAsk) {
-      box.append(h('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' },
+      box.append(h('div', { class: 'row', style: 'margin-top:var(--sp-8);flex-wrap:wrap' },
         h('button', { type: 'button', class: 'askgem', onclick: async () => {
           let copy; try { copy = await noLocationCopy(haveFile); } catch (e) { toast(`Could not prepare the photo: ${e.message}`, 4000, 'bad'); return; }
           const copied = await copyText(HAVE_PROMPT);
@@ -1892,7 +1892,7 @@ async function renderHave(v) {
             if (navigator.canShare?.({ files: [copy] })) await navigator.share({ files: [copy], text: HAVE_PROMPT, title: 'Which car is this?' });
             else throw new Error('no-file-share');
           } catch (e) {
-            if (e.name === 'AbortError') { toast('Share cancelled'); return; }
+            if (e.name === 'AbortError') { toast('Share cancelled', 1800, 'warn'); return; }
             toast(copied ? 'This phone can\'t share the photo from here. Question copied: open Gemini, add the photo and paste.' : 'Sharing isn\'t available here.', 5000, 'warn');
           }
           const log = await store.create('ai_log', { ai_tool: 'gemini_or_claude_app (copy-paste)', prompt_version: 'have-v1', input_photo_ids: '', processed_at: store.nowIso() });
@@ -1909,14 +1909,14 @@ async function renderHave(v) {
         haveSays = a; haveQuery = a.code || a.name; input.value = haveQuery; haveAsk = null; drawGemini(); show();
         say(a.code || a.name ? 'Searched with Gemini\'s answer. Check it against the photo.' : 'Gemini didn\'t name a car. Type what you see instead.', a.code || a.name ? 'muted' : 'warn');
       };
-      box.append(ta, h('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' },
+      box.append(ta, h('div', { class: 'row', style: 'margin-top:var(--sp-8);flex-wrap:wrap' },
         h('button', { type: 'button', onclick: async () => { try { ta.value = await navigator.clipboard.readText(); } catch { toast('Long-press the box above and choose Paste', 3500, 'warn'); return; } use(); } }, '📋 Paste & search'),
         h('button', { type: 'button', class: 'quiet', onclick: use }, 'Search'),
         h('button', { type: 'button', class: 'ghost small', onclick: () => { haveAsk = null; drawGemini(); } }, 'Cancel')));
     }
     if (haveSays && (haveSays.name || haveSays.code)) {
-      box.append(h('div', { class: 'havesays' }, h('p', { class: 'small', style: 'margin:8px 0 4px' }, h('b', {}, 'Gemini says: '), [haveSays.brand, haveSays.name, haveSays.code].filter(Boolean).join(' · '), h('span', { class: 'muted' }, ' (not checked)')),
-        h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px' },
+      box.append(h('div', { class: 'havesays' }, h('p', { class: 'small', style: 'margin:var(--sp-8) 0 var(--sp-4)' }, h('b', {}, 'Gemini says: '), [haveSays.brand, haveSays.name, haveSays.code].filter(Boolean).join(' · '), h('span', { class: 'muted' }, ' (not checked)')),
+        h('div', { class: 'row', style: 'flex-wrap:wrap;gap:var(--sp-8)' },
           haveSays.code ? h('button', { type: 'button', class: 'chip', onclick: () => { haveQuery = haveSays.code; input.value = haveQuery; show(); } }, `Search code ${haveSays.code}`) : null,
           haveSays.name ? h('button', { type: 'button', class: 'chip', onclick: () => { haveQuery = haveSays.name; input.value = haveQuery; show(); } }, 'Search the name') : null)));
     }
@@ -1975,7 +1975,7 @@ async function renderGarage(v) {
     };
     const head = r.hits.length ? (r.verdict === 'yes' ? '✅ You have it' : plural(r.hits.length, 'match', 'matches')) : list.length ? 'No match · closest in your garage' : 'No match';
     quick.replaceChildren(h('div', { class: 'card quickcard' }, h('div', { class: 'quickhead small' }, h('b', {}, head)), ...list.slice(0, 5).map(row),
-      list.length > 5 ? h('p', { class: 'muted small', style: 'margin:6px 0 0' }, `${list.length - 5} more: open Do I have it? to see them all`) : null));
+      list.length > 5 ? h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, `${list.length - 5} more: open Do I have it? to see them all`) : null));
   };
   const search = h('input', { type: 'search', placeholder: 'Search cars, codes, brands, boxes', value: garageSearch, oninput: (e) => { garageSearch = e.target.value; drawQuick(); draw(); } });
   v.append(search, quick);
@@ -2005,7 +2005,7 @@ async function renderGarage(v) {
   const filters = [['all', 'All'], ['box', 'By box'], ['brand', 'By brand'], ['scale', 'By scale'], ['colour', 'By colour'], ...(active.some(r => r.data.line_id) ? [['line', 'By line']] : []), ['quick', 'Quick'], ['noname', `Needs a name (${n.noname})`, n.noname], ['review', `Brand not checked (${n.review})`, n.review], ['pending', `Waiting to sync (${n.pending})`, n.pending], ['clash', `Clashes (${n.clash})`, n.clash], ['archived', `Removed (${n.archived})`, n.archived],
     ...CHECKS.filter(c => c[0] === garageFilter).map(c => [c[0], `${c[1]} ✕`, 1])]
     .filter(([k, , c]) => c === undefined || c > 0 || garageFilter === k);
-  const chips = h('div', { class: 'chips scroll', style: 'margin:10px 0' }, filters.map(([k, label]) => h('button', { class: `chip ${garageFilter === k ? 'on' : ''}`, onclick: () => { garageFilter = garageFilter === k && CHECKS.some(c => c[0] === k) ? 'all' : k; route(); } }, label)));
+  const chips = h('div', { class: 'chips scroll', style: 'margin:var(--sp-12) 0' }, filters.map(([k, label]) => h('button', { class: `chip ${garageFilter === k ? 'on' : ''}`, onclick: () => { garageFilter = garageFilter === k && CHECKS.some(c => c[0] === k) ? 'all' : k; route(); } }, label)));
   v.append(chips);
   if (garageFilter === 'nobarcode') v.append(recheckCard(draw)); // s1-0.54.0: re-read saved rear photos
   // View + sort bar (s1-0.44.0)
@@ -2078,10 +2078,10 @@ async function renderGarage(v) {
             ' · ', h('b', {}, `MRP ${mr.known ? rupees(mr.sum) : '—'}`), h('span', { class: 'muted' }, ` (${mr.known} of ${inBox.length})`),
             boxEst ? [' · ', h('b', {}, `Value ${boxEst.valued ? rupees(boxEst.sum) : '—'}`), h('span', { class: 'muted' }, ` (${boxEst.valued} of ${inBox.length})`)] : null); })() : null,
         ...(inBox.length ? (() => { const j = boxJourneyFrom(jdata, label, rec); return [journeyTrack(j), journeyNext(j, label)]; })() : []),
-        h('button', { type: 'button', class: 'wide', style: 'margin-top:10px', onclick: () => fillBox(label) }, icon('camera'), `Fill ${label}`),
-        h('button', { type: 'button', class: 'ghost wide', style: 'margin-top:6px', onclick: () => importBox(label) }, `📥 Import photos into ${label}`),
-        inBox.length ? h('a', { href: `#/boxsheet/${encodeURIComponent(oneBox[1].toUpperCase())}`, class: 'btn ghost wide', style: 'margin-top:6px' }, `🧾 Contents sheet & label`) : null,
-        inBox.length > 1 ? h('a', { href: `#/showroom/${encodeURIComponent(oneBox[1].toUpperCase())}`, class: 'btn ghost wide', style: 'margin-top:6px' }, `▶ Showroom: swipe through ${label}`) : null,
+        h('button', { type: 'button', class: 'wide', style: 'margin-top:var(--sp-12)', onclick: () => fillBox(label) }, icon('camera'), `Fill ${label}`),
+        h('button', { type: 'button', class: 'ghost wide', style: 'margin-top:var(--sp-8)', onclick: () => importBox(label) }, `📥 Import photos into ${label}`),
+        inBox.length ? h('a', { href: `#/boxsheet/${encodeURIComponent(oneBox[1].toUpperCase())}`, class: 'btn ghost wide', style: 'margin-top:var(--sp-8)' }, `🧾 Contents sheet & label`) : null,
+        inBox.length > 1 ? h('a', { href: `#/showroom/${encodeURIComponent(oneBox[1].toUpperCase())}`, class: 'btn ghost wide', style: 'margin-top:var(--sp-8)' }, `▶ Showroom: swipe through ${label}`) : null,
         inBox.length ? packButton(label, rec) : null,
         // Progressive disclosure (DV-0.1): settings stay open until the box knows its brands and scale, then fold away.
         h('details', { class: 'more', open: (boxSettingsOpen.has(label) ? boxSettingsOpen.get(label) : !(rec?.box_brand && rec?.box_scale)) ? true : undefined, ontoggle: (e) => boxSettingsOpen.set(label, e.target.open) },
@@ -2095,7 +2095,7 @@ async function renderGarage(v) {
             h('div', { class: 'chips' },
               h('button', { type: 'button', class: `chip ${cur === 'mixed' ? 'on' : ''}`, 'aria-pressed': cur === 'mixed' ? 'true' : 'false', onclick: () => setB('mixed') }, 'Mixed brands'),
               quick.map(b => h('button', { type: 'button', class: `chip ${cur === b.brand_id ? 'on' : ''}`, 'aria-pressed': cur === b.brand_id ? 'true' : 'false', onclick: () => setB(b.brand_id) }, `Only ${b.name}`))),
-            h('select', { 'aria-label': 'Brand for this box', style: 'margin-top:6px', onchange: async (e) => { const id = await pickedBrandId(e.target.value, ref.brands, e.target); if (id) setB(id); } },
+            h('select', { 'aria-label': 'Brand for this box', style: 'margin-top:var(--sp-8)', onchange: async (e) => { const id = await pickedBrandId(e.target.value, ref.brands, e.target); if (id) setB(id); } },
               brandOptions(ref.brands, cur === 'mixed' ? '' : cur, 'Only one brand: choose…')));
         })(),
         h('label', { class: 'f' }, 'Which scale?'),
@@ -2108,7 +2108,7 @@ async function renderGarage(v) {
         })(),
         h('label', { class: 'f' }, 'Box size'),
         h('div', { class: 'chips sizes' }, BOX_SIZES.map(sz => h('button', { type: 'button', class: `chip ${rec?.box_size === sz ? 'on' : ''}`, 'aria-pressed': rec?.box_size === sz ? 'true' : 'false', onclick: async () => { await saveBox(label, { box_size: rec?.box_size === sz ? '' : sz }); autoSyncSoon(); route(); } }, sz))),
-        h('label', { class: 'f' }, rec?.box_name ? 'Box name' : 'Name this box? (optional)'), nameIn, h('button', { type: 'button', class: 'small', style: 'margin-top:8px', onclick: save }, 'Save name'),
+        h('label', { class: 'f' }, rec?.box_name ? 'Box name' : 'Name this box? (optional)'), nameIn, h('button', { type: 'button', class: 'small', style: 'margin-top:var(--sp-8)', onclick: save }, 'Save name'),
         h('button', { type: 'button', class: 'ghost small removebox', onclick: async () => { if (await removeBox(label)) { toast(`${label} removed. Restore it from Dashboard → Removed boxes.`, 4000); garageSearch = ''; route(); } } }, `Remove ${label}`))));
     }
     if (!list.length) { grid.append(h('p', { class: 'muted' }, oneBox ? 'No cars in this box yet.' : active.length || archived.length ? 'Nothing matches.' : 'No models yet. Tap ＋ Add to catalogue your first box.')); return; }
@@ -2126,7 +2126,7 @@ async function renderGarage(v) {
       const todo = list.filter(r => !r.data.colour_family && ai.get(r.data.model_id)?.family);
       if (todo.length) grid.append(h('div', { class: 'banner info colourall' },
         h('div', {}, `Gemini named the colour of ${plural(todo.length, 'car', 'cars')} with no colour yet.`),
-        h('button', { type: 'button', class: 'small', style: 'margin-top:8px', onclick: async () => {
+        h('button', { type: 'button', class: 'small', style: 'margin-top:var(--sp-8)', onclick: async () => {
           if (!confirm(`Use Gemini's colour for ${plural(todo.length, 'car', 'cars')}? You can change any of them on its page.`)) return;
           for (const r of todo) { const c = ai.get(r.data.model_id); await setColour(r.data.model_id, c.family, c.name, 'colour from Gemini, confirmed (Use all)'); }
           toast(`Colours set for ${plural(todo.length, 'car', 'cars')} ✓`); route();
@@ -2240,8 +2240,8 @@ async function renderAdd(v) {
   const ref = await refData();
   const [models, ids] = await Promise.all([store.list('models'), store.list('product_identifiers')]);
   v.append(h('div', { class: 'row' }, h('h2', {}, 'Quick capture'), h('div', { class: 'muted', style: 'text-align:right' }, cap.count ? `${cap.count} saved this session` : 'Box by box')));
-  v.append(h('a', { href: '#/run', class: 'btn quiet wide', style: 'margin:4px 0 6px' }, '⚡ Photo run: photos now, names later'),
-    h('a', { href: '#/import', class: 'btn ghost wide', style: 'margin:0 0 6px' }, '📥 Import many from the gallery'));
+  v.append(h('a', { href: '#/run', class: 'btn quiet wide', style: 'margin:var(--sp-4) 0 var(--sp-8)' }, '⚡ Photo run: photos now, names later'),
+    h('a', { href: '#/import', class: 'btn ghost wide', style: 'margin:0 0 var(--sp-8)' }, '📥 Import many from the gallery'));
 
   // --- Photos ---
   v.append(h('h3', {}, 'Photos (phone camera)'));
@@ -2258,17 +2258,17 @@ async function renderAdd(v) {
   v.append(shots);
   { const row = shotActionsRow(null); if (row) v.append(row); }
   const setSealed = (yes) => { cap.sealed = yes; localStorage.setItem('smg.lastSealed', yes ? 'yes' : 'no'); capTouch(); saveDraftSoon(); route(); };
-  v.append(h('div', { class: 'chips', style: 'margin-top:10px', role: 'group', 'aria-label': 'Box type' },
+  v.append(h('div', { class: 'chips', style: 'margin-top:var(--sp-12)', role: 'group', 'aria-label': 'Box type' },
     h('button', { type: 'button', class: `chip ${cap.sealed ? 'on' : ''}`, 'aria-pressed': cap.sealed ? 'true' : 'false', onclick: () => setSealed(true) }, 'Sealed box'),
     h('button', { type: 'button', class: `chip ${cap.sealed ? '' : 'on'}`, 'aria-pressed': cap.sealed ? 'false' : 'true', onclick: () => setSealed(false) }, 'Car visible')));
-  v.append(h('div', { class: 'muted', style: 'margin-top:4px' }, cap.sealed ? 'Sealed: add a box-art photo showing the car (optional).' : 'Car visible through the box: no box-art photo needed.'));
+  v.append(h('div', { class: 'muted', style: 'margin-top:var(--sp-4)' }, cap.sealed ? 'Sealed: add a box-art photo showing the car (optional).' : 'Car visible through the box: no box-art photo needed.'));
   const busy = h('p', { class: 'muted', id: 'capBusy' });
   v.append(busy);
 
   // --- Brand ---
   v.append(h('label', { class: 'f' }, 'Brand'));
   const recent = recentBrands().map(id => ref.brands.find(b => b.brand_id === id)).filter(Boolean);
-  if (recent.length) v.append(h('div', { class: 'chips', style: 'margin-bottom:6px' }, recent.map(b => h('button', { type: 'button', class: `chip ${cap.brandId === b.brand_id ? 'on' : ''}`, onclick: () => { cap.brandId = b.brand_id; capTouch(); saveDraftSoon(); route(); } }, b.name))));
+  if (recent.length) v.append(h('div', { class: 'chips', style: 'margin-bottom:var(--sp-8)' }, recent.map(b => h('button', { type: 'button', class: `chip ${cap.brandId === b.brand_id ? 'on' : ''}`, onclick: () => { cap.brandId = b.brand_id; capTouch(); saveDraftSoon(); route(); } }, b.name))));
   const brandSel = h('select', { 'aria-label': 'Brand', onchange: async (e) => {
     const id = await pickedBrandId(e.target.value, ref.brands, e.target);
     if (!id && e.target.value) { route(); return; }
@@ -2370,7 +2370,7 @@ async function renderAdd(v) {
       photoUrl(photos.find(p => p.photo_id === m.primary_photo_id) || photos[0]).then(u => { if (u) img.src = u; });
       dupBox.append(h('div', { class: 'banner have' }, h('div', { class: 'hd' }, `✅ You already own this (${n} cop${n === 1 ? 'y' : 'ies'}).`),
         h('div', { class: 'dup' }, img, h('div', {}, h('div', {}, m.display_name || m.product_code), h('div', { class: 'muted' }, m.product_code))),
-        h('div', { class: 'row', style: 'margin-top:8px' },
+        h('div', { class: 'row', style: 'margin-top:var(--sp-8)' },
           h('button', { type: 'button', onclick: () => saveCopyOf(m) }, 'Add as another copy'),
           h('a', { class: 'btn ghost', href: `#/item/${encodeURIComponent(m.model_id)}` }, 'Open it'))));
     } else if (r.possible.length) {
@@ -2387,16 +2387,16 @@ async function renderAdd(v) {
         photoUrl(ph.find(x => x.photo_id === m.primary_photo_id) || ph[0]).then(u => { if (u) img.src = u; });
         box.append(h('div', { class: 'match' },
           h('div', { class: 'dup' }, img, h('div', {}, h('div', { class: 'nm' }, label), h('div', { class: 'muted' }, `${p.reason} · ${n} cop${n === 1 ? 'y' : 'ies'} owned`))),
-          h('div', { class: 'row', style: 'margin-top:8px' },
+          h('div', { class: 'row', style: 'margin-top:var(--sp-8)' },
             h('button', { type: 'button', class: 'small', onclick: () => { if (confirm(`Add this box as another copy of "${label}"?`)) saveCopyOf(m); } }, 'Same model: add as copy'),
             h('a', { class: 'btn ghost small', href: `#/item/${encodeURIComponent(m.model_id)}` }, 'Open'))));
       }
-      box.append(h('div', { class: 'muted', style: 'margin-top:8px' }, `Different model? Just carry on and save.${cap.code.trim() ? '' : ' Adding the product code lets the app confirm it.'}`));
+      box.append(h('div', { class: 'muted', style: 'margin-top:var(--sp-8)' }, `Different model? Just carry on and save.${cap.code.trim() ? '' : ' Adding the product code lets the app confirm it.'}`));
       dupBox.append(box);
     } else if (r.status === 'no_match') {
       dupBox.append(h('div', { class: 'banner new' }, '❌ Not in your garage yet.'));
     } else if (cap.code.trim() || cap.barcode) {
-      dupBox.append(h('div', { class: 'muted', style: 'margin-top:8px' }, r.status === 'needs_review' ? 'Brand needs review, so this can\'t be confirmed as a duplicate.' : 'Not checkable yet (needs a brand and product code).'));
+      dupBox.append(h('div', { class: 'muted', style: 'margin-top:var(--sp-8)' }, r.status === 'needs_review' ? 'Brand needs review, so this can\'t be confirmed as a duplicate.' : 'Not checkable yet (needs a brand and product code).'));
     }
   }
   updateDup();
@@ -2407,7 +2407,7 @@ async function renderAdd(v) {
   v.append(h('div', { class: 'savebar' },
     h('div', { class: 'need' }, missing.length ? `Still needed: ${missing.join(', ')}` : 'Ready to save'),
     h('button', { class: 'save', disabled: missing.length ? true : undefined, onclick: () => saveCapture() }, 'Save & next box')));
-  v.append(h('button', { class: 'wide ghost', style: 'margin-top:8px', onclick: async () => { if (confirm('Discard this car?')) { await clearDraft(); cap = freshCapture({ brandId: cap.brandId, scaleId: cap.scaleId, count: cap.count }); route(); } } }, 'Discard'));
+  v.append(h('button', { class: 'wide ghost', style: 'margin-top:var(--sp-8)', onclick: async () => { if (confirm('Discard this car?')) { await clearDraft(); cap = freshCapture({ brandId: cap.brandId, scaleId: cap.scaleId, count: cap.count }); route(); } } }, 'Discard'));
 
   async function takePhoto(role) {
     if (await takeCapPhoto(role, (t) => { busy.textContent = t; })) route();
@@ -2532,7 +2532,7 @@ async function renderRun(v) {
   if (cap.box) {
     const bn = (await boxNames()).get(`box ${cap.box}`.toLowerCase())?.box_name;
     v.append(h('div', { class: 'banner fill' }, h('div', {}, h('b', {}, icon('box'), `Filling Box ${cap.box}`), bn ? ` · ${bn}` : ''),
-      h('div', { class: 'row', style: 'gap:8px;margin-top:8px' },
+      h('div', { class: 'row', style: 'gap:var(--sp-8);margin-top:var(--sp-8)' },
         h('button', { type: 'button', class: 'small quiet', onclick: () => { runSetOpen = true; route(); setTimeout(() => document.querySelector('input.boxin')?.scrollIntoView({ block: 'center' }), 50); } }, 'Switch box'),
         h('button', { type: 'button', class: 'small', onclick: async () => {
           await runWork.catch(() => {});
@@ -2546,15 +2546,15 @@ async function renderRun(v) {
   const set = h('div', { class: 'card runset' });
   const recent = recentBrands().map(id => ref.brands.find(b => b.brand_id === id)).filter(Boolean);
   set.append(h('label', { class: 'f' }, 'Brand'));
-  set.append(h('div', { class: 'chips', style: 'margin-bottom:6px' },
+  set.append(h('div', { class: 'chips', style: 'margin-bottom:var(--sp-8)' },
     h('button', { type: 'button', class: `chip ${perCar ? '' : 'on'}`, 'aria-pressed': perCar ? 'false' : 'true', onclick: () => setPerCar(false) }, 'Same brand for all'),
     h('button', { type: 'button', class: `chip ${perCar ? 'on' : ''}`, 'aria-pressed': perCar ? 'true' : 'false', onclick: () => setPerCar(true) }, 'Pick per car (mixed box)')));
   if (perCar) set.append(h('p', { class: 'muted' }, 'Take the photos, then tap the brand for each car.'));
-  if (!perCar && recent.length) set.append(h('div', { class: 'chips', style: 'margin-bottom:6px' }, recent.map(b => h('button', { type: 'button', class: `chip ${cap.brandId === b.brand_id ? 'on' : ''}`, onclick: () => { cap.brandId = b.brand_id; pushRecentBrand(b.brand_id); saveDraftSoon(); route(); } }, b.name))));
+  if (!perCar && recent.length) set.append(h('div', { class: 'chips', style: 'margin-bottom:var(--sp-8)' }, recent.map(b => h('button', { type: 'button', class: `chip ${cap.brandId === b.brand_id ? 'on' : ''}`, onclick: () => { cap.brandId = b.brand_id; pushRecentBrand(b.brand_id); saveDraftSoon(); route(); } }, b.name))));
   if (!perCar) set.append(h('select', { 'aria-label': 'Brand', onchange: async (e) => { const id = await pickedBrandId(e.target.value, ref.brands, e.target); if (!id && e.target.value) { route(); return; } cap.brandId = id; if (cap.brandId) pushRecentBrand(cap.brandId); saveDraftSoon(); route(); } },
     brandOptions(ref.brands, cap.brandId, '— choose brand —')));
   set.append(h('label', { class: 'f' }, 'Scale'));
-  set.append(h('div', { class: 'chips', style: 'margin-bottom:6px' },
+  set.append(h('div', { class: 'chips', style: 'margin-bottom:var(--sp-8)' },
     h('button', { type: 'button', class: `chip ${scalePer ? '' : 'on'}`, 'aria-pressed': scalePer ? 'false' : 'true', onclick: () => setScalePer(false) }, 'Same scale for all'),
     h('button', { type: 'button', class: `chip ${scalePer ? 'on' : ''}`, 'aria-pressed': scalePer ? 'true' : 'false', onclick: () => setScalePer(true) }, 'Pick per car (mixed)')));
   if (!scalePer) set.append(h('div', { class: 'chips' }, ref.scales.filter(x => ['1:64', '1:43', '1:18', '1:12'].includes(x.label)).map(x => h('button', { type: 'button', class: `chip ${cap.scaleId === x.scale_id ? 'on' : ''}`, onclick: () => { cap.scaleId = x.scale_id; localStorage.setItem('smg.lastScale', x.scale_id); saveDraftSoon(); route(); } }, x.label))));
@@ -2565,18 +2565,18 @@ async function renderRun(v) {
   set.append(boxRow);
   { const used = await boxesInUse(); const pk = boxPicker(cap.box, used, await boxNames(), async (id) => { setBox(id); await applyBoxBrand(`Box ${id}`); saveDraftSoon(); route(); }); if (pk) set.append(pk); }
   const setSealed = (yes) => { cap.sealed = yes; localStorage.setItem('smg.lastSealed', yes ? 'yes' : 'no'); saveDraftSoon(); route(); };
-  set.append(h('div', { class: 'chips', style: 'margin-top:10px' },
+  set.append(h('div', { class: 'chips', style: 'margin-top:var(--sp-12)' },
     h('button', { type: 'button', class: `chip ${cap.sealed ? 'on' : ''}`, 'aria-pressed': cap.sealed ? 'true' : 'false', onclick: () => setSealed(true) }, 'Sealed box'),
     h('button', { type: 'button', class: `chip ${cap.sealed ? '' : 'on'}`, 'aria-pressed': cap.sealed ? 'false' : 'true', onclick: () => setSealed(false) }, 'Car visible')));
   // Once brand and scale are set, the settings fold into one line so the camera button stays at the top.
   if (brandReady && scaleReady && !runSetOpen) {
     v.append(h('div', { class: 'runsum' },
       h('div', {}, h('b', {}, `${perCar ? 'Mixed brands' : brand.name} · ${scalePer ? 'Mixed scales' : scale.label}`), ` · ${cap.box ? `Box ${cap.box}` : 'no storage box'} · ${cap.sealed ? 'Sealed' : 'Car visible'}`),
-      !perCar && recent.length > 1 ? h('div', { class: 'chips scroll', style: 'margin:6px 0' }, recent.map(b => h('button', { type: 'button', class: `chip ${cap.brandId === b.brand_id ? 'on' : ''}`, 'aria-pressed': cap.brandId === b.brand_id ? 'true' : 'false', onclick: () => { cap.brandId = b.brand_id; pushRecentBrand(b.brand_id); saveDraftSoon(); route(); } }, b.name))) : null,
+      !perCar && recent.length > 1 ? h('div', { class: 'chips scroll', style: 'margin:var(--sp-8) 0' }, recent.map(b => h('button', { type: 'button', class: `chip ${cap.brandId === b.brand_id ? 'on' : ''}`, 'aria-pressed': cap.brandId === b.brand_id ? 'true' : 'false', onclick: () => { cap.brandId = b.brand_id; pushRecentBrand(b.brand_id); saveDraftSoon(); route(); } }, b.name))) : null,
       h('button', { type: 'button', class: 'small ghost', onclick: () => { runSetOpen = true; route(); } }, 'Change')));
   } else {
     v.append(set);
-    if (brandReady && scaleReady) v.append(h('button', { class: 'wide', style: 'margin-bottom:8px', onclick: () => { runSetOpen = false; route(); } }, 'Done: start shooting'));
+    if (brandReady && scaleReady) v.append(h('button', { class: 'wide', style: 'margin-bottom:var(--sp-8)', onclick: () => { runSetOpen = false; route(); } }, 'Done: start shooting'));
   }
   if (!brandReady || !scaleReady) { v.append(h('div', { class: 'banner info' }, 'Choose a brand and a scale (or "Pick per car") for this run to start.')); return; }
 
@@ -2608,14 +2608,14 @@ async function renderRun(v) {
     }
     v.append(h('div', { class: 'card lastcar' },
       h('div', { class: 'small', style: 'font-weight:700' }, `${runLast.label[0].toUpperCase()}${runLast.label.slice(1)} · saved ✓`),
-      h('div', { class: 'muted small', style: 'margin:2px 0 8px' }, 'Tap a photo to retake or remove it. Next car starts with its Box front.'), strip,
-      sidePending ? h('div', { class: 'muted small sidesaving', style: 'margin-top:6px' }, `Saving ${plural(sidePending, 'photo', 'photos')}…`) : null));
+      h('div', { class: 'muted small', style: 'margin:var(--sp-4) 0 var(--sp-8)' }, 'Tap a photo to retake or remove it. Next car starts with its Box front.'), strip,
+      sidePending ? h('div', { class: 'muted small sidesaving', style: 'margin-top:var(--sp-8)' }, `Saving ${plural(sidePending, 'photo', 'photos')}…`) : null));
   } else if (runLast && sidePending && !Object.keys(cap.photos).length && !cap.runDecision) {
     v.append(h('p', { class: 'muted small sidesaving' }, `${runLast.label[0].toUpperCase()}${runLast.label.slice(1)}: saving ${plural(sidePending, 'photo', 'photos')}…`));
   }
   if (runLast && !Object.keys(cap.photos).length && !cap.runDecision) v.append(h('div', { class: 'card extras' },
     h('div', { class: 'small', style: 'font-weight:700' }, `＋ Another side of ${runLast.label}? (optional)`),
-    h('div', { class: 'muted small', style: 'margin:2px 0 8px' }, 'Only if it shows something new: a car name, a small code (Code close-up: the code filling about a quarter of the photo; Gemini reads it instead of the whole back), damage. Plain box with just a logo? Take "Car inside": it becomes the main photo. Any photo can supply a missing barcode.'),
+    h('div', { class: 'muted small', style: 'margin:var(--sp-4) 0 var(--sp-8)' }, 'Only if it shows something new: a car name, a small code (Code close-up: the code filling about a quarter of the photo; Gemini reads it instead of the whole back), damage. Plain box with just a logo? Take "Car inside": it becomes the main photo. Any photo can supply a missing barcode.'),
     h('div', { class: 'chips' }, EXTRA_SIDES.map(([role, label]) => h('button', { type: 'button', class: 'chip', onclick: async (e) => {
       e.currentTarget.disabled = true; runFocusNext = true;
       try { const r = await addSidePhoto(runLast.id, role); if (r) { runLast.extras = (runLast.extras || 0) + 1;
@@ -2624,7 +2624,7 @@ async function renderRun(v) {
       catch (err) { toast(`Photo not added: ${err.message}`, 4000, 'bad'); }
       route();
     } }, icon('camera'), label))),
-    runLast.extras ? h('div', { class: 'muted small', style: 'margin-top:6px' }, `${plural(runLast.extras, 'extra photo', 'extra photos')} added ✓`) : null));
+    runLast.extras ? h('div', { class: 'muted small', style: 'margin-top:var(--sp-8)' }, `${plural(runLast.extras, 'extra photo', 'extra photos')} added ✓`) : null));
   v.append(h('a', { href: '#/import', class: 'btn ghost small importlink' }, '📥 Shot them with the camera app? Import from gallery'));
   const runBought = boughtCard(); if (runBought) v.append(runBought);
   const strip = h('div', { class: 'shots' });
@@ -2634,7 +2634,7 @@ async function renderRun(v) {
     strip.append(h(p ? 'button' : 'div', { type: p ? 'button' : undefined, class: `shot ${p ? 'done' : ''} ${role === next ? 'nextshot' : ''} ${shotSel === role ? 'sel' : ''}`, onclick: retake, 'aria-label': p ? `${SHOT_ROLES[role].label}: options` : undefined }, p?.url ? h('img', { src: p.url, alt: '' }) : h('span', {}, SHOT_ROLES[role].label), p ? h('span', { class: 'tag' }, `${SHOT_ROLES[role].label} ✓`) : null));
   }
   // Input above output (B, 29 Nov): what to shoot, then the big shoot button, then the photos it fills in.
-  if (!cap.photos.box_rear) v.append(h('p', { class: 'muted small', style: 'margin:4px 0 8px' }, 'Front = the side showing the car. Barcode close-up = the barcode filling about a quarter of the photo, wherever it is (back or bottom). No barcode? Photograph the back.'));
+  if (!cap.photos.box_rear) v.append(h('p', { class: 'muted small', style: 'margin:var(--sp-4) 0 var(--sp-8)' }, 'Front = the side showing the car. Barcode close-up = the barcode filling about a quarter of the photo, wherever it is (back or bottom). No barcode? Photograph the back.'));
   // Kept brand line (mixed box)
   if (perCar && cap.brandKept && cap.brandId && !cap.runDecision) v.append(h('div', { class: 'row keptrow' },
     h('span', { class: 'small', style: 'flex:1' }, '🔒 Brand kept: ', h('b', {}, brand?.name || ''), h('span', { class: 'muted' }, ' (from the last car)')),
@@ -2700,9 +2700,9 @@ async function renderRun(v) {
       const img = h('img', { alt: '' }); photoUrl(ph.find(x => x.photo_id === m.primary_photo_id) || ph[0]).then(u => { if (u) img.src = u; });
       const n = inv.filter(i => i.model_id === m.model_id && i.ownership_status === 'Owned').length;
       box.append(h('div', { class: 'match' }, h('div', { class: 'dup' }, img, h('div', {}, h('div', { class: 'nm' }, label), h('div', { class: 'muted' }, `${pm.reason} · ${n} cop${n === 1 ? 'y' : 'ies'} owned`))),
-        h('button', { type: 'button', class: 'small', style: 'margin-top:8px', onclick: async () => { cap.runDecision = null; runLast = null; await saveCopyOf(m); } }, 'Same model: add as copy')));
+        h('button', { type: 'button', class: 'small', style: 'margin-top:var(--sp-8)', onclick: async () => { cap.runDecision = null; runLast = null; await saveCopyOf(m); } }, 'Same model: add as copy')));
     }
-    box.append(h('div', { class: 'row', style: 'margin-top:10px' },
+    box.append(h('div', { class: 'row', style: 'margin-top:var(--sp-12)' },
       h('button', { type: 'button', class: 'quiet', onclick: async () => { cap.runDecision = null; await saveRunBox(); } }, 'Different model: save new'),
       h('button', { type: 'button', class: 'ghost', onclick: async () => { cap.runDecision = null; for (const r of Object.keys(cap.photos)) await dropDraftPhoto(cap.photos[r].photoId); cap.photos = {}; cap.barcode = null; cap.artSkipped = false; await saveDraft(); route(); } }, 'Retake this car')));
     v.append(box);
@@ -2717,16 +2717,16 @@ async function renderRun(v) {
     if (perCar) {
       card.append(h('div', { class: 'hd' }, cap.brandId ? `Brand: ${all.find(b => b.brand_id === cap.brandId)?.name}` : 'Which brand is this car? (photos above)'));
       if (!cap.brandId) card.append(
-        h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Tap the brand. Nothing is chosen until you tap.'),
-        quick.length ? h('div', { class: 'chips', style: 'margin:10px 0' }, quick.map(b => recent.has(b.brand_id)
+        h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, 'Tap the brand. Nothing is chosen until you tap.'),
+        quick.length ? h('div', { class: 'chips', style: 'margin:var(--sp-12) 0' }, quick.map(b => recent.has(b.brand_id)
           ? h('span', { class: 'chipx' }, h('button', { type: 'button', class: 'chip big', onclick: () => pickBrand(b.brand_id) }, b.name),
               h('button', { type: 'button', class: 'x', 'aria-label': `Remove ${b.name} from recent brands`, onclick: () => { forgetRecentBrand(b.brand_id); route(); } }, '×'))
           : h('button', { type: 'button', class: 'chip big', onclick: () => pickBrand(b.brand_id) }, b.name))) : '',
         h('select', { 'aria-label': 'Brand for this car', onchange: async (e) => pickBrand(await pickedBrandId(e.target.value, all, e.target)) }, brandOptions(all, '', quick.length ? '— another brand, or a new one —' : '— choose brand —')));
     }
     if (scalePer) {
-      card.append(h('div', { class: 'hd', style: perCar ? 'margin-top:14px' : '' }, cap.scaleId ? `Scale: ${ref.scales.find(x => x.scale_id === cap.scaleId)?.label}` : 'Which scale?'));
-      if (!cap.scaleId) card.append(h('div', { class: 'chips', style: 'margin:10px 0' }, ref.scales.filter(x => ['1:64', '1:43', '1:24', '1:18', '1:12'].includes(x.label)).map(x => h('button', { type: 'button', class: 'chip big', onclick: () => pickScale(x.scale_id) }, x.label))),
+      card.append(h('div', { class: 'hd', style: perCar ? 'margin-top:var(--sp-16)' : '' }, cap.scaleId ? `Scale: ${ref.scales.find(x => x.scale_id === cap.scaleId)?.label}` : 'Which scale?'));
+      if (!cap.scaleId) card.append(h('div', { class: 'chips', style: 'margin:var(--sp-12) 0' }, ref.scales.filter(x => ['1:64', '1:43', '1:24', '1:18', '1:12'].includes(x.label)).map(x => h('button', { type: 'button', class: 'chip big', onclick: () => pickScale(x.scale_id) }, x.label))),
         h('select', { 'aria-label': 'Scale for this car', onchange: (e) => pickScale(e.target.value) }, h('option', { value: '' }, '— another scale —'), ref.scales.map(x => h('option', { value: x.scale_id }, x.label))));
     }
     v.append(card);
@@ -2735,15 +2735,15 @@ async function renderRun(v) {
   } else {
     bar.append(runSaving ? h('button', { class: 'wide', disabled: true, 'aria-busy': 'true' }, 'Saving…') : Object.values(cap.photos).some(p => !p.prep) ? h('button', { class: 'wide', disabled: true, 'aria-busy': 'true' }, 'Reading the photo…') : h('button', { class: 'wide', onclick: () => afterRunPhoto() }, 'Save this car'));
   }
-  if (runLast) v.append(h('button', { class: 'wide quiet plusone', style: 'margin-top:10px', onclick: async () => {
+  if (runLast) v.append(h('button', { class: 'wide quiet plusone', style: 'margin-top:var(--sp-12)', onclick: async () => {
     const { n, box } = await addCopy(runLast.id); runLast.copies = n; // same box as the car just saved
     toast(`Another ${runLast.label} added · now ${n} copies${box ? ` in ${box}` : ''} ✓`, 3000); route();
   } }, runLast.copies ? `＋1 more of ${runLast.label} (now ${runLast.copies})` : `Got another of ${runLast.label}? ＋1`));
-  if (runLast) v.append(h('button', { class: 'wide ghost', style: 'margin-top:10px', onclick: async () => {
+  if (runLast) v.append(h('button', { class: 'wide ghost', style: 'margin-top:var(--sp-12)', onclick: async () => {
     if (!confirm(`Undo the last car (${runLast.label})? It goes to Removed (Garage → Removed), where you can restore it.`)) return;
     await store.archive('models', runLast.id); toast('Last car undone · it is in Garage → Removed'); runLast = null; route(); autoSyncSoon();
   } }, `Undo last car (${runLast.label})`));
-  v.append(h('p', { class: 'muted', style: 'margin-top:14px' }, h('a', { href: '#/name' }, 'Name the cars from this run →')));
+  v.append(h('p', { class: 'muted', style: 'margin-top:var(--sp-16)' }, h('a', { href: '#/name' }, 'Name the cars from this run →')));
   if (bar.childElementCount) v.append(bar); // last on the page, so it stays pinned at the bottom of the screen
 
   focusRunAction(v);
@@ -3046,7 +3046,7 @@ const aiCombine = () => localStorage.getItem('smg.aiCombine') !== '0';
 // The switch; changing it while a batch is prepared prepares it again in the new mode.
 function combineChips() {
   const setMode = (on) => { if (aiCombine() === on) return; localStorage.setItem('smg.aiCombine', on ? '1' : '0'); if (aiPrep && aiPrep.mode === 'names') { aiPrep = null; nameAutoNext = true; } route(); };
-  return h('div', { class: 'chips', style: 'margin:8px 0' },
+  return h('div', { class: 'chips', style: 'margin:var(--sp-8) 0' },
     h('button', { type: 'button', class: `chip ${!aiCombine() ? 'on' : ''}`, onclick: () => setMode(false) }, '2 photos per car · 5 cars'),
     h('button', { type: 'button', class: `chip ${aiCombine() ? 'on' : ''}`, onclick: () => setMode(true) }, 'Combine front + back · 10 cars'));
 }
@@ -3125,7 +3125,7 @@ async function nameList(cars, sugg, ref, models, inv, ids) {
   const wrap = h('div', { class: 'namelist' });
   const photos = await store.list('photos');
   const rows = [];
-  wrap.append(h('div', { class: 'row', style: 'align-items:center;margin-bottom:6px' },
+  wrap.append(h('div', { class: 'row', style: 'align-items:center;margin-bottom:var(--sp-8)' },
     h('h3', { style: 'flex:1;margin:0' }, `Check ${plural(cars.length, 'suggestion', 'suggestions')}`),
     h('button', { type: 'button', class: 'ghost small', onclick: () => { nameView = 'one'; route(); } }, 'One at a time')),
     h('p', { class: 'muted' }, 'Compare each name with its box photo (tap a photo to enlarge). Fix anything wrong, untick what you are unsure of, then save.'));
@@ -3228,7 +3228,7 @@ async function nameList(cars, sugg, ref, models, inv, ids) {
           !isRedo && fam ? h('div', { class: 'muted small' }, h('span', { class: 'cdot', style: `background:${familySwatch(fam)}` }), ` ${sg.colour}`) : null,
           !isRedo && sg.carNote && !m.car_note ? h('div', { class: 'muted small nl-carnote' }, `Note: ${sg.carNote.length > 110 ? sg.carNote.slice(0, 108) + '…' : sg.carNote}`) : null,
           ...notes.map(t => h('div', { class: 'muted small nl-note' }, t)))),
-      h('div', { class: 'row', style: 'align-items:center;margin-top:8px' }, h('label', { class: 'nl-tick', style: 'flex:1;margin:0' }, tick, ' Save this one'),
+      h('div', { class: 'row', style: 'align-items:center;margin-top:var(--sp-8)' }, h('label', { class: 'nl-tick', style: 'flex:1;margin:0' }, tick, ' Save this one'),
         h('button', { type: 'button', class: 'ghost small', onclick: async () => { const rest = { ...(await meta.get('aiSuggest', {})) }; delete rest[m.model_id]; await meta.set('aiSuggest', rest); nameDrafts.delete(m.model_id); toast('Suggestion discarded. This car can go in the next Gemini batch.', 3000); route(); } }, 'Discard suggestion')));
     if (nameFlipIn && motionOn()) { card.classList.add('flipin'); card.style.animationDelay = `${rows.length * 120}ms`; }
     tick.addEventListener('change', () => card.classList.toggle('off', !tick.checked));
@@ -3283,7 +3283,7 @@ async function keywordCard(live, ref, onlyIfStarted = false) {
       toast(`Keywords saved for ${plural(n, 'car', 'cars')} ✓`, 2500); autoSyncSoon(); route();
     } }, `Save keywords`);
     card.append(h('p', { class: 'muted small' }, 'Check them, edit or untick any, then Save. Nothing is saved until you do.'), ...rows.map(r => r.el),
-      h('div', { class: 'row', style: 'margin-top:8px' }, save,
+      h('div', { class: 'row', style: 'margin-top:var(--sp-8)' }, save,
         h('button', { type: 'button', class: 'ghost small', onclick: async () => { const rest = { ...(await meta.get('kwSuggest', {})) }; for (const m of waiting) delete rest[m.model_id]; await meta.set('kwSuggest', rest); route(); } }, 'Discard all')));
     return card;
   }
@@ -3299,11 +3299,11 @@ async function keywordCard(live, ref, onlyIfStarted = false) {
       toast(`Keywords for ${plural(got.size, 'car', 'cars')}: check them below`, 3000); route(); autoSyncSoon();
     };
     card.append(h('p', { class: 'muted' }, `Paste Gemini's reply for ${plural(kwBatch.ids.length, 'car', 'cars')} here.`), ta,
-      h('div', { class: 'row', style: 'margin-top:8px' },
+      h('div', { class: 'row', style: 'margin-top:var(--sp-8)' },
         h('button', { type: 'button', onclick: async () => { try { ta.value = await navigator.clipboard.readText(); } catch { toast('Long-press the box above and choose Paste', 3500, 'warn'); return; } if (ta.value.trim()) use(); else toast('Nothing copied yet. In Gemini, tap Copy under the reply.', 3500, 'warn'); } }, '📋 Paste & use'),
         h('button', { type: 'button', class: 'quiet kwuse', onclick: use }, 'Use this answer')),
-      h('div', { class: 'row', style: 'margin-top:8px' },
-        h('button', { type: 'button', class: 'ghost small', onclick: async () => { toast(await copyText(kwBatch.prompt) ? 'Copied ✓ Paste it in Gemini' : 'Could not copy', 2500); } }, 'Copy the list again'),
+      h('div', { class: 'row', style: 'margin-top:var(--sp-8)' },
+        h('button', { type: 'button', class: 'ghost small', onclick: async () => { { const ok = await copyText(kwBatch.prompt); toast(ok ? 'Copied ✓ Paste it in Gemini' : 'Could not copy', 2500, ok ? 'ok' : 'bad'); } } }, 'Copy the list again'),
         h('button', { type: 'button', class: 'ghost small', onclick: async () => { await meta.set('kwBatch', null); route(); } }, 'Cancel')));
     return card;
   }
@@ -3315,7 +3315,7 @@ async function keywordCard(live, ref, onlyIfStarted = false) {
       const copied = await copyText(prompt);
       const log = await store.create('ai_log', { ai_tool: 'gemini_or_claude_app (copy-paste)', prompt_version: KEYWORDS_PROMPT_VERSION, input_photo_ids: '', processed_at: store.nowIso() });
       await meta.set('kwBatch', { logId: log.ai_log_id, ids: go.map(m => m.model_id), prompt });
-      toast(copied ? 'List copied ✓ Paste it in Gemini, then copy its reply back here' : 'Could not copy: tap "Copy the list again"', 4500); route();
+      toast(copied ? 'List copied ✓ Paste it in Gemini, then copy its reply back here' : 'Could not copy: tap "Copy the list again"', 4500, copied ? 'ok' : 'bad'); route();
     } }, `Copy the list for ${plural(go.length, 'car', 'cars')}`));
   return card;
 }
@@ -3389,7 +3389,7 @@ async function renderName(v) {
   const noCodeAsked = live.filter(m => asked[m.model_id] && !String(m.product_code || '').trim() && m.code_absent !== 'yes');
   const askAgainCard = noCodeAsked.length ? h('div', { class: 'card askagain' },
     h('div', { style: 'font-weight:700' }, `${plural(noCodeAsked.length, 'car', 'cars')} still without a product code`),
-    h('p', { class: 'muted small', style: 'margin:4px 0 8px' }, 'Gemini had a go but found none. Ask again (combined photos read codes better), or type it from the box: it is printed near the barcode. Some boxes have no code at all.'),
+    h('p', { class: 'muted small', style: 'margin:var(--sp-4) 0 var(--sp-8)' }, 'Gemini had a go but found none. Ask again (combined photos read codes better), or type it from the box: it is printed near the barcode. Some boxes have no code at all.'),
     h('div', { class: 'row' },
       h('button', { type: 'button', class: 'small', onclick: async () => {
         const a = { ...(await meta.get('aiAsked', {})) }; for (const m of noCodeAsked) delete a[m.model_id]; await meta.set('aiAsked', a);
@@ -3408,9 +3408,9 @@ async function renderName(v) {
     aiCard.append(h('div', { class: 'banner warn pastehint' },
         h('div', { class: 'hd' }, 'In Gemini: paste the instructions with the photos'),
         h('div', {}, 'Gemini\'s app often drops them. Long-press the message box in Gemini → Paste → send.'),
-        batch.prompt ? h('button', { type: 'button', class: 'small', style: 'margin-top:8px', onclick: async () => { toast(await copyText(batch.prompt) ? 'Instructions copied ✓ Paste them in Gemini' : 'Could not copy', 2500); } }, 'Copy the instructions again') : null),
+        batch.prompt ? h('button', { type: 'button', class: 'small', style: 'margin-top:var(--sp-8)', onclick: async () => { { const ok = await copyText(batch.prompt); toast(ok ? 'Instructions copied ✓ Paste them in Gemini' : 'Could not copy', 2500, ok ? 'ok' : 'bad'); } } }, 'Copy the instructions again') : null),
       h('p', { class: 'muted' }, `Then copy Gemini's whole reply for ${plural(batch.ids.length, 'car', 'cars')} and paste it here.`), ta,
-      h('div', { class: 'row', style: 'margin-top:8px' },
+      h('div', { class: 'row', style: 'margin-top:var(--sp-8)' },
         h('button', { type: 'button', onclick: async () => { try { ta.value = await navigator.clipboard.readText(); } catch { toast('Long-press the box above and choose Paste', 3500, 'warn'); return; } if (ta.value.trim()) aiCard.querySelector('.useanswer').click(); else toast('Nothing copied yet. In Gemini, tap Copy under the reply.', 3500, 'warn'); } }, '📋 Paste & use'),
         h('button', { type: 'button', class: 'quiet useanswer', onclick: async () => {
           const r = parseAnswer(ta.value, batch.ids.length, [...ref.brands.map(x => x.name), ...ref.lines.map(x => x.name), ...KNOWN_BRANDS]);
@@ -3428,7 +3428,7 @@ async function renderName(v) {
           nameFlipIn = true;
           toast(`Suggestions for ${r.items.length} of ${plural(batch.ids.length, 'car', 'cars')}: check each one`, 3500); route(); autoSyncSoon();
         } }, 'Use this answer')),
-      h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: async () => { await meta.set('aiBatch', null); route(); } }, 'Cancel'));
+      h('button', { type: 'button', class: 'ghost small', style: 'margin-top:var(--sp-8)', onclick: async () => { await meta.set('aiBatch', null); route(); } }, 'Cancel'));
   } else if (aiPrep) {
     const canFiles = !!(navigator.canShare && navigator.canShare({ files: aiPrep.files }));
     aiCard.append(aiPrep.mode === 'names' ? combineChips() : '', h('p', { class: 'muted' }, `${plural(aiPrep.ids.length, 'car', 'cars')}, ${aiPrep.files.length} photos ready (copies without location data).`),
@@ -3438,17 +3438,17 @@ async function renderName(v) {
           if (canFiles) await navigator.share({ files: aiPrep.files, text: aiPrep.prompt, title: 'Box names' });
           else throw new Error('no-file-share');
         } catch (e) {
-          if (e.name === 'AbortError') { toast('Share cancelled'); return; }
+          if (e.name === 'AbortError') { toast('Share cancelled', 1800, 'warn'); return; }
           toast(copied ? 'This phone can\'t share photos from here. Instructions copied; download the photos below.' : 'Sharing isn\'t available here.', 5000, 'warn');
-          aiCard.append(h('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' }, aiPrep.files.map(f => h('a', { class: 'btn quiet small', href: URL.createObjectURL(f), download: f.name }, f.name))));
+          aiCard.append(h('div', { class: 'row', style: 'margin-top:var(--sp-8);flex-wrap:wrap' }, aiPrep.files.map(f => h('a', { class: 'btn quiet small', href: URL.createObjectURL(f), download: f.name }, f.name))));
           return;
         }
         const log = await store.create('ai_log', { ai_log_id: aiPrep.batchId, capture_session_id: aiPrep.batchId, ai_tool: 'gemini_or_claude_app (copy-paste)', prompt_version: PROMPT_VERSION + (aiPrep.combined ? COMBINED_SUFFIX : ''), input_photo_ids: aiPrep.photoIds.join(','), processed_at: store.nowIso() });
         await meta.set('aiBatch', { logId: log.ai_log_id, ids: aiPrep.ids, mode: aiPrep.mode, prompt: aiPrep.prompt });
         aiPrep = null; pasteJump = true; toast(copied ? 'Shared ✓ If the instructions are missing, paste them (already copied).' : 'Shared', 4000); route();
       } }, canFiles ? 'Share to Gemini or Claude' : 'Copy instructions and get the photos'),
-      h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: async () => { toast(await copyText(aiPrep.prompt) ? 'Instructions copied' : 'Could not copy', 2000); } }, 'Copy the instructions only'),
-      h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: () => { aiPrep = null; route(); } }, 'Cancel'));
+      h('button', { type: 'button', class: 'ghost small', style: 'margin-top:var(--sp-8)', onclick: async () => { { const ok = await copyText(aiPrep.prompt); toast(ok ? 'Instructions copied' : 'Could not copy', 2000, ok ? 'ok' : 'bad'); } } }, 'Copy the instructions only'),
+      h('button', { type: 'button', class: 'ghost small', style: 'margin-top:var(--sp-8)', onclick: () => { aiPrep = null; route(); } }, 'Cancel'));
   } else {
     const left = todo.filter(x => !sugg[x.model_id]);
     if (nameAutoNext && left.length) prepareInBackground(left, ref); // straight after "Save all": the next photos are got ready without a tap
@@ -3473,7 +3473,7 @@ async function renderName(v) {
     if (scoreCard) v.append(scoreCard);
     return;
   }
-  if (withSugg.length >= 2) v.append(h('button', { type: 'button', class: 'ghost small', style: 'margin:0 0 8px', onclick: () => { nameView = 'list'; route(); } }, `Check all ${withSugg.length} suggestions on one page`));
+  if (withSugg.length >= 2) v.append(h('button', { type: 'button', class: 'ghost small', style: 'margin:0 0 var(--sp-8)', onclick: () => { nameView = 'list'; route(); } }, `Check all ${withSugg.length} suggestions on one page`));
   if (!nameless.length) { if (scoreCard) v.append(scoreCard); return; }
   let m = nameless.find(x => !nameSkipped.has(x.model_id));
   if (!m) { nameSkipped.clear(); m = nameless[0]; }
@@ -3485,7 +3485,7 @@ async function renderName(v) {
   const big = h('img', { class: 'namebig', alt: 'Box front' });
   photoUrl(front, 'display').then(u => { if (u) big.src = u; });
   v.append(big);
-  const others = h('div', { class: 'gallery', style: 'margin-top:6px' });
+  const others = h('div', { class: 'gallery', style: 'margin-top:var(--sp-8)' });
   for (const p of photos.filter(p => p !== front)) {
     const im = h('img', { alt: SHOT_ROLES[p.shot_role]?.label || '' }); photoUrl(p, 'display').then(u => { if (u) im.src = u; });
     others.append(h('button', { type: 'button', class: 'fig', onclick: () => { const t = big.src; big.src = im.src; im.src = t; } }, im, h('span', { class: 'cap' }, `${SHOT_ROLES[p.shot_role]?.label || ''} · tap to swap`)));
@@ -3500,7 +3500,7 @@ async function renderName(v) {
     const codeNote = m.product_code && sg.code && sg.code !== m.product_code ? `AI read the code as "${sg.code}". Keeping the code already saved.` : null;
     v.append(h('div', { class: 'banner info' }, h('div', { class: 'hd' }, '✨ Suggested by AI: check it against the box before saving'),
       ...[...(sg.notes || []), note, codeNote].filter(Boolean).map(t => h('div', { class: 'muted' }, t)),
-      h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: async () => {
+      h('button', { type: 'button', class: 'ghost small', style: 'margin-top:var(--sp-8)', onclick: async () => {
         const rest = { ...(await meta.get('aiSuggest', {})) }; delete rest[m.model_id]; await meta.set('aiSuggest', rest);
         toast('Suggestion discarded. This car can go in the next Gemini batch.', 3000); route();
       } }, 'Discard suggestion')));
@@ -3668,9 +3668,9 @@ async function renderBoxSheet(v, id) {
   const asText = () => [`${label}${rec?.box_name ? ' · ' + rec.box_name : ''} — ${plural(total, 'car', 'cars')} (${today})`,
     ...rows.map((r, k) => `${k + 1}. ${[r.brand, r.m.display_name || 'Name not set', r.m.product_code, scaleLabel[r.m.scale_id], r.m.colour_name || (r.m.colour_family ? familyLabel(r.m.colour_family) : '')].filter(Boolean).join(' · ')}${r.n > 1 ? ` ×${r.n}` : ''}`)].join('\n');
   v.append(h('div', { class: 'noprint' }, h('a', { href: '#/', class: 'back', onclick: () => { garageFilter = 'all'; garageSearch = label; } }, `← ${label}`)),
-    h('div', { class: 'row noprint', style: 'gap:8px;margin:8px 0 14px' },
+    h('div', { class: 'row noprint', style: 'gap:var(--sp-8);margin:var(--sp-8) 0 var(--sp-16)' },
       h('button', { type: 'button', style: 'flex:1', onclick: async () => { await markLabelled(); window.print(); } }, '🖨 Print or save as PDF'),
-      h('button', { type: 'button', class: 'quiet', style: 'flex:1', onclick: async () => { const ok = await copyText(asText()); if (ok) await markLabelled(); toast(ok ? 'List copied ✓' : 'Could not copy', 2000, 'ok'); } }, 'Copy as text')));
+      h('button', { type: 'button', class: 'quiet', style: 'flex:1', onclick: async () => { const ok = await copyText(asText()); if (ok) await markLabelled(); toast(ok ? 'List copied ✓' : 'Could not copy', 2000, ok ? 'ok' : 'bad'); } }, 'Copy as text')));
   const sheet = h('div', { class: 'boxsheet' });
   // QR to this box's car list (scan with the phone camera once the box is packed). Loaded only here, so the app
   // itself never depends on the library to open.
@@ -3698,7 +3698,7 @@ async function renderBoxSheet(v, id) {
   }
   sheet.append(rows.length ? list : h('p', { class: 'muted' }, 'This box is empty.'));
   v.append(sheet);
-  if (rows.length) v.append(h('div', { class: 'noprint', style: 'margin-top:14px' }, packButton(label, rec)));
+  if (rows.length) v.append(h('div', { class: 'noprint', style: 'margin-top:var(--sp-16)' }, packButton(label, rec)));
 }
 
 // ---------- Import from the gallery (D30, 25 Nov: backlog speed) ----------
@@ -3733,7 +3733,7 @@ async function renderImport(v) {
     h('label', { class: 'f' }, 'Scale'),
     h('div', { class: 'chips' }, ref.scales.slice(0, 8).map(sc => h('button', { type: 'button', class: `chip ${scaleId === sc.scale_id ? 'on' : ''}`, onclick: () => { importSave({ scaleId: sc.scale_id }); route(); } }, sc.label)),
       h('button', { type: 'button', class: `chip ${!scaleId ? 'on' : ''}`, onclick: () => { importSave({ scaleId: '' }); route(); } }, 'Mixed: later')),
-    h('div', { class: 'chips', style: 'margin-top:10px' },
+    h('div', { class: 'chips', style: 'margin-top:var(--sp-12)' },
       h('button', { type: 'button', class: `chip ${!sealed ? 'on' : ''}`, onclick: () => { importSave({ sealed: false }); route(); } }, '2 photos per car (front, barcode close-up)'),
       h('button', { type: 'button', class: `chip ${sealed ? 'on' : ''}`, onclick: () => { importSave({ sealed: true }); route(); } }, '3 photos (+ box art)')));
   v.append(set);
@@ -3747,7 +3747,7 @@ async function renderImport(v) {
   if (!importFiles) return;
   const groups = []; for (let i = 0; i + per <= importFiles.length; i += per) groups.push(importFiles.slice(i, i + per));
   const left = importFiles.length % per;
-  v.append(h('div', { class: 'row', style: 'align-items:center;margin:12px 0 6px' },
+  v.append(h('div', { class: 'row', style: 'align-items:center;margin:var(--sp-12) 0 var(--sp-8)' },
     h('b', { style: 'flex:1' }, `${importFiles.length} photos → ${plural(groups.length, 'car', 'cars')}`),
     h('button', { type: 'button', class: 'quiet small', onclick: () => { importSwap = !importSwap; route(); } }, importSwap ? '↺ Undo swap' : '⇄ Swap front and barcode')));
   if (left) v.append(h('div', { class: 'banner warn' }, `${plural(left, 'photo is', 'photos are')} left over at the end and won't be imported. Check the order, or pick again.`));
@@ -3759,7 +3759,7 @@ async function renderImport(v) {
   });
   v.append(grid);
   if (!groups.length) return;
-  v.append(h('button', { type: 'button', class: 'wide', style: 'margin-top:12px', onclick: async () => {
+  v.append(h('button', { type: 'button', class: 'wide', style: 'margin-top:var(--sp-12)', onclick: async () => {
     if (!confirm(`Import ${plural(groups.length, 'car', 'cars')}${box ? ` into Box ${String(box).replace(/^box\s*/i, '')}` : ''}?`)) return;
     importBusy = true; route();
     const say = (t) => { const el = $('#importMsg'); if (el) el.textContent = t; };
@@ -3811,10 +3811,10 @@ function boughtCard() {
     h('label', { class: 'f' }, 'Price for this car (₹)'),
     h('input', { inputmode: 'decimal', value: cap.price || '', placeholder: 'Leave empty if you don\'t know', 'aria-label': 'Price paid', oninput: (e) => { cap.price = e.target.value; saveDraftSoon(); } }),
     h('label', { class: 'f' }, 'Bought from'), shopIn,
-    recentShops().length ? h('div', { class: 'chips', style: 'margin-top:6px' }, recentShops().map(t => h('button', { type: 'button', class: `chip ${t === b.source ? 'on' : ''}`, onclick: () => { boughtSet({ ...boughtGet(), source: t }); route(); } }, t))) : null,
+    recentShops().length ? h('div', { class: 'chips', style: 'margin-top:var(--sp-8)' }, recentShops().map(t => h('button', { type: 'button', class: `chip ${t === b.source ? 'on' : ''}`, onclick: () => { boughtSet({ ...boughtGet(), source: t }); route(); } }, t))) : null,
     h('label', { class: 'f' }, 'Date'),
     h('input', { type: 'date', value: b.date || todayIso(), max: todayIso(), 'aria-label': 'Date bought', oninput: (e) => boughtSet({ ...boughtGet(), date: e.target.value }) }),
-    h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Shop and date stay for the next cars today; the price is per car.'));
+    h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, 'Shop and date stay for the next cars today; the price is per car.'));
 }
 
 async function saveCapture({ quiet = false } = {}) {
@@ -3912,7 +3912,7 @@ async function renderItem(v, modelId) {
     const top = (await mergeCandidates(m))[0];
     if (top && top.score >= 2) v.append(h('div', { class: 'banner info samecar' },
       h('div', {}, `Looks like the same car as `, h('a', { href: `#/item/${encodeURIComponent(top.m.model_id)}` }, top.m.display_name || '(no name)'), ` (${top.why.join(', ')}).`),
-      h('button', { type: 'button', class: 'small', style: 'margin-top:8px', onclick: () => { mergeFor = modelId; route(); setTimeout(() => $('#mergePanel')?.scrollIntoView({ behavior: 'smooth' }), 300); } }, 'Compare & merge')));
+      h('button', { type: 'button', class: 'small', style: 'margin-top:var(--sp-8)', onclick: () => { mergeFor = modelId; route(); setTimeout(() => $('#mergePanel')?.scrollIntoView({ behavior: 'smooth' }), 300); } }, 'Compare & merge')));
   }
   // Car note (B, 24 Nov): fun fact / history / pop culture / casting, a sub-note under the name.
   // Gemini's note is shown labelled "from Gemini, not checked" until B keeps, edits or hides it.
@@ -3959,10 +3959,10 @@ async function renderItem(v, modelId) {
   if (!m.deleted_at) {
     const redo = await meta.get('aiRedo', {});
     v.append(redo[modelId]
-      ? h('div', { class: 'row redorow', style: 'align-items:center;margin-top:8px' }, h('span', { class: 'muted small', style: 'flex:1' }, '✨ In your next Gemini round'),
+      ? h('div', { class: 'row redorow', style: 'align-items:center;margin-top:var(--sp-8)' }, h('span', { class: 'muted small', style: 'flex:1' }, '✨ In your next Gemini round'),
           h('button', { type: 'button', class: 'small', onclick: () => { location.hash = '#/name'; } }, 'Go to Name'),
           h('button', { type: 'button', class: 'ghost small', onclick: async () => { const r = { ...(await meta.get('aiRedo', {})) }; delete r[modelId]; await meta.set('aiRedo', r); const sg = { ...(await meta.get('aiSuggest', {})) }; delete sg[modelId]; await meta.set('aiSuggest', sg); dropPreparedBatch(); toast('Taken out of the Gemini round'); route(); } }, 'Cancel'))
-      : h('button', { type: 'button', class: 'quiet small redobtn', style: 'margin-top:8px', onclick: async () => {
+      : h('button', { type: 'button', class: 'quiet small redobtn', style: 'margin-top:var(--sp-8)', onclick: async () => {
           const r = { ...(await meta.get('aiRedo', {})) }; r[modelId] = store.nowIso(); await meta.set('aiRedo', r);
           const a = { ...(await meta.get('aiAsked', {})) }; delete a[modelId]; await meta.set('aiAsked', a);
           const sg = { ...(await meta.get('aiSuggest', {})) }; delete sg[modelId]; await meta.set('aiSuggest', sg);
@@ -3988,8 +3988,8 @@ async function renderItem(v, modelId) {
       toast(label ? `Moved to ${label} ✓` : 'Taken out of its box ✓'); moveBoxFor = null; autoSyncSoon(); route();
     };
     owned.forEach((c, i) => {
-      if (owned.length > 1) moveCard.append(h('p', { class: 'muted small', style: 'margin:10px 0 0' }, `Copy ${i + 1} · now ${c.storage_location || 'no box'}`));
-      moveCard.append(h('div', { class: 'chips', style: 'margin:8px 0' },
+      if (owned.length > 1) moveCard.append(h('p', { class: 'muted small', style: 'margin:var(--sp-12) 0 0' }, `Copy ${i + 1} · now ${c.storage_location || 'no box'}`));
+      moveCard.append(h('div', { class: 'chips', style: 'margin:var(--sp-8) 0' },
         used.map(([label, n]) => { const nm = names.get(label.toLowerCase())?.box_name; const on = label === c.storage_location;
           return h('button', { type: 'button', class: `chip ${on ? 'on' : ''}`, 'aria-pressed': on ? 'true' : 'false', onclick: () => moveCopy(c, label) }, [label, nm].filter(Boolean).join(' · ') + ` (${n})`); }),
         h('button', { type: 'button', class: 'chip', onclick: async () => moveCopy(c, await newBox()) }, '＋ New box'),
@@ -3999,7 +3999,7 @@ async function renderItem(v, modelId) {
     v.append(moveCard);
   }
   if (m.deleted_at) v.append(h('div', { class: 'banner warn' }, h('div', { class: 'hd' }, 'Removed: hidden from your garage.'),
-    h('button', { type: 'button', class: 'small', style: 'margin-top:8px', onclick: restore }, 'Restore to garage')));
+    h('button', { type: 'button', class: 'small', style: 'margin-top:var(--sp-8)', onclick: restore }, 'Restore to garage')));
   async function restore() { await store.update('models', modelId, { deleted_at: '' }); await store.logChange('models', modelId, 'deleted_at', m.deleted_at, '', 'restored in app'); toast('Restored ✓'); route(); autoSyncSoon(); }
   if (rec.conflict) renderConflict(v, rec);
   if (rec.lastError) v.append(h('div', { class: 'banner bad' }, `Last sync error: ${rec.lastError}`));
@@ -4039,7 +4039,7 @@ async function renderItem(v, modelId) {
       h('label', { class: 'f' }, 'Label'),
       h('select', { onchange: async (e) => { const role = e.target.value; await store.update('photos', sp.photo_id, { shot_role: role, photo_type: SHOT_ROLES[role].type }); await store.logChange('photos', sp.photo_id, 'shot_role', sp.shot_role, role, 'relabelled in app'); toast('Label changed ✓'); route(); autoSyncSoon(); } },
         Object.entries(SHOT_ROLES).map(([k, r]) => h('option', { value: k, selected: k === sp.shot_role ? true : undefined }, r.label))),
-      h('div', { class: 'row', style: 'margin-top:12px' },
+      h('div', { class: 'row', style: 'margin-top:var(--sp-12)' },
         h('button', { type: 'button', class: 'quiet', disabled: isMain ? true : undefined, onclick: async () => { await store.update('models', modelId, { primary_photo_id: sp.photo_id }); await store.logChange('models', modelId, 'primary_photo_id', m.primary_photo_id, sp.photo_id, 'main photo changed in app'); toast('Main photo set ✓'); route(); autoSyncSoon(); } }, isMain ? '★ Main photo' : 'Make main photo'),
         h('button', { type: 'button', class: 'ghost', onclick: async () => {
           if (!confirm('Remove this photo from the model? (It is hidden; a copy already in Drive stays there.)')) return;
@@ -4050,16 +4050,16 @@ async function renderItem(v, modelId) {
           selectedPhoto.id = null; toast('Photo removed'); route(); autoSyncSoon();
         } }, 'Remove photo')),
       // Fine controls (s1-0.77.0, B 30 Nov): look sliders and rotation by the degree
-      h('div', { class: 'row', style: 'margin-top:10px' },
+      h('div', { class: 'row', style: 'margin-top:var(--sp-12)' },
         h('a', { class: 'btn quiet lookbtn', href: `#/look/${encodeURIComponent(sp.photo_id)}` }, `🎚 Adjust look${lookFor(sp.photo_id) ? ' · edited' : ''}`),
         h('a', { class: 'btn quiet finerotbtn', href: `#/rotate/${encodeURIComponent(sp.photo_id)}` }, '📐 Fine rotate')),
-      h('div', { class: 'row rotrow', style: 'margin-top:10px' },
+      h('div', { class: 'row rotrow', style: 'margin-top:var(--sp-12)' },
         ...[[-1, '↺ 90° left'], [1, '90° right ↻']].map(([dir, label]) => h('button', { type: 'button', class: 'quiet', onclick: async (e) => {
           e.target.disabled = true; e.target.textContent = 'Rotating…';
           try { if (await rotatePhoto(sp, dir)) toast('Rotated ✓ The original is kept.', 2000); } catch (err) { toast(`Couldn't rotate: ${err.message}`, 4000, 'bad'); }
           route();
         } }, label))),
-      h('div', { class: 'row', style: 'margin-top:10px' },
+      h('div', { class: 'row', style: 'margin-top:var(--sp-12)' },
         h('a', { class: 'btn quiet', href: `#/crop/${encodeURIComponent(sp.photo_id)}` }, sp.crop_corners ? 'Adjust straightening' : 'Crop / straighten'),
         sp.crop_corners ? h('button', { type: 'button', class: 'ghost', onclick: async () => {
           await store.update('photos', sp.photo_id, { crop_corners: '', cropped_file_id: '' });
@@ -4069,7 +4069,7 @@ async function renderItem(v, modelId) {
         } }, 'Back to original') : null)));
   }
   const roleSel = h('select', { style: 'flex:2' }, Object.entries(SHOT_ROLES).map(([k, r]) => h('option', { value: k }, r.label)));
-  v.append(h('div', { class: 'row', style: 'margin-top:8px' }, roleSel, h('button', { class: 'quiet', style: 'flex:1', onclick: async () => {
+  v.append(h('div', { class: 'row', style: 'margin-top:var(--sp-8)' }, roleSel, h('button', { class: 'quiet', style: 'flex:1', onclick: async () => {
     const [f] = await pickPhoto({ camera: true }); if (!f) return;
     const prep = await preparePhoto(f);
     const role = roleSel.value; const photoId = newId('photos');
@@ -4086,7 +4086,7 @@ async function renderItem(v, modelId) {
   if (!m.deleted_at) {
     const ai = aiAll.family ? aiAll : null;
     const cBlock = h('div', { class: 'colourblock' },
-      h('div', { class: 'row', style: 'align-items:center;gap:8px' }, h('span', { class: 'f', style: 'margin:0' }, 'Colour'),
+      h('div', { class: 'row', style: 'align-items:center;gap:var(--sp-8)' }, h('span', { class: 'f', style: 'margin:0' }, 'Colour'),
         m.colour_family ? h('span', { class: 'muted' }, [familyLabel(m.colour_family), m.colour_name && m.colour_name.toLowerCase() !== familyLabel(m.colour_family).toLowerCase() ? m.colour_name : ''].filter(Boolean).join(' · ')) : h('span', { class: 'muted' }, 'not set')),
       !m.colour_family && ai ? h('div', { class: 'aicolour' }, h('span', { class: 'dot', style: `background:${familySwatch(ai.family)}` }), `Gemini said: ${ai.name}`,
         h('button', { type: 'button', class: 'quiet small', onclick: async () => { await setColour(modelId, ai.family, ai.name, 'colour from Gemini, confirmed'); colourOpenFor = null; toast(`Colour: ${familyLabel(ai.family)} ✓`); route(); } }, `Use ${familyLabel(ai.family)}`)) : null,
@@ -4113,7 +4113,7 @@ async function renderItem(v, modelId) {
   field('Scale', h('select', { onchange: set('scale_id') }, h('option', { value: '' }, '—'), ref.scales.map(s => h('option', { value: s.scale_id, selected: s.scale_id === f.scale_id ? true : undefined }, s.label))));
   // "No product code on this box" (s1-0.58.0, B 28 Nov): some boxes print no code at all. Shown only while the code is
   // empty; typing a code clears it on save. Stops To check / Data health / Ask Gemini again treating the car as unfinished.
-  const noCode = h('label', { class: 'checkline', style: 'display:flex;gap:8px;align-items:center;margin:-4px 0 10px' },
+  const noCode = h('label', { class: 'checkline', style: 'display:flex;gap:var(--sp-8);align-items:center;margin:-4px 0 var(--sp-12)' },
     h('input', { type: 'checkbox', 'aria-label': 'No product code on this box', checked: f.code_absent === 'yes' ? true : undefined, onchange: (e) => { f.code_absent = e.target.checked ? 'yes' : ''; productDirty = true; markDirty(); } }),
     'No product code printed on this box? Tick so the app stops asking.');
   const showNoCode = () => { noCode.style.display = String(f.product_code || '').trim() ? 'none' : 'flex'; };
@@ -4131,7 +4131,7 @@ async function renderItem(v, modelId) {
       mine.map(l => h('option', { value: l.line_id, selected: l.line_id === f.line_id ? true : undefined }, l.name)),
       f.brand_id ? h('option', { value: '__new' }, '＋ New line…') : null);
     const hint = !f.line_id ? suggestLine(f.product_code, mine) : null;
-    lineWrap.replaceChildren(sel, ...(hint ? [h('div', { class: 'banner info', style: 'margin-top:6px' }, `Code starts like ${hint.name} (${hint.code_prefix_hint}…). `,
+    lineWrap.replaceChildren(sel, ...(hint ? [h('div', { class: 'banner info', style: 'margin-top:var(--sp-8)' }, `Code starts like ${hint.name} (${hint.code_prefix_hint}…). `,
       h('button', { type: 'button', class: 'small quiet', onclick: () => { f.line_id = hint.line_id; productDirty = true; markDirty(); drawLine(); } }, `Set ${hint.name}`))] : [])); // spread: replaceChildren would print a null as the text "null"
   }
   // Progressive disclosure: the less-used fields fold away while empty; anything already filled stays visible.
@@ -4146,7 +4146,7 @@ async function renderItem(v, modelId) {
   const bcWarn = h('div', { class: 'muted' });
   const bcCheck = () => { const ok = gtinCheckOk(f.barcode); bcWarn.textContent = f.barcode.trim() && ok === false ? '⚠ These digits don\'t add up (check digit). Please re-check.' : ''; bcWarn.style.color = 'var(--warn)'; };
   // "No barcode on this box" only shows while the barcode is empty (B, 25 Nov: next to a real barcode it read like a claim)
-  const noBc = h('label', { class: 'checkline', style: 'display:flex;gap:8px;align-items:center;margin-top:8px' },
+  const noBc = h('label', { class: 'checkline', style: 'display:flex;gap:var(--sp-8);align-items:center;margin-top:var(--sp-8)' },
     h('input', { type: 'checkbox', 'aria-label': 'No barcode on this box', checked: f.barcode_absent === 'yes' ? true : undefined, onchange: (e) => { f.barcode_absent = e.target.checked ? 'yes' : ''; productDirty = true; markDirty(); } }),
     'No barcode on this box? Tick so the app stops asking.');
   const showNoBc = () => { noBc.style.display = String(f.barcode || '').trim() ? 'none' : 'flex'; };
@@ -4166,7 +4166,7 @@ async function renderItem(v, modelId) {
   // Second code (s1-0.45.0): a smaller code printed near the product code (Hot Wheels "-4B10"). Kept exactly as
   // printed, separate from the product code, never used for the duplicate check (D11: alternate identifiers apart).
   field2('Second code on the box (optional)', h('input', { value: f.second_code, autocapitalize: 'characters', placeholder: 'e.g. -4B10', 'aria-label': 'Second code', oninput: set('second_code') }));
-  moreBox.append(h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'A smaller code near the product code. Kept separate: it never changes the product code or the duplicate check.'));
+  moreBox.append(h('p', { class: 'muted small', style: 'margin:var(--sp-4) 0 0' }, 'A smaller code near the product code. Kept separate: it never changes the product code or the duplicate check.'));
   async function saveSecondCode() {
     const nv = f.second_code.trim(), ov = sc0?.value_raw || '';
     if (nv === ov) return;
@@ -4200,7 +4200,7 @@ async function renderItem(v, modelId) {
     Object.assign(m, patch); productDirty = false;
     if (bc0) bc0.value_raw = f.barcode.trim();
   }
-  form.append(h('div', { class: 'row', style: 'margin-top:12px' },
+  form.append(h('div', { class: 'row', style: 'margin-top:var(--sp-12)' },
     h('button', { id: 'pdpSave', class: 'quiet', onclick: async () => { if (!productDirty) { toast('Nothing changed'); return; } await saveProduct(); toast('Saved ✓'); route(); autoSyncSoon(); } }, 'Save'),
     h('button', { class: m.completeness_status === 'complete' ? 'quiet' : 'ghost', onclick: async () => {
       if (productDirty) await saveProduct();
@@ -4251,7 +4251,7 @@ async function renderItem(v, modelId) {
       return true;
     };
     copies.push(cc);
-    card.append(h('div', { class: 'row', style: 'margin-top:12px' },
+    card.append(h('div', { class: 'row', style: 'margin-top:var(--sp-12)' },
       h('button', { onclick: async () => { if (await cc.save(false)) { toast('Copy saved ✓'); route(); autoSyncSoon(); } } }, 'Save copy'),
       inv.length > 1 ? h('button', { class: 'ghost small', onclick: async () => {
         if (!confirm('Remove this copy (added by mistake)?\n\nIt goes to "Removed copies" at the bottom of this page, where you can restore it. If you sold or gave it away, set Status to Sold or Gifted instead, so your history stays right.')) return;
@@ -4265,7 +4265,7 @@ async function renderItem(v, modelId) {
   // Removed copies (s1-0.82.0, audit 7 Dec P1 #5: every reversible action has a way back)
   const gone = (await store.list('inventory', { includeDeleted: true })).filter(i => i.model_id === modelId && i.deleted_at);
   if (gone.length && !m.deleted_at) v.append(h('details', { class: 'card more removedcopies' }, h('summary', {}, `Removed copies (${gone.length})`),
-    ...gone.map((c, k) => h('div', { class: 'row', style: 'margin-top:8px' },
+    ...gone.map((c, k) => h('div', { class: 'row', style: 'margin-top:var(--sp-8)' },
       h('span', { class: 'small', style: 'flex:1' }, [`Copy ${k + 1}`, c.storage_location, c.purchase_price ? `${c.currency || '₹'} ${c.purchase_price}` : ''].filter(Boolean).join(' · ')),
       h('button', { type: 'button', class: 'small quiet', onclick: async () => {
         await store.update('inventory', c.inventory_id, { deleted_at: '' });
@@ -4287,7 +4287,7 @@ async function renderItem(v, modelId) {
     h('dt', {}, 'Added'), h('dd', {}, new Date(m.created_at).toLocaleString()),
     h('dt', {}, 'Sync'), h('dd', {}, rec.dirty ? 'Waiting to sync' : 'Synced'),
     h('dt', {}, 'ID'), h('dd', { class: 'muted' }, m.model_id)),
-    !m.deleted_at ? h('button', { type: 'button', class: 'quiet small', style: 'margin-top:10px', onclick: () => { mergeFor = modelId; route(); } }, 'Merge with another entry…') : null));
+    !m.deleted_at ? h('button', { type: 'button', class: 'quiet small', style: 'margin-top:var(--sp-12)', onclick: () => { mergeFor = modelId; route(); } }, 'Merge with another entry…') : null));
   if (!m.deleted_at && mergeFor === modelId) v.append(await mergePanel(m, ref));
   v.append(m.deleted_at ? h('button', { class: 'wide', onclick: restore }, 'Restore to garage')
     : h('button', { class: 'ghost wide', onclick: archiveModel }, 'Remove from garage'));
@@ -4327,16 +4327,16 @@ function photoBackupBlock(st) {
   const line = !st.dueAt ? 'Nothing to back up yet: no photos have been synced.'
     : st.due ? `⏰ Due${st.lastAt ? ` (last done ${fmtDay(st.lastAt)})` : ''}. Every ${EVERY_DAYS} days.`
     : `Next by ${fmtDay(st.dueAt)} (in ${plural(st.days, 'day', 'days')})${st.lastAt ? ` · last done ${fmtDay(st.lastAt)}` : ' · not done yet'}.`;
-  return h('div', { class: 'photobackup', id: 'photobackup', style: 'margin-top:14px' },
+  return h('div', { class: 'photobackup', id: 'photobackup', style: 'margin-top:var(--sp-16)' },
     h('h3', {}, 'Photo backup'),
-    h('p', { class: st.due ? '' : 'muted', style: 'margin:0 0 6px' }, line),
+    h('p', { class: st.due ? '' : 'muted', style: 'margin:0 0 var(--sp-8)' }, line),
     st.dueAt ? h('details', { class: 'more', open: st.due ? true : undefined }, h('summary', {}, 'How (on a computer, ~10 minutes)'),
-      h('ol', { class: 'small', style: 'margin:6px 0 8px;padding-left:20px' },
+      h('ol', { class: 'small', style: 'margin:var(--sp-8) 0 var(--sp-8);padding-left:var(--sp-24)' },
         h('li', {}, 'Open drive.google.com on your computer.'),
         h('li', {}, 'Right-click the SCALE GARAGE folder → Download. Google zips it (', size, '; a big folder comes as several zip files).'),
         h('li', {}, 'Keep the zips off Google Drive: on the computer or an external drive. That copy is what protects you if the Google account is ever lost.'),
         h('li', {}, 'Come back here and tap "I\'ve downloaded them".')),
-      h('p', { class: 'muted small', style: 'margin:0 0 8px' }, 'Google\'s menus may be worded slightly differently. Google Takeout (takeout.google.com → Drive) works too.')) : '',
+      h('p', { class: 'muted small', style: 'margin:0 0 var(--sp-8)' }, 'Google\'s menus may be worded slightly differently. Google Takeout (takeout.google.com → Drive) works too.')) : '',
     st.dueAt ? h('button', { type: 'button', class: st.due ? 'small' : 'small quiet', onclick: async (e) => {
       if (!confirm('Mark the photo backup as done today?\n\nOnly do this once the zip files are saved off Google Drive.')) return;
       e.target.disabled = true; const at = new Date().toISOString();
@@ -4360,7 +4360,7 @@ function recheckCard(redraw) {
     const nPhotos = targets.reduce((a, t) => a + t.photos.length, 0);
     if (!all.length) { card.remove(); return; }
     if (!targets.length) { card.append(h('p', { class: 'muted small', style: 'margin:0' }, `${plural(all.length, 'car was', 'cars were')} already re-checked: no barcode found in their photos. Add a closer photo of the barcode, type it on the car page, or tick "No barcode on this box".`)); return; }
-    const status = h('p', { class: 'muted small', 'aria-live': 'polite', style: 'margin:6px 0 0' });
+    const status = h('p', { class: 'muted small', 'aria-live': 'polite', style: 'margin:var(--sp-8) 0 0' });
     const stopBtn = h('button', { type: 'button', class: 'small quiet', hidden: true, onclick: () => { recheckStop = true; stopBtn.disabled = true; stopBtn.textContent = 'Stopping…'; } }, 'Stop');
     const go = h('button', { type: 'button', class: 'small', onclick: async () => {
       recheckStop = false; go.disabled = true; stopBtn.hidden = false;
@@ -4396,9 +4396,9 @@ function recheckCard(redraw) {
     const skipped = all.length - targets.length;
     card.append(
       h('p', { style: 'margin:0' }, h('b', {}, 'Barcode missed?'), ' The app reads photos better since s1-0.53.0. Re-check these cars\' barcode close-up and any extra side photos (Back, Bottom, End, Top); the first barcode found is added, never replaces one.'),
-      h('p', { class: 'muted small', style: 'margin:4px 0 8px' }, `${plural(nPhotos, 'photo', 'photos')} to read at most; synced ones are downloaded from your Drive (about 3 MB each, up to ~${Math.max(1, Math.round(nPhotos * 2.9))} MB) and not kept on the phone. Best on Wi-Fi.`),
-      h('div', { class: 'row', style: 'gap:8px;justify-content:flex-start' }, go, stopBtn), status,
-      skipped ? h('p', { class: 'muted small', style: 'margin:6px 0 0' }, `${plural(skipped, 'other car was', 'other cars were')} already re-checked: no barcode found.`) : '');
+      h('p', { class: 'muted small', style: 'margin:var(--sp-4) 0 var(--sp-8)' }, `${plural(nPhotos, 'photo', 'photos')} to read at most; synced ones are downloaded from your Drive (about 3 MB each, up to ~${Math.max(1, Math.round(nPhotos * 2.9))} MB) and not kept on the phone. Best on Wi-Fi.`),
+      h('div', { class: 'row', style: 'gap:var(--sp-8);justify-content:flex-start' }, go, stopBtn), status,
+      skipped ? h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, `${plural(skipped, 'other car was', 'other cars were')} already re-checked: no barcode found.`) : '');
   })().catch(() => card.remove());
   return card;
 }
@@ -4461,7 +4461,7 @@ async function mergeBrand(fromId, toId) {
 function linesBlock(b, ref, models) {
   const lines = ref.lines.filter(l => l.brand_id === b.brand_id && !l.deleted_at).sort((x, y) => x.name.localeCompare(y.name));
   const n = (lid) => models.filter(m => !m.deleted_at && m.line_id === lid).length;
-  return h('div', { class: 'lines' }, h('div', { class: 'muted small', style: 'margin:10px 0 4px;font-weight:600' }, 'Product lines'),
+  return h('div', { class: 'lines' }, h('div', { class: 'muted small', style: 'margin:var(--sp-12) 0 var(--sp-4);font-weight:600' }, 'Product lines'),
     lines.length ? lines.map(l => h('div', { class: 'linerow' },
       h('span', { class: 'ln' }, l.name, l.code_prefix_hint ? h('span', { class: 'muted small' }, ` · codes start ${l.code_prefix_hint}`) : null, l.record_status === 'needs_review' ? h('span', { class: 'tag warn' }, 'not checked') : null),
       h('span', { class: 'muted small' }, plural(n(l.line_id), 'car', 'cars')),
@@ -4469,7 +4469,7 @@ function linesBlock(b, ref, models) {
       l.record_status === 'needs_review' ? h('button', { type: 'button', class: 'quiet small', onclick: async () => { await store.update('product_lines', l.line_id, { record_status: 'confirmed' }); await store.logChange('product_lines', l.line_id, 'record_status', 'needs_review', 'confirmed', 'checked in Brands'); autoSyncSoon(); toast(`${l.name} checked ✓`); route(); } }, 'It\'s right') : null,
       h('button', { type: 'button', class: 'quiet small', onclick: async () => { const t = cleanLineName(prompt(`Rename "${l.name}" to:`, l.name)); if (!t || t === l.name) return; await store.update('product_lines', l.line_id, { name: t, record_status: 'confirmed' }); await store.logChange('product_lines', l.line_id, 'name', l.name, t, 'renamed in Brands'); autoSyncSoon(); toast('Renamed ✓'); route(); } }, 'Rename')))
       : h('p', { class: 'muted small', style: 'margin:0' }, 'No lines yet.'),
-    h('button', { type: 'button', class: 'ghost small', style: 'margin-top:6px', onclick: async () => { const t = prompt(`New product line for ${b.name} (e.g. Premium, Silver Series):`, ''); if (!t) return; const l = await newLine(b.brand_id, t); if (l) { toast(`${l.name} added ✓`); route(); } } }, `＋ Add a line to ${b.name}`));
+    h('button', { type: 'button', class: 'ghost small', style: 'margin-top:var(--sp-8)', onclick: async () => { const t = prompt(`New product line for ${b.name} (e.g. Premium, Silver Series):`, ''); if (!t) return; const l = await newLine(b.brand_id, t); if (l) { toast(`${l.name} added ✓`); route(); } } }, `＋ Add a line to ${b.name}`));
 }
 
 async function renderBrands(v) {
@@ -4485,7 +4485,7 @@ async function renderBrands(v) {
   for (let i = 0; i < used.length; i++) for (let j = i + 1; j < used.length; j++) if (looksLike(used[i].name, used[j].name)) pairs.push([used[i], used[j]]);
   if (pairs.length) v.append(h('div', { class: 'card' }, h('h3', {}, 'Same brand?'),
     h('p', { class: 'muted' }, 'These names look alike. Merge only if they are really one brand.'),
-    ...pairs.map(([a, b]) => h('div', { class: 'row', style: 'align-items:center;margin-top:8px' },
+    ...pairs.map(([a, b]) => h('div', { class: 'row', style: 'align-items:center;margin-top:var(--sp-8)' },
       h('div', { style: 'flex:1' }, h('b', {}, a.name), ` (${count.get(a.brand_id)}) · `, h('b', {}, b.name), ` (${count.get(b.brand_id)})`),
       h('button', { type: 'button', class: 'quiet small', onclick: () => { brandOpen = b.brand_id; route(); setTimeout(() => $(`[data-brand="${b.brand_id}"]`)?.scrollIntoView({ behavior: 'smooth' }), 300); } }, 'Look')))));
   const list = h('div', { class: 'card brandlist' });
@@ -4513,7 +4513,7 @@ async function renderBrands(v) {
         b.record_status === 'needs_review' ? h('button', { type: 'button', class: 'quiet small', onclick: async () => {
           await confirmBrand(b, models, 'checked in Brands'); toast(`${b.name} checked ✓`); route();
         } }, 'Mark as checked') : null,
-        h('div', { class: 'row', style: 'width:100%;margin-top:6px' }, target, h('button', { type: 'button', class: 'small', onclick: async () => {
+        h('div', { class: 'row', style: 'width:100%;margin-top:var(--sp-8)' }, target, h('button', { type: 'button', class: 'small', onclick: async () => {
           const to = others.find(o => o.brand_id === target.value); if (!to) { toast('Pick the brand to merge into', 2500, 'warn'); return; }
           if (!confirm(`Merge "${b.name}" into "${to.name}"?\n\n${plural(n, 'car moves', 'cars move')} to ${to.name}. "${b.name}" is kept as another name for ${to.name}, and the brand text printed on each car is not changed.`)) return;
           const moved = await mergeBrand(b.brand_id, to.brand_id); brandOpen = to.brand_id; toast(`Merged ✓ ${plural(moved, 'car', 'cars')} now ${to.name}`, 3500); route();
@@ -4598,7 +4598,7 @@ async function mergePanel(m, ref) {
   draw('');
   return h('div', { class: 'card mergepanel', id: 'mergePanel' }, h('h3', {}, 'Merge into another entry'),
     h('p', { class: 'muted' }, `Pick the entry to keep. This one's ${plural(nCopies, 'copy', 'copies')} and ${plural(nPhotos, 'photo', 'photos')} move into it.`),
-    q, list, h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: () => { mergeFor = null; route(); } }, 'Cancel'));
+    q, list, h('button', { type: 'button', class: 'ghost small', style: 'margin-top:var(--sp-8)', onclick: () => { mergeFor = null; route(); } }, 'Cancel'));
 }
 
 // ---------- Full-screen photo viewer (s1-0.72.2) ----------
@@ -4753,7 +4753,7 @@ async function renderCrop(v, photoId) {
   });
   img.addEventListener('load', draw);
   v.append(stage);
-  const saveBtn = h('button', { class: 'wide', style: 'margin-top:14px', onclick: async () => {
+  const saveBtn = h('button', { class: 'wide', style: 'margin-top:var(--sp-16)', onclick: async () => {
     const W = img.naturalWidth, H = img.naturalHeight, quad = q.map(([x, y]) => [x * W, y * H]);
     if (!validQuad(quad)) { toast('The corners cross over. Put them in order: top-left, top-right, bottom-right, bottom-left.', 4500, 'warn'); return; }
     saveBtn.disabled = true; saveBtn.textContent = 'Straightening…';
@@ -4767,10 +4767,10 @@ async function renderCrop(v, photoId) {
       toast('Straightened ✓ The original is kept.'); location.hash = back; autoSyncSoon();
     } catch (e) { toast(`Couldn't straighten: ${e.message}`, 4000, 'bad'); saveBtn.disabled = false; saveBtn.textContent = 'Save straightened copy'; }
   } }, 'Save straightened copy');
-  v.append(saveBtn, h('div', { class: 'row', style: 'margin-top:8px' },
+  v.append(saveBtn, h('div', { class: 'row', style: 'margin-top:var(--sp-8)' },
     h('button', { type: 'button', class: 'quiet', onclick: () => { q = start.map(x => [...x]); draw(); } }, 'Reset corners'),
     h('a', { class: 'btn ghost', href: back }, 'Cancel')));
-  v.append(h('p', { class: 'muted', style: 'margin-top:10px' }, 'Your original photo is never changed. You can undo this later from the photo\'s options.'));
+  v.append(h('p', { class: 'muted', style: 'margin-top:var(--sp-12)' }, 'Your original photo is never changed. You can undo this later from the photo\'s options.'));
   draw();
 }
 
@@ -4822,7 +4822,7 @@ async function renderLook(v, photoId) {
       inp, h('div', { class: 'row lookends muted small' }, h('span', {}, NAMES[k][1]), h('span', {}, NAMES[k][2])));
   });
   v.append(h('div', { class: 'card lookcard' }, h('label', { class: 'f', style: 'margin-top:0' }, 'Start from the automatic fix'), autoChips, ...rows));
-  const saveBtn = h('button', { class: 'wide', style: 'margin-top:12px', onclick: async () => {
+  const saveBtn = h('button', { class: 'wide', style: 'margin-top:var(--sp-12)', onclick: async () => {
     const text = lookIsPlain(look) ? '' : JSON.stringify(look);
     if (text !== (p.look || '')) {
       await store.update('photos', p.photo_id, { look: text });
@@ -4831,10 +4831,10 @@ async function renderLook(v, photoId) {
     }
     toast('Look saved ✓ Your photo itself is unchanged.', 2500); location.hash = back;
   } }, 'Save look');
-  v.append(saveBtn, h('div', { class: 'row', style: 'margin-top:8px' },
+  v.append(saveBtn, h('div', { class: 'row', style: 'margin-top:var(--sp-8)' },
     h('button', { type: 'button', class: 'quiet lookreset', onclick: () => { look = { auto: enhanceOn(), b: 0, c: 0, s: 0, w: 0 }; LOOK_KEYS.forEach(k => { sliders[k].inp.value = '0'; sliders[k].show(); }); drawAuto(); paint(); } }, 'Reset'),
     h('a', { class: 'btn ghost', href: back }, 'Cancel')),
-    h('p', { class: 'muted small', style: 'margin-top:10px' }, 'Tip: double-tap a slider to put it back to 0. Photos sent to Gemini use this look too.'));
+    h('p', { class: 'muted small', style: 'margin-top:var(--sp-12)' }, 'Tip: double-tap a slider to put it back to 0. Photos sent to Gemini use this look too.'));
 }
 
 // Fine rotate (s1-0.77.0, B 30 Nov: "rotate it to whatever specific degree… instead of just 90°"). Drag on the photo
@@ -4872,7 +4872,7 @@ async function renderFineRotate(v, photoId) {
   const step = (d, label) => h('button', { type: 'button', class: 'quiet small', onclick: () => set(deg + d) }, label);
   v.append(stage, h('div', { class: 'card rotcard' }, readout, slider,
     h('div', { class: 'row rotsteps' }, step(-1, '−1°'), step(-0.1, '−0.1°'), h('button', { type: 'button', class: 'ghost small', onclick: () => set(0) }, '0°'), step(0.1, '+0.1°'), step(1, '+1°'))));
-  const saveBtn = h('button', { class: 'wide', style: 'margin-top:12px', onclick: async () => {
+  const saveBtn = h('button', { class: 'wide', style: 'margin-top:var(--sp-12)', onclick: async () => {
     if (!deg) { location.hash = back; return; }
     saveBtn.disabled = true; saveBtn.textContent = 'Rotating…';
     try {
@@ -4893,15 +4893,15 @@ async function renderFineRotate(v, photoId) {
       toast(`Rotated ${deg > 0 ? '+' : ''}${deg}° ✓ The original is kept.`, 2500); location.hash = back; autoSyncSoon();
     } catch (e) { toast(`Couldn't rotate: ${e.message}`, 4500, 'bad'); saveBtn.disabled = false; saveBtn.textContent = 'Save rotation'; }
   } }, 'Save rotation');
-  v.append(saveBtn, h('div', { class: 'row', style: 'margin-top:8px' }, h('a', { class: 'btn ghost', href: back }, 'Cancel')),
-    h('p', { class: 'muted small', style: 'margin-top:10px' }, 'Your original photo is never changed. "Back to original" in the photo\'s options undoes this.'));
+  v.append(saveBtn, h('div', { class: 'row', style: 'margin-top:var(--sp-8)' }, h('a', { class: 'btn ghost', href: back }, 'Cancel')),
+    h('p', { class: 'muted small', style: 'margin-top:var(--sp-12)' }, 'Your original photo is never changed. "Back to original" in the photo\'s options undoes this.'));
 }
 
 function renderConflict(v, rec) {
   const c = rec.conflict;
   const box = h('div', { class: 'banner bad' }, '⚠ Changed on another device too. Pick which value to keep:');
   for (const f of c.fields) {
-    box.append(h('div', { style: 'margin-top:8px' }, h('b', {}, f), h('div', { class: 'row' },
+    box.append(h('div', { style: 'margin-top:var(--sp-8)' }, h('b', {}, f), h('div', { class: 'row' },
       h('button', { class: 'small quiet', onclick: () => resolve(f, c.local[f]) }, `This phone: ${c.local[f] || '(empty)'}`),
       h('button', { class: 'small quiet', onclick: () => resolve(f, c.remote[f]) }, `Sheet: ${c.remote[f] || '(empty)'}`))));
   }
@@ -4933,7 +4933,7 @@ function auditSummary(a) {
   }
   for (const [k, txt] of [['missing', 'missing from Drive'], ['trashed', 'in the Drive bin'], ['changed', 'different from what was uploaded']]) if (a.photos[k].length) lines.push(`❌ ${plural(a.photos[k].length, 'photo file is', 'photo files are')} ${txt}`);
   const extra = Object.values(a.tabs).reduce((n, t) => n + t.extra.length, 0);
-  return h('div', { class: `banner ${a.ok ? 'ok' : 'warn'} auditres`, style: 'margin-top:8px' },
+  return h('div', { class: `banner ${a.ok ? 'ok' : 'warn'} auditres`, style: 'margin-top:var(--sp-8)' },
     h('div', { class: 'hd' }, a.ok ? `✅ All good: ${plural(cars, 'car', 'cars')} in the sheet once${a.photos.checked ? `, ${a.photos.ok} photo files intact` : ''}` : `${plural(a.problems, 'problem', 'problems')} found`),
     ...lines.map(t => h('div', {}, t)),
     a.pending ? h('div', { class: 'muted' }, `${plural(a.pending, 'change is', 'changes are')} still waiting to sync, so they weren't checked. Sync, then check again.`) : null,
@@ -4952,7 +4952,7 @@ async function auditCard() {
     res.replaceChildren(auditSummary(a));
     const dupes = Object.values(a.tabs).reduce((n, t) => n + t.dupes.length, 0);
     if (!dupes) return;
-    const tidy = h('button', { type: 'button', class: 'wide tidybtn', style: 'margin-top:8px', onclick: async () => {
+    const tidy = h('button', { type: 'button', class: 'wide tidybtn', style: 'margin-top:var(--sp-8)', onclick: async () => {
       if (!confirm(`Tidy the sheet?\n\nThe app first makes a backup copy of your sheet, then deletes the extra copy of each row that appears twice (the newest copy stays). Nothing on this phone changes. Then run Check again.`)) return;
       tidy.disabled = true; tidy.textContent = 'Tidying…';
       try {
@@ -4962,7 +4962,7 @@ async function auditCard() {
         btn.click();
       } catch (e) { msg.textContent = ''; toast(`Not tidied: ${e.message}`, 5000, 'bad'); tidy.disabled = false; tidy.textContent = `Tidy duplicate rows (${dupes})`; }
     } }, `Tidy duplicate rows (${dupes})`);
-    res.append(h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'Rows written twice: nothing is lost, the app uses one copy. Tidying backs the sheet up first, then removes the extra copies.'), tidy);
+    res.append(h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, 'Rows written twice: nothing is lost, the app uses one copy. Tidying backs the sheet up first, then removes the extra copies.'), tidy);
   };
   if (last) showResult(last);
   const nPhotos = (await store.list('photos')).filter(p => p.original_file_id).length;
@@ -4984,7 +4984,7 @@ async function auditCard() {
     }
     btn.disabled = false; btn.textContent = 'Check again';
   } }, last ? 'Check again' : 'Check that everything reached Google');
-  card.append(h('label', { style: 'display:flex;gap:8px;align-items:center;margin:0 0 8px' }, files, `Also check ${plural(nPhotos, 'photo file', 'photo files')} on Drive${nPhotos > 400 ? ' (slower: one Drive request per photo)' : ''}`), btn, msg, res);
+  card.append(h('label', { style: 'display:flex;gap:var(--sp-8);align-items:center;margin:0 0 var(--sp-8)' }, files, `Also check ${plural(nPhotos, 'photo file', 'photo files')} on Drive${nPhotos > 400 ? ' (slower: one Drive request per photo)' : ''}`), btn, msg, res);
   if (!hasToken()) card.append(h('p', { class: 'muted small' }, 'Google may show a quick sign-in when the check starts.'));
   return card;
 }
@@ -5011,7 +5011,7 @@ async function renderSettings(v) {
   const sync = h('div', { class: 'card' }, h('h3', {}, 'Sync'),
     h('p', {}, ps.boxes || ps.other ? `${ps.boxes ? plural(ps.boxes, 'car', 'cars') : 'Some changes'} waiting${ps.photos ? ` · ${plural(ps.photos, 'photo', 'photos')} not uploaded yet` : ''}${c.conflicts ? ` · ${plural(c.conflicts, 'clash', 'clashes')} to review` : ''}` : (c.conflicts ? `${plural(c.conflicts, 'clash', 'clashes')} to review` : 'Nothing waiting to sync.')),
     h('p', { class: 'muted', id: 'syncMsg' }, lastSyncMsg || (last ? `Last sync ${new Date(last.finishedAt).toLocaleString()} · ${last.errors.length ? last.errors.length + ' error(s)' : 'no errors'}` : 'Never synced.')),
-    last?.errors?.length ? h('details', {}, h('summary', {}, 'Show errors'), h('pre', { style: 'white-space:pre-wrap;font-size:.8rem' }, last.errors.join('\n'))) : null,
+    last?.errors?.length ? h('details', {}, h('summary', {}, 'Show errors'), h('pre', { style: 'white-space:pre-wrap;font-size:var(--fs-1)' }, last.errors.join('\n'))) : null,
     hasToken() ? h('button', { class: 'syncbtn', onclick: () => runSync(true) }, 'Sync now')
       : h('p', { class: 'muted' }, 'Sign in above to sync.')); // signed out: one bold button on the page, not two
   v.append(sync);
@@ -5041,7 +5041,7 @@ async function renderSettings(v) {
     } }, 'Back up now'),
     // Restore (D25): pick a copy; the current sheet is kept and backed up first; nothing is deleted.
     restoreList === null
-      ? h('button', { class: 'ghost', style: 'margin-top:10px', disabled: config?.workbookId ? undefined : true, onclick: async (e) => {
+      ? h('button', { class: 'ghost', style: 'margin-top:var(--sp-12)', disabled: config?.workbookId ? undefined : true, onclick: async (e) => {
           e.target.disabled = true; e.target.textContent = 'Finding backups…';
           try { if (!hasToken()) await signIn(); restoreList = await listBackups(); } catch (err) { toast(`Couldn't list backups: ${err.message}`, 4000, 'bad'); }
           route();
@@ -5052,7 +5052,7 @@ async function renderSettings(v) {
             h('div', {}, h('b', {}, b.at ? new Date(b.at.length > 10 ? b.at : b.at + 'T00:00').toLocaleString('en-IN', b.at.length > 10 ? { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', year: 'numeric' }) : b.name),
               h('div', { class: 'muted small' }, { manual: 'Made with "Back up now"', daily: 'Daily copy', monthly: 'Monthly copy' }[b.kind])),
             h('button', { type: 'button', class: 'small quiet', onclick: (e) => doRestore(b, e.target) }, 'Restore'))) : h('p', { class: 'muted' }, 'No backups yet. They appear after your first sync.'),
-          h('button', { type: 'button', class: 'small ghost', style: 'margin-top:8px', onclick: () => { restoreList = null; route(); } }, 'Cancel')),
+          h('button', { type: 'button', class: 'small ghost', style: 'margin-top:var(--sp-8)', onclick: () => { restoreList = null; route(); } }, 'Cancel')),
     photoBackupBlock(await photoBackupState())));
 
   async function doRestore(b, btn) {
@@ -5078,20 +5078,20 @@ async function renderSettings(v) {
   v.append(h('div', { class: 'card' }, h('h3', {}, 'Export'),
     h('p', { class: 'muted' }, 'Download your collection. Opens in Excel, Google Sheets or Numbers. Made on this phone from what is stored here; sync first for the latest.'),
     h('button', { class: 'quiet wide', onclick: () => exportCollection() }, 'Collection list (CSV, one row per car)'),
-    h('button', { class: 'ghost wide', style: 'margin-top:8px', onclick: () => exportEverything() }, 'Everything (ZIP, every tab as CSV)')));
+    h('button', { class: 'ghost wide', style: 'margin-top:var(--sp-8)', onclick: () => exportEverything() }, 'Everything (ZIP, every tab as CSV)')));
 
   // Collection size, for the Garage progress bar.
   const curAccent = document.documentElement.dataset.accent;
   v.append(h('div', { class: 'card' }, h('h3', {}, 'Look'),
     h('p', { class: 'muted' }, 'Accent colour, used for the main buttons and where you are in the app.'),
     h('div', { class: 'swatches' }, ACCENTS.map(([k, label, hex]) => h('button', { type: 'button', class: `swatch ${curAccent === k ? 'on' : ''}`, style: `background:${hex}`, 'aria-label': label, 'aria-pressed': curAccent === k ? 'true' : 'false', title: label, onclick: () => { localStorage.setItem('smg.accent', k); applyAccent(); route(); } }))),
-    h('p', { class: 'muted', style: 'margin-top:8px' }, ACCENTS.find(x => x[0] === curAccent)?.[1] || ''),
-    h('label', { class: 'f', style: 'margin-top:12px' }, 'Motion & moments (screen transitions, car drives into its box, start lights, chequered flag…)'),
+    h('p', { class: 'muted', style: 'margin-top:var(--sp-8)' }, ACCENTS.find(x => x[0] === curAccent)?.[1] || ''),
+    h('label', { class: 'f', style: 'margin-top:var(--sp-12)' }, 'Motion & moments (screen transitions, car drives into its box, start lights, chequered flag…)'),
     (() => { const off = (() => { try { return localStorage.getItem('smg.motion') === 'off'; } catch { return false; } })();
       const set = (v) => { try { localStorage.setItem('smg.motion', v); } catch {} route(); };
       return h('div', { class: 'chips' }, h('button', { type: 'button', class: `chip ${!off ? 'on' : ''}`, onclick: () => set('on') }, 'On'), h('button', { type: 'button', class: `chip ${off ? 'on' : ''}`, onclick: () => set('off') }, 'Off')); })(),
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? h('p', { class: 'muted small' }, 'Your phone asks for less motion, so moments stay off.') : null,
-    h('label', { class: 'f', style: 'margin-top:12px' }, 'Auto-enhance photos (levels, brightness, contrast)'),
+    h('label', { class: 'f', style: 'margin-top:var(--sp-12)' }, 'Auto-enhance photos (levels, brightness, contrast)'),
     h('div', { class: 'chips', id: 'enhChips' }, ['On', 'Off'].map(t => h('button', { type: 'button', class: `chip ${(t === 'On') === enhanceOn() ? 'on' : ''}`, onclick: () => { try { localStorage.setItem('smg.enhance', t === 'On' ? '1' : '0'); } catch {} reEnhanceAll(); route(); } }, t))),
     enhanceOn() ? h('label', { class: 'f' }, 'Also fix colour tint from room lighting (mild)') : null,
     enhanceOn() ? h('div', { class: 'chips', id: 'tintChips' }, ['On', 'Off'].map(t => h('button', { type: 'button', class: `chip ${(t === 'On') === enhanceTint() ? 'on' : ''}`, onclick: () => { try { localStorage.setItem('smg.enhanceTint', t === 'On' ? '1' : '0'); } catch {} reEnhanceAll(); route(); } }, t))) : null,
@@ -5115,7 +5115,7 @@ async function renderSettings(v) {
       h('dt', {}, 'Last photos'), h('dd', {}, (() => { try { const l = JSON.parse(localStorage.getItem('smg.photoTiming') || '[]').slice(0, 4); return l.length ? l.map(x => `${SHOT_ROLES[x.role]?.label || x.role}: ${(x.total / 1000).toFixed(1)} s`).join(' · ') + ' (prepared in the background)' : 'Not measured yet'; } catch { return '—'; } })()),
       h('dt', {}, 'App version'), h('dd', {}, APP_VERSION),
       h('dt', {}, 'Schema version'), h('dd', {}, String(SCHEMA_VERSION))),
-    persisted ? null : h('button', { class: 'quiet', style: 'margin-top:8px', onclick: async () => { const ok = await requestPersistentStorage(); toast(ok ? 'Storage protected ✓' : 'Chrome said no (try after installing the app)', 3500, ok ? 'ok' : 'warn'); route(); } }, 'Protect storage on this phone')));
+    persisted ? null : h('button', { class: 'quiet', style: 'margin-top:var(--sp-8)', onclick: async () => { const ok = await requestPersistentStorage(); toast(ok ? 'Storage protected ✓' : 'Chrome said no (try after installing the app)', 3500, ok ? 'ok' : 'warn'); route(); } }, 'Protect storage on this phone')));
 }
 
 // =====================================================================
@@ -5191,9 +5191,9 @@ async function helperCard() {
       h('li', {}, 'When they send a box, import it here and check it.')),
     h('button', { type: 'button', class: 'wide', onclick: (e) => exportForHelper(e.target) }, 'Make the file for a helper'),
     made ? h('p', { class: 'muted small' }, `Last made ${new Date(made.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${plural(made.cars, 'car', 'cars')} · ${mb(made.bytes)}`) : null,
-    h('div', { class: 'row', style: 'margin-top:8px' }, h('code', { class: 'helperlink' }, link),
+    h('div', { class: 'row', style: 'margin-top:var(--sp-8)' }, h('code', { class: 'helperlink' }, link),
       h('button', { type: 'button', class: 'quiet small', onclick: async () => toast(await copyText(link) ? 'Helper link copied ✓' : 'Copy the link by hand', 2500, 'ok') }, 'Copy link')),
-    h('a', { href: '#/inbox', class: 'btn ghost wide', style: 'margin-top:10px' }, "Import a helper's boxes…"));
+    h('a', { href: '#/inbox', class: 'btn ghost wide', style: 'margin-top:var(--sp-12)' }, "Import a helper's boxes…"));
 }
 
 // ---------- helper: loading the owner's file ----------
@@ -5288,7 +5288,7 @@ async function renderHelperHome(v) {
       v.append(h('div', { class: `card sendbox ${b.state}` },
         h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', {}, boxTitle(b.label)),
           h('span', { class: `pillish ${b.state}` }, b.state === 'sent' ? `Sent ✓ ${when(b.sent.at)}` : b.state === 'changed' ? 'Changed since you sent it' : 'Not sent yet')),
-        h('p', { class: 'muted small', style: 'margin:4px 0 8px' }, [plural(b.cars, 'new car', 'new cars'), extra > 0 ? plural(extra, 'extra copy', 'extra copies') : '', plural(b.photos, 'photo', 'photos')].filter(Boolean).join(' · ')),
+        h('p', { class: 'muted small', style: 'margin:var(--sp-4) 0 var(--sp-8)' }, [plural(b.cars, 'new car', 'new cars'), extra > 0 ? plural(extra, 'extra copy', 'extra copies') : '', plural(b.photos, 'photo', 'photos')].filter(Boolean).join(' · ')),
         h('button', { type: 'button', class: b.state === 'sent' ? 'quiet wide' : 'wide', onclick: (e) => sendBox(b, e.target) }, b.state === 'sent' ? 'Send again' : `Send ${boxTitle(b.label)}`)));
     }
   }
@@ -5300,7 +5300,7 @@ async function renderHelperHome(v) {
       h('dt', {}, 'Storage used'), h('dd', {}, est ? `${mb(est.usage)} of ${(est.quota / 1073741824).toFixed(1)} GB` : '—'),
       h('dt', {}, 'Protected storage'), h('dd', {}, persisted ? 'Yes ✓' : 'No'),
       h('dt', {}, 'App version'), h('dd', {}, APP_VERSION)),
-    persisted ? null : h('button', { class: 'quiet', style: 'margin-top:8px', onclick: async () => { const ok = await requestPersistentStorage(); toast(ok ? 'Storage protected ✓' : 'The browser said no (try after installing the app)', 3500, ok ? 'ok' : 'warn'); route(); } }, 'Protect storage on this phone')));
+    persisted ? null : h('button', { class: 'quiet', style: 'margin-top:var(--sp-8)', onclick: async () => { const ok = await requestPersistentStorage(); toast(ok ? 'Storage protected ✓' : 'The browser said no (try after installing the app)', 3500, ok ? 'ok' : 'warn'); route(); } }, 'Protect storage on this phone')));
   const [inp, pickFile] = lookupPicker(() => route());
   v.append(h('div', { class: 'card' }, h('h3', {}, 'Newer file from the owner'),
     h('p', { class: 'muted' }, 'If the owner sends you a newer file, load it here. What you made stays.'), inp,
@@ -5332,7 +5332,7 @@ async function renderLookupItem(v, modelId) {
   const where = [...new Set(theirs.map(r => r.data.storage_location || 'no box'))].join(', ');
   v.append(h('div', { class: 'banner have' }, h('div', { class: 'hd' }, `The owner has ${plural(theirs.length, 'copy', 'copies')}`), h('div', {}, where ? `In ${where}.` : ''),
     idfs.filter(i => i.identifier_type === 'barcode').length ? h('div', { class: 'muted small' }, `Barcode ${idfs.filter(i => i.identifier_type === 'barcode').map(i => i.value_raw).join(', ')}`) : null,
-    mine.length ? h('div', { style: 'margin-top:6px' }, `You added ${plural(mine.length, 'more copy', 'more copies')}: ${mine.map(r => r.data.storage_location || 'no box').join(', ')}`) : null));
+    mine.length ? h('div', { style: 'margin-top:var(--sp-8)' }, `You added ${plural(mine.length, 'more copy', 'more copies')}: ${mine.map(r => r.data.storage_location || 'no box').join(', ')}`) : null));
   const boxIn = h('input', { inputmode: 'numeric', value: cap?.box || '', placeholder: 'Box number', 'aria-label': 'Box number for the extra copy', style: 'max-width:9rem' });
   v.append(h('div', { class: 'card' }, h('h3', {}, 'Found another one of these?'),
     h('p', { class: 'muted' }, 'Add it as an extra copy. The owner checks it when they import your box.'),
@@ -5416,7 +5416,7 @@ async function renderInbox(v) {
     list.append(h('div', { class: `card inboxrow ${row.status}` },
       h('div', { class: 'row', style: 'align-items:flex-start;flex-wrap:nowrap' },
         img ? h('img', { src: img, alt: '', class: 'inboxthumb' }) : h('div', { class: 'inboxthumb none' }),
-        h('div', { style: 'flex:1;min-width:0' }, h('b', {}, title), h('div', { class: 'muted small' }, sub), h('div', { class: `small st-${cls}`, style: 'font-weight:700;margin-top:2px' }, label), why ? h('div', { class: 'muted small' }, why) : null)),
+        h('div', { style: 'flex:1;min-width:0' }, h('b', {}, title), h('div', { class: 'muted small' }, sub), h('div', { class: `small st-${cls}`, style: 'font-weight:700;margin-top:var(--sp-4)' }, label), why ? h('div', { class: 'muted small' }, why) : null)),
       chips));
   }
   v.append(list);
@@ -5438,7 +5438,7 @@ async function renderInbox(v) {
     } catch (e) { toast(`Import failed: ${e.message}. Nothing was lost; try again.`, 5000, 'bad'); setGo(); }
   };
   setGo();
-  v.append(h('div', { class: 'savebar' }, goBtn), h('button', { type: 'button', class: 'ghost wide', style: 'margin-top:8px', onclick: () => { urls.forEach(u => URL.revokeObjectURL(u)); inboxState = null; route(); } }, 'Cancel'));
+  v.append(h('div', { class: 'savebar' }, goBtn), h('button', { type: 'button', class: 'ghost wide', style: 'margin-top:var(--sp-8)', onclick: () => { urls.forEach(u => URL.revokeObjectURL(u)); inboxState = null; route(); } }, 'Cancel'));
 }
 
 // ---------- start ----------

@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.90.1
+## Status: Stage 1 (quick-capture slice), version s1-0.91.0
+
+**s1-0.91.0 (8 Dec 2026): screen rules, part 1: type, spacing, numbers, honest messages (cv-03 §5, approved by B 8 Dec).** Text now uses **four sizes (13, 15, 18, 24 px) and two weights (regular, semibold)** instead of about 40 sizes and 6 weights (R1); nothing on screen is smaller than 13 px. Margins, padding and gaps use only **4, 8, 12, 16, 24, 32, 48 px**, as CSS variables (R5), in the stylesheet and in the screens' own styles. Numbers use **fixed-width digits** so counts and prices line up (R4). **Messages that report a failure are now red, and warnings amber** (R9): "Could not copy", "Could not send or copy", the cancelled Gemini share, and "Price added (no rate…)" were shown in the green success colour. Icon glyph sizes and the printed box label are left outside the text scale (icons move to one SVG set in part 3). Body text is 18 px (was 17), so a few lines wrap more; chip side padding is 12 px so the scale chips stay on one line at 375 px. All 82 browser tests, the unit tests and the release check pass. Not phone-tested.
 
 **s1-0.90.1 (8 Dec 2026): Gemini's keywords kept when it answers with a list (B's phone, 18:54).** When Gemini sends "Model: …, Maker: …, Catalogue Keywords: …" instead of the table, the app now also keeps the keywords (even when they are on the line under the label), the colour and the edition (as a note). Answers already pasted are read again, so suggestions waiting on the check page get their keywords without pasting again. Not phone-tested.
 
