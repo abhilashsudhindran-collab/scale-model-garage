@@ -382,6 +382,7 @@ async function route() {
   }
   updateNameBadge();
   if (token === routeSeq) {
+    if (prevHash !== null && prevHash !== hash && motionOn()) v.classList.add('motion-enter');
     view().replaceChildren(v); syncButtons(); // style Sync buttons once the page is on screen
     // Photos that finished loading while the page was still being built missed the document 'load' listener: enhance them now
     v.querySelectorAll('img').forEach(i => { if (i.complete && i.naturalWidth) applyEnhance(i); });
