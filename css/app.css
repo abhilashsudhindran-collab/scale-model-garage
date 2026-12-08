@@ -201,6 +201,7 @@ h3.group a { color: inherit; text-decoration: none; }
   --text: #1f1d1a; --muted: #67625a; --ink: #1f1d1a;
   --accent: #2f6a4f; --accent-ink: #ffffff; --accent-soft: #e3eee8;
   --ok: #2c6e47; --warn: #8a5200; --bad: #b3261e; --info: #2a59a8;
+  --edge: #857e72; /* edge of a field you type in: 4.0:1 on white, 3.3:1 on the field fill (WCAG 1.4.11 asks 3:1) */
   --radius: 18px; color-scheme: light;
 }
 html[data-accent="cobalt"] { --accent: #2b55c9; --accent-soft: #e4eafb; }
@@ -1134,3 +1135,6 @@ details.dsec .replink { display: flex; align-items: center; gap: var(--sp-12); t
 
 /* End-of-session summary (cv-03 R14): one quiet line at the top of the Photo run */
 .todaystrip { display: block; margin: var(--sp-8) 0 var(--sp-12); padding: var(--sp-12) var(--sp-16); border-radius: var(--radius); background: var(--surface); color: var(--text); text-decoration: none; font-size: var(--fs-2); }
+
+/* Field edges (cv-03 §2, audit V2): typed-in fields get an edge that reaches 3:1, measured by tool. Cards and tiles keep their quiet edge. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { border: 1px solid var(--edge); }
