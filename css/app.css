@@ -1035,3 +1035,17 @@ body:has(.m-drive) .toast, body:has(.m-pack) .toast { top: calc(66px + 84px + en
 .runbar > button.skip { flex: 0 0 auto; min-height: 56px; padding: 0 18px; }
 .runbar > button.wide:not(.runshot) { flex: 1 1 100%; }
 .runbar > .banner { flex: 1 1 100%; margin: 0; }
+
+/* Dashboard hierarchy (s1-0.83.0, audit 7 Dec P1 #2/#3): folded sections, To do, milestone in the hero */
+details.dsec { padding: 0; overflow: hidden; }
+details.dsec > summary { padding: 14px 16px; font-weight: 700; cursor: pointer; list-style: none; display: flex; align-items: center; min-height: 48px; }
+details.dsec > summary::-webkit-details-marker { display: none; }
+details.dsec > summary::after { content: '›'; margin-left: auto; color: var(--muted); font-size: 1.3rem; transition: transform .15s; }
+details.dsec[open] > summary::after { transform: rotate(90deg); }
+details.dsec > .card { box-shadow: none; border: 0; margin: 0; border-top: 1px solid var(--line); border-radius: 0; }
+.card.todo .reviewlink { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); text-decoration: none; color: inherit; }
+.heroms { margin-top: 8px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.heroms svg.ic { width: 16px; height: 16px; }
+.shelfgrid.onerow { display: flex; overflow-x: auto; scrollbar-width: none; gap: 8px; padding-bottom: 2px; scroll-snap-type: x proximity; }
+.shelfgrid.onerow::-webkit-scrollbar { display: none; }
+.shelfgrid.onerow > .shelfbox { flex: 0 0 84px; scroll-snap-align: start; }

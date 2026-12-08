@@ -12,7 +12,7 @@ import { getConfig, seedLocal } from './setup.js';
 import { newId, isId } from './ids.js';
 import { resolveName, moreBrands, KNOWN_BRANDS, looksLike, normName } from './brands.js';
 import { COLOUR_FAMILIES, familyFrom, familyLabel, familySwatch } from './colours.js';
-import { weekStats, nextMilestone, questList, shelfDots } from './dashfun.js';
+import { weekStats, nextMilestone, questList, shelfDots, nextActions } from './dashfun.js';
 import { boxColour, lidText } from './boxlook.js';
 import { enhanceParams, svgFilter, applyToImageData, parseLook, lookParams, lookIsPlain, isIdentity, LOOK_KEYS, IDENTITY } from './enhance.js';
 import { newTimer, touch, seconds, paceFromTimes } from './timing.js';
@@ -34,7 +34,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.82.0';
+export const APP_VERSION = 's1-0.83.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -348,6 +348,7 @@ async function route() {
     else if (hash.startsWith('#/run')) await renderRun(v);
     else if (hash.startsWith('#/name')) await renderName(v);
     else if (hash.startsWith('#/dash')) await renderDash(v);
+    else if (hash.startsWith('#/insights')) await renderInsights(v);
     else if (hash.startsWith('#/item/') && helperInfo && (await store.getRecord('models', decodeURIComponent(hash.slice(7))))?.lookup) await renderLookupItem(v, decodeURIComponent(hash.slice(7)));
     else if (hash.startsWith('#/item/')) await renderItem(v, decodeURIComponent(hash.slice(7)));
     else if (hash.startsWith('#/crop/')) await renderCrop(v, decodeURIComponent(hash.slice(7)));
@@ -717,7 +718,7 @@ async function heroShelf(copies, byId, goGarage, animate) {
       rec?.box_packed_at ? h('span', { class: 'packedmark' }, '📦 Packed') : null);
     return tile;
   });
-  return h('div', { class: 'shelfwrap' }, h('div', { class: 'muted small' }, 'Your shelf · tap a box'), h('div', { class: 'shelfgrid' }, tiles), info);
+  return h('div', { class: 'shelfwrap' }, h('div', { class: 'muted small' }, keys.length > 4 ? 'Your shelf · tap a box · swipe for more' : 'Your shelf · tap a box'), h('div', { class: 'shelfgrid onerow' }, tiles), info); // s1-0.83.0: one swipeable row, so Next up stays on the first screen
 }
 // Today's quests (real counts; a quest is done only when its count is 0) + the next milestone
 async function questsAndMilestone(v, { active, copies, goGarage, named }) {
@@ -742,6 +743,29 @@ async function questsAndMilestone(v, { active, copies, goGarage, named }) {
     h('span', { class: 'msic', 'aria-hidden': 'true' }, icon('flag')),
     h('div', {}, h('b', {}, `Next milestone: ${ms.target.toLocaleString('en-IN')} cars`),
       h('div', { class: 'small' }, `${ms.toGo.toLocaleString('en-IN')} to go${ms.weeks ? ` · about ${plural(ms.weeks, 'week', 'weeks')} at your recent pace` : ''}`))));
+}
+
+// Folded Dashboard sections (s1-0.83.0): closed by default; the ones B opens stay open on this phone.
+function dashSection(v) {
+  let open; try { open = new Set(JSON.parse(localStorage.getItem('smg.dashOpen') || '[]')); } catch { open = new Set(); }
+  return (key, title, ...els) => {
+    const d = h('details', { class: 'card dsec', 'data-sec': key, open: open.has(key) || undefined,
+      ontoggle: (e) => { if (e.target.open) open.add(key); else open.delete(key); lsSet('smg.dashOpen', JSON.stringify([...open])); } },
+      h('summary', {}, title), ...els);
+    v.append(d); return d;
+  };
+}
+// Collection insights page (s1-0.83.0): the insight cards that used to sit in the middle of the Dashboard
+async function renderInsights(v) {
+  const [models, inventory, photos, ref] = await Promise.all([store.listRecords('models'), store.list('inventory'), store.list('photos'), refData()]);
+  const brandName = Object.fromEntries(ref.brands.map(b => [b.brand_id, b.name]));
+  const active = models.filter(r => !r.data.deleted_at);
+  const byId = new Map(active.map(r => [r.id, r.data]));
+  const copies = inventory.filter(i => i.ownership_status === 'Owned' && byId.has(i.model_id));
+  const goGarage = (filter, search = '') => { garageFilter = filter; garageSearch = search; location.hash = '#/'; };
+  v.append(h('a', { href: '#/dash', class: 'back' }, '← Dashboard'));
+  if (!copies.length) { v.append(h('h2', {}, 'Collection insights'), h('p', { class: 'muted' }, 'Nothing catalogued yet.')); return; }
+  await insightCards(v, { active, copies, byId, photos, brandName, goGarage });
 }
 
 async function renderDash(v) {
@@ -777,18 +801,77 @@ async function renderDash(v) {
     h('div', { class: 'muted small' }, 'Bar = rough progress, based on your guess in Settings'),
     h('div', { class: 'muted' }, `${plural(active.length, 'different model', 'different models')} · ${plural(new Set(storage).size, 'storage box', 'storage boxes')} in use`)));
 
-  // Status tiles: icon + label + number, each opens the matching list
+  // ---- Dashboard hierarchy (s1-0.83.0, audit 7 Dec P1 #2 + #3) ----
+  // One job: status and what to do next. Hero, then "Next up" (at most three actions), then one "To do" list with one
+  // row per kind of problem (Data health is its score). Everything else is folded below and opens with one tap;
+  // insights have their own page. Nothing was removed, only moved.
   const named = active.filter(r => String(r.data.display_name || '').trim()).length;
-  const unsentPhoto = new Set(photos.filter(p => !p.original_file_id).map(p => p.model_id));
+  const unsentPhoto = new Set(photos.filter(p => !p.deleted_at && !p.original_file_id).map(p => p.model_id));
   const pending = active.filter(r => r.dirty || unsentPhoto.has(r.id)).length;
-  const review = active.filter(r => r.data.namespace_status === 'needs_review').length;
-  const tile = (ico, label, n, kind, onclick) => h('button', { type: 'button', class: `stat ${n && kind ? kind : ''}`, onclick }, h('span', { class: 'si' }, ico), h('b', {}, n.toLocaleString('en-IN')), h('span', {}, label));
-  v.append(h('div', { class: 'stats' },
-    tile('✓', 'named', named, '', () => goGarage('all')),
-    tile('✎', 'need a name', active.length - named, 'warn', () => { location.hash = '#/name'; }),
-    tile('⚑', 'need review', review, 'warn', () => goGarage('review')),
-    tile('⇅', 'waiting to sync', pending, 'info', () => goGarage('pending'))));
-  await questsAndMilestone(v, { active, copies, goGarage, named });
+  const ctx = checkContext(active.map(r => r.data), inventory, ids, photos);
+  const { items: reviewList } = await reviewItems();
+  const pb = await photoBackupState();
+  const boxNm = await boxNames();
+  const perBox = new Map(); copies.forEach(i => { if (i.storage_location) perBox.set(i.storage_location, (perBox.get(i.storage_location) || 0) + 1); });
+  const openBox = [...perBox.entries()].filter(([k]) => !boxNm.get(k.toLowerCase())?.box_packed_at).sort((x, y) => y[1] - x[1])[0];
+  const gaps = CHECKS.map(([k, label, test]) => ({ key: k, label, n: active.filter(r => test(r.data, ctx)).length }));
+  const ms = nextMilestone(copies.length, MILESTONES, copies.map(i => i.created_at));
+  // Milestone sits in the hero now (was its own card)
+  v.querySelector('.card.hero')?.append(h('div', { class: 'heroms small' }, icon('flag'), ` Next milestone: ${ms.target.toLocaleString('en-IN')} cars · ${ms.toGo.toLocaleString('en-IN')} to go${ms.weeks ? ` · about ${plural(ms.weeks, 'week', 'weeks')} at your pace` : ''}`));
+
+  // Next up
+  const acts = nextActions({ backupDue: pb.due, unnamed: active.length - named, review: reviewList.length, nextBox: openBox ? { label: openBox[0], cars: openBox[1] } : null, gaps, pending });
+  const goAct = (key) => {
+    if (key === 'backup') location.hash = '#/settings';
+    else if (key === 'name') location.hash = '#/name';
+    else if (key === 'review') location.hash = '#/review';
+    else if (key === 'pack') goGarage('all', openBox[0]);
+    else if (key === 'sync') goGarage('pending');
+    else if (key.startsWith('gap:')) goGarage(key.slice(4));
+  };
+  v.append(h('div', { class: 'card quests nextup' }, h('h3', { style: 'margin:0 0 4px' }, 'Next up'),
+    acts.length ? acts.map(q => h('button', { type: 'button', class: 'quest', 'data-act': q.key, onclick: () => goAct(q.key) },
+      h('span', { class: 'qcheck', 'aria-hidden': 'true' }, ''), h('span', { class: 'qtx' }, h('b', {}, q.title), h('span', { class: 'muted small' }, q.sub)),
+      h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')))
+      : h('p', { class: 'muted', style: 'margin:4px 0 0' }, 'All caught up ✓')));
+
+  // To do: one list, one row per kind of problem; Data health is the score at the top
+  {
+    const live = active.map(r => ({ ...r.data, _dirty: r.dirty || unsentPhoto.has(r.id) }));
+    const parts = [
+      ['photos', 'Front + barcode photo', (m) => ctx.bothPhotos.has(m.model_id)],
+      ['name', 'Name', (m) => !!String(m.display_name || '').trim()],
+      ['brand', 'Brand', (m) => !!m.brand_id],
+      ['scale', 'Scale', (m) => !!m.scale_id],
+      ['code', 'Product code (or marked none)', (m) => !!String(m.product_code || '').trim() || m.code_absent === 'yes'],
+      ['barcode', 'Barcode (or marked none)', (m) => ctx.withBarcode.has(m.model_id) || m.barcode_absent === 'yes'],
+      ['box', 'In a storage box', (m) => !ctx.ownedNoBox.has(m.model_id)],
+      ['colour', 'Colour', (m) => !!m.colour_family],
+      ['synced', 'Synced to Google', (m) => !m._dirty],
+    ];
+    const hs = healthScore(live, parts);
+    // one row per kind of problem, biggest first; labels are the Garage filter names, so a row and its list match
+    const rows = [
+      ['noname', 'No name', active.length - named, () => { location.hash = '#/name'; }],
+      ...gaps.map(x => [x.key, x.label, x.n]),
+      ['pending', 'Waiting to sync', pending],
+    ].filter(r => r[2] > 0).sort((x, y) => y[2] - x[2]);
+    const ring = h('div', { class: 'hl-ring', style: `--p:${hs.score}`, role: 'img', 'aria-label': `Data health ${hs.score}%` }, h('b', {}, `${hs.score}%`));
+    if (animate) fillRing(ring, hs.score);
+    v.append(h('div', { class: 'card tocheck health todo' },
+      h('div', { class: 'hl-top' }, ring,
+        h('div', { class: 'hl-tx' }, h('h3', {}, 'To do'), h('b', {}, `Data health: ${healthWord(hs.score)}`),
+          h('span', { class: 'muted small' }, `${hs.complete} of ${plural(hs.total, 'car has', 'cars have')} everything · ${parts.length} things checked per car`))),
+      rows.length ? h('div', { class: 'checklist' }, rows.map(([k, label, n, go]) => h('button', { type: 'button', class: 'checkrow', 'data-todo': k, onclick: go || (() => goGarage(k)) },
+        h('span', {}, label), h('b', {}, n.toLocaleString('en-IN')), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))))
+        : h('p', { class: 'muted', style: 'margin:8px 0 0' }, 'Nothing to do ✓ Every car has everything.'),
+      h('a', { href: '#/review', class: `navlink reviewlink${reviewList.length ? ' has' : ''}` }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, reviewList.length ? '🔎' : '✓'),
+        h('span', { class: 'wl-tx' }, h('b', {}, 'Needs review'), h('span', { class: 'muted small' }, reviewList.length ? `${plural(reviewList.length, 'decision', 'decisions')} only you can make` : 'No decisions waiting for you')),
+        reviewList.length ? h('span', { class: 'g-count' }, String(reviewList.length)) : null, h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))));
+  }
+  if (pb.due) v.append(h('a', { href: '#/settings', class: 'card navlink photodue has' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, '📸'),
+    h('span', { class: 'wl-tx' }, h('b', {}, 'Photo backup due'), h('span', { class: 'muted small' }, pb.lastAt ? `Last downloaded ${fmtDay(pb.lastAt)} · Settings → Backups` : 'Download your photos to a computer · Settings → Backups')),
+    h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')));
 
   // Wishlist (s1-0.42.0). Hidden until after the shop check (B, 26 Nov): set WISHLIST_ON to true to bring the card back.
   if (WISHLIST_ON) {
@@ -797,60 +880,12 @@ async function renderDash(v) {
       h('span', { class: 'wl-tx' }, h('b', {}, 'Wishlist'), h('span', { class: 'muted small' }, wl.length ? `${plural(wl.length, 'car', 'cars')} you want${wl.some(w => w.priority === 'high') ? ` · ${wl.filter(w => w.priority === 'high').length} high priority` : ''}` : 'Cars you want to find')),
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')));
   }
-
-  // Needs review (s1-0.46.0)
-  {
-    const { items } = await reviewItems();
-    v.append(h('a', { href: '#/review', class: `card navlink reviewlink${items.length ? ' has' : ''}` }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, items.length ? '🔎' : '✓'),
-      h('span', { class: 'wl-tx' }, h('b', {}, 'Needs review'), h('span', { class: 'muted small' }, items.length ? `${plural(items.length, 'thing', 'things')} the app isn't sure about` : 'Nothing the app is unsure about')),
-      items.length ? h('span', { class: 'g-count' }, String(items.length)) : null, h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')));
-  }
-
-  // Photo backup due (s1-0.60.0, D25): only shown when due; opens Settings → Backups
-  {
-    const pb = await photoBackupState();
-    if (pb.due) v.append(h('a', { href: '#/settings', class: 'card navlink photodue has' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, '📸'),
-      h('span', { class: 'wl-tx' }, h('b', {}, 'Photo backup due'), h('span', { class: 'muted small' }, pb.lastAt ? `Last downloaded ${fmtDay(pb.lastAt)} · Settings → Backups` : 'Download your photos to a computer · Settings → Backups')),
-      h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')));
-  }
-
-  // To check: every gap in one list, each opens the matching Garage list
-  const ctx = checkContext(active.map(r => r.data), inventory, ids, photos);
-
-  // Data health (s1-0.43.0): one number for how complete the catalogue is; tap a gap to fix it
-  {
-    const unsynced = new Set(photos.filter(p => !p.deleted_at && !p.original_file_id).map(p => p.model_id));
-    const live = active.map(r => ({ ...r.data, _dirty: r.dirty || unsynced.has(r.id) }));
-    const parts = [
-      ['photos', 'Front + barcode photo', (m) => ctx.bothPhotos.has(m.model_id), 'nophoto'],
-      ['name', 'Name', (m) => !!String(m.display_name || '').trim(), 'noname'],
-      ['brand', 'Brand', (m) => !!m.brand_id, 'nobrand'],
-      ['scale', 'Scale', (m) => !!m.scale_id, 'noscale'],
-      ['code', 'Product code (or marked none)', (m) => !!String(m.product_code || '').trim() || m.code_absent === 'yes', 'nocode'],
-      ['barcode', 'Barcode (or marked none)', (m) => ctx.withBarcode.has(m.model_id) || m.barcode_absent === 'yes', 'nobarcode'],
-      ['box', 'In a storage box', (m) => !ctx.ownedNoBox.has(m.model_id), 'nobox'],
-      ['colour', 'Colour', (m) => !!m.colour_family, 'nocolour'],
-      ['synced', 'Synced to Google', (m) => !m._dirty, 'pending'],
-    ];
-    const hs = healthScore(live, parts);
-    if (hs.total) {
-      const fixOf = Object.fromEntries(parts.map(p => [p[0], p[3]]));
-      const go = (k) => (k === 'noname' ? (location.hash = '#/name') : goGarage(k));
-      v.append(h('div', { class: 'card health' },
-        h('div', { class: 'hl-top' },
-          (() => { const ring = h('div', { class: 'hl-ring', style: `--p:${hs.score}`, role: 'img', 'aria-label': `Data health ${hs.score}%` }, h('b', {}, `${hs.score}%`)); if (animate) fillRing(ring, hs.score); return ring; })(),
-          h('div', { class: 'hl-tx' }, h('h3', {}, 'Data health'), h('b', {}, healthWord(hs.score)),
-            h('span', { class: 'muted small' }, `${hs.complete} of ${plural(hs.total, 'car has', 'cars have')} everything · ${parts.length} things checked per car`))),
-        hs.weakest.length ? h('div', { class: 'checklist' }, hs.weakest.slice(0, 3).map(p => h('button', { type: 'button', class: 'checkrow', onclick: () => go(fixOf[p.key]) },
-          h('span', {}, p.label), h('b', {}, `${p.miss.toLocaleString('en-IN')} missing`), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))))
-          : h('p', { class: 'muted', style: 'margin:8px 0 0' }, 'Every car has everything ✓')));
-    }
-  }
-  const gaps = CHECKS.map(([k, label, test]) => [k, label, active.filter(r => test(r.data, ctx)).length]).filter(g => g[2] > 0);
-  v.append(h('div', { class: 'card tocheck' }, h('h3', {}, 'To check'),
-    gaps.length ? h('div', { class: 'checklist' }, gaps.map(([k, label, n]) => h('button', { type: 'button', class: 'checkrow', onclick: () => goGarage(k) },
-      h('span', {}, label), h('b', {}, n.toLocaleString('en-IN')), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))))
-      : h('p', { class: 'muted' }, 'Nothing to check ✓')));
+  // Insights on their own page (one tap)
+  v.append(h('a', { href: '#/insights', class: 'card navlink insightslink' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, '✨'),
+    h('span', { class: 'wl-tx' }, h('b', {}, 'Collection insights'), h('span', { class: 'muted small' }, 'Top brand, duplicates, colours, notes, years, cars added over time')),
+    h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')));
+  v.append(h('h3', { class: 'secthead' }, 'More'));
+  const sec = dashSection(v);
 
   // Purchases (D12.1: unknown prices are never ₹0; the coverage is always shown)
   const month = todayIso().slice(0, 7);
@@ -861,11 +896,11 @@ async function renderDash(v) {
   const txAll = await store.list('transactions'); const byInv = new Map(); txAll.forEach(t => (byInv.get(t.inventory_id) || byInv.set(t.inventory_id, []).get(t.inventory_id)).push(t));
   const T = moneyTotals(inventory.filter(i => byId.has(i.model_id)).map(i => ({ inv: i, money: copyMoney(i, byInv.get(i.inventory_id) || []) })));
   // Nothing money-related recorded yet → one line instead of six blanks (UR-0.1 S3, B 27 Nov: "123")
-  if (!priced.length && !T.costKnown && !T.soldN && !T.repairs && !T.gifted) v.append(h('div', { class: 'card purchases' },
+  if (!priced.length && !T.costKnown && !T.soldN && !T.repairs && !T.gifted) sec('money', 'Purchases', h('div', { class: 'card purchases' },
     h('div', { class: 'row', style: 'align-items:baseline' }, h('h3', { style: 'margin:0' }, 'Purchases'), h('span', { class: 'muted small' }, `no prices yet · ${plural(copies.length, 'car', 'cars')}`)),
     h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Tap "🛍 Just bought?" when you photograph a new car, or add a price on a car page under its copy. Unknown prices are never counted as ₹0.'),
     h('div', { class: 'row', style: 'gap:8px;justify-content:flex-start;margin-top:8px' }, h('a', { href: '#/order', class: 'btnlink small' }, '📦 Split an order\'s shipping'))));
-  else v.append(h('div', { class: 'card purchases' }, h('h3', {}, 'Purchases'),
+  else sec('money', 'Purchases', h('div', { class: 'card purchases' }, h('h3', {}, 'Purchases'),
     h('div', { class: 'pgrid' },
       h('div', {}, h('div', { class: 'muted small' }, 'This month'), h('b', {}, thisMonth.length ? money(tmPriced.reduce((a, i) => a + Number(i.purchase_price), 0)) : '—'),
         h('div', { class: 'muted small' }, thisMonth.length ? `${plural(thisMonth.length, 'car', 'cars')}${tmPriced.length < thisMonth.length ? ` · ${tmPriced.length} with a price` : ''}` : 'nothing yet')),
@@ -882,13 +917,12 @@ async function renderDash(v) {
     h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'Add a purchase: tap "🛍 Just bought?" when you photograph a new car. Sold, gifts, refunds and repairs: on the car page, under each copy. Unknown prices are left out, never counted as ₹0.')));
 
   // By brand, by scale
-  v.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'align-items:baseline' }, h('h3', {}, 'By brand'), h('a', { href: '#/brands', class: 'small' }, 'Manage brands ›')),
-    barList(topN(tally(copies, i => brandName[byId.get(i.model_id).brand_id] || 'Brand not set'), 8), { onTap: (k) => { if (k !== '__other') goGarage('all', k); } })));
-  v.append(h('div', { class: 'card' }, h('h3', {}, 'By scale'),
+  sec('dist', 'By brand and scale', h('div', { class: 'card' }, h('div', { class: 'row', style: 'align-items:baseline' }, h('h3', {}, 'By brand'), h('a', { href: '#/brands', class: 'small' }, 'Manage brands ›')),
+    barList(topN(tally(copies, i => brandName[byId.get(i.model_id).brand_id] || 'Brand not set'), 8), { onTap: (k) => { if (k !== '__other') goGarage('all', k); } })),
+    h('div', { class: 'card' }, h('h3', {}, 'By scale'),
     barList(tally(copies, i => scaleLabel[byId.get(i.model_id).scale_id] || 'Scale not set'), { onTap: (k) => goGarage('all', k) })));
 
-  // Collection insights (s1-0.41.0): only what's saved on this phone; each card says how many cars it covers
-  await insightCards(v, { active, copies, byId, photos, brandName, goGarage });
+  // Collection insights (s1-0.41.0) moved to their own page, #/insights (s1-0.83.0)
 
   // Storage boxes: one tile per numbered box, in number order
   const boxes0 = tally(copies, i => i.storage_location || '').filter(([k]) => k);
@@ -896,7 +930,7 @@ async function renderDash(v) {
   const boxes = boxes0.sort((a, b) => (parseInt(a[0].replace(/\D/g, ''), 10) || 0) - (parseInt(b[0].replace(/\D/g, ''), 10) || 0));
   const names = await boxNames();
   const noBox = copies.filter(i => !i.storage_location).length;
-  v.append(h('div', { class: 'card' }, h('h3', {}, 'Storage boxes · tap to open'), boxes.length > 3 ? h('p', { class: 'muted small', style: 'margin:-4px 0 6px' }, `${plural(boxes.length, 'box', 'boxes')} · swipe for more`) : null,
+  sec('boxes', 'Storage boxes, packing and box journey', h('div', { class: 'card' }, h('h3', {}, 'Storage boxes · tap to open'), boxes.length > 3 ? h('p', { class: 'muted small', style: 'margin:-4px 0 6px' }, `${plural(boxes.length, 'box', 'boxes')} · swipe for more`) : null,
     shelfEl(boxes, names, (k) => goGarage('all', k), { scroll: true, colours: await boxCarColours(), onNew: async () => { if (!(await emptyBoxLabels()).length) return goGarage('all', await newBox()); newBoxChoice = true; goGarage('all', ''); } }),
     (() => { // packing progress (D30)
       const used = boxes.filter(([, n]) => n > 0);
@@ -929,7 +963,7 @@ async function renderDash(v) {
   const pc = await shootingPace();
   if (pc.medianSec != null) {
     const last = pc.sessions[pc.sessions.length - 1];
-    v.append(h('div', { class: 'card pacecard' }, h('h3', {}, '⏱ Shooting pace'),
+    sec('pace', '⏱ Shooting pace', h('div', { class: 'card pacecard' }, h('h3', {}, '⏱ Shooting pace'),
       h('p', {}, h('b', {}, `${pc.medianSec} s per car`), h('span', { class: 'muted' }, ` typical (median) · ${pc.avgSec} s on average incl. short pauses · ${plural(pc.measured + pc.sessions.length, 'car', 'cars')} timed`)),
       h('p', { class: 'muted small' }, `Last session: ${plural(last.boxes, 'car', 'cars')} in ${last.minutes} min · typical ${last.medianSec} s, average ${last.avgSec} s · ${new Date(last.start).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`),
       h('p', { class: 'muted small' }, 'Measured from when each car\'s front photo was taken. Pauses over 10 minutes start a new session.')));
@@ -937,14 +971,14 @@ async function renderDash(v) {
 
   // Removed boxes: history with Restore
   const gone = await removedBoxes();
-  if (gone.length) v.append(h('div', { class: 'card' }, h('h3', {}, 'Removed boxes'),
+  if (gone.length) sec('removed', 'Removed boxes', h('div', { class: 'card' }, h('h3', {}, 'Removed boxes'),
     ...foldRows(gone.slice(0, 20).map(e => h('div', { class: 'row removed' },
       h('div', {}, h('b', {}, e.box.box_label), e.box.box_name ? ` · ${e.box.box_name}` : '', h('div', { class: 'muted small' }, `removed ${new Date(e.box.deleted_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} · ${plural(e.cars.length, 'car was', 'cars were')} inside`)),
       h('button', { type: 'button', class: 'small quiet', onclick: async () => { const n = await restoreBox(e); if (n !== false) { toast(`${e.box.box_label} restored · ${plural(n, 'car', 'cars')} back inside`); route(); } } }, 'Restore'))), 3, 'removed boxes')));
 
   // Box state (sealed / opened / loose), when recorded
   const states = tally(copies.filter(i => i.packaging_state && i.packaging_state !== 'unknown'), i => ({ sealed: 'Sealed', opened: 'Opened', loose: 'Loose' }[i.packaging_state] || i.packaging_state));
-  if (states.length) v.append(h('div', { class: 'card' }, h('h3', {}, 'Box state'), barList(states)));
+  if (states.length) sec('state', 'Box state', h('div', { class: 'card' }, h('h3', {}, 'Box state'), barList(states)));
 }
 
 // Collection insights (s1-0.41.0). Built from saved values only: AI suggestions not yet tapped are not counted.
@@ -1516,7 +1550,7 @@ async function renderGarage(v) {
   const checkCtx = checkContext(active.map(r => r.data), inventory, ids, photos);
   const n = { noname: active.filter(r => !String(r.data.display_name || '').trim()).length, review: active.filter(r => r.data.namespace_status === 'needs_review').length, pending: active.filter(isPending).length, clash: active.filter(r => r.conflict).length, archived: archived.length };
   if (n[garageFilter] === 0) garageFilter = 'all'; // e.g. after restoring the last archived model, don't leave an empty list
-  const filters = [['all', 'All'], ['box', 'By box'], ['brand', 'By brand'], ['scale', 'By scale'], ['colour', 'By colour'], ...(active.some(r => r.data.line_id) ? [['line', 'By line']] : []), ['quick', 'Quick'], ['noname', `Needs a name (${n.noname})`, n.noname], ['review', `Needs review (${n.review})`, n.review], ['pending', `Waiting to sync (${n.pending})`, n.pending], ['clash', `Clashes (${n.clash})`, n.clash], ['archived', `Removed (${n.archived})`, n.archived],
+  const filters = [['all', 'All'], ['box', 'By box'], ['brand', 'By brand'], ['scale', 'By scale'], ['colour', 'By colour'], ...(active.some(r => r.data.line_id) ? [['line', 'By line']] : []), ['quick', 'Quick'], ['noname', `Needs a name (${n.noname})`, n.noname], ['review', `Brand not checked (${n.review})`, n.review], ['pending', `Waiting to sync (${n.pending})`, n.pending], ['clash', `Clashes (${n.clash})`, n.clash], ['archived', `Removed (${n.archived})`, n.archived],
     ...CHECKS.filter(c => c[0] === garageFilter).map(c => [c[0], `${c[1]} ✕`, 1])]
     .filter(([k, , c]) => c === undefined || c > 0 || garageFilter === k);
   const chips = h('div', { class: 'chips scroll', style: 'margin:10px 0' }, filters.map(([k, label]) => h('button', { class: `chip ${garageFilter === k ? 'on' : ''}`, onclick: () => { garageFilter = garageFilter === k && CHECKS.some(c => c[0] === k) ? 'all' : k; route(); } }, label)));

@@ -48,34 +48,35 @@ def main():
         ctx.route('https://sheets.googleapis.com/**', fake.handle)
         txt = lambda sel: page.inner_text(sel)
 
-        page.goto(base + '#/dash'); page.wait_for_selector('text=Nothing catalogued yet')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('text=Nothing catalogued yet')
         check(page.is_visible('text=Start a photo run'), 'empty dashboard points to a photo run')
         check(len(page.query_selector_all('nav.bottom a')) == 5, 'bottom menu has 5 tabs')
 
         page.evaluate(SEED)
         page.goto(base + '#/'); page.wait_for_selector('.tile')
-        page.goto(base + '#/dash'); page.wait_for_selector('.card.hero')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.card.hero')
         for _ in range(30):  # s1-0.61.0: the headline counts up (~1 s) when Moments are on
             if txt('.card.hero .big') == '7': break
             page.wait_for_timeout(100)
         check(txt('.card.hero .big') == '7', f"headline counts 7 boxes, archived one excluded ({txt('.card.hero .big')})")
         hero = txt('.card.hero')
         check('cars catalogued' in hero and '1,000' not in hero and 'rough progress' in hero and '7 different models' in hero and '3 storage boxes in use' in hero, 'headline: progress, models, storage boxes')
-        stats = [s.inner_text().replace('\n', ' ') for s in page.query_selector_all('.stat')]
-        check(any(s.startswith('✓ 5 named') for s in stats) and any('2 need a name' in s for s in stats), f'status tiles ({stats})')
-        check(any('7 waiting to sync' in s for s in stats), 'waiting-to-sync tile counts unsynced boxes')
+        # s1-0.83.0: the status tiles became rows of the one To do list
+        stats = [s.inner_text().replace('\n', ' ') for s in page.query_selector_all('.card.todo .checkrow')]
+        check(any(s.startswith('No name 2') for s in stats), f'To do: 2 cars need a name ({stats})')
+        check(any(s.startswith('Waiting to sync 7') for s in stats), 'To do: waiting to sync counts unsynced cars')
         badge = page.query_selector('#navname .badge')
         check(badge.is_visible() and badge.inner_text() == '2', 'Name tab badge shows 2')
 
-        bars = [r.inner_text().replace('\n', ' ') for r in page.query_selector_all('.card:has(h3:text("By brand")) .barrow')]
+        bars = [r.inner_text().replace('\n', ' ') for r in page.query_selector_all('.card:not(.dsec):has(h3:text("By brand")) .barrow')]
         check(bars == ['Bburago 3', 'Mini GT 3', 'Hot Wheels 1'], f'by brand, largest first ({bars})')
-        sc = [r.inner_text().replace('\n', ' ') for r in page.query_selector_all('.card:has(h3:text("By scale")) .barrow')]
+        sc = [r.inner_text().replace('\n', ' ') for r in page.query_selector_all('.card:not(.dsec):has(h3:text("By scale")) .barrow')]
         check(sc[0] == '1:64 4' and len(sc) == 3, f'by scale ({sc})')
         tiles = [t.inner_text().replace('\n', ' ') for t in page.query_selector_all('.boxtile:not(.newbox)')]
         check(tiles == ['3 3 cars', '12 2 cars', '30 1 car'], f'storage boxes in number order: number on the lid, car count under ({tiles})')
         check(page.is_visible('text=1 of them not in a storage box yet'), 'cars without a storage box are counted (in the packing line)')
         check(not page.is_visible('text=Last 7 days'), 'no "last 7 days" chart (B: not useful)')
-        st = [r.inner_text().replace('\n', ' ') for r in page.query_selector_all('.card:has(h3:text("Box state")) .barrow')]
+        st = [r.inner_text().replace('\n', ' ') for r in page.query_selector_all('.card:not(.dsec):has(h3:text("Box state")) .barrow')]
         check(st == ['Opened 3', 'Sealed 1'], f'box state ({st})')
         page.screenshot(path=f'{SHOTS}/01-dash-top.png')
         page.evaluate('window.scrollTo(0, 700)'); page.wait_for_timeout(200); page.screenshot(path=f'{SHOTS}/02-dash-more.png')
@@ -97,19 +98,19 @@ def main():
         check(all(page.locator('.boxcard').get_by_role('button', name=z, exact=True).get_attribute('aria-pressed') == 'false' for z in ['S', 'M', 'L', 'XL']), 'tapping the chosen size again clears it')
         page.locator('.boxcard').get_by_role('button', name='L', exact=True).click(); page.wait_for_timeout(500)
         page.screenshot(path=f'{SHOTS}/03-box12.png')
-        page.goto(base + '#/dash'); page.wait_for_selector('.boxtile')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.boxtile')
         t12 = page.locator('.boxtile:is([aria-label^="Box 12,"],[aria-label^="Box 12:"])').inner_text().replace('\n', ' ')
         check(t12.replace(' ', '') == '12L2carsLeMansracers', f'dashboard tile: number and size on the lid, car count, name ({t12!r})')
-        page.locator('.card:has(.shelf)').screenshot(path=f'{SHOTS}/05-shelf.png')
-        page.goto(base + '#/dash'); page.wait_for_selector('.boxtile')
+        page.locator('.card:not(.dsec):has(.shelf)').first.screenshot(path=f'{SHOTS}/05-shelf.png')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.boxtile')
         page.locator('.boxtile').first.click(); page.wait_for_selector('.tile')
         t3 = [t.inner_text() for t in page.query_selector_all('.tile')]
         check(len(t3) == 3 and not any('Box 30' in n for n in t3), f'tapping Box 3 does not include Box 30 ({len(t3)} tiles)')
-        page.goto(base + '#/dash'); page.wait_for_selector('.barrow')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.barrow')
         page.locator('.barrow', has_text='Hot Wheels').click(); page.wait_for_selector('.tile')
         check(len(page.query_selector_all('.tile')) == 1, 'tapping a brand shows that brand')
-        page.goto(base + '#/dash'); page.wait_for_selector('.stat')
-        page.locator('.stat', has_text='need a name').click(); page.wait_for_selector('text=Name them')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.card.todo')
+        page.locator('.card.todo .checkrow[data-todo="noname"]').click(); page.wait_for_selector('text=Name them')
         check(page.query_selector('#navname').get_attribute('class') == 'on', 'need-a-name tile opens Name them; Name tab highlighted')
 
         # Badge updates after naming
@@ -118,7 +119,7 @@ def main():
 
         # The shelf on the home screen: tap a box to see inside, tap again for everything
         page.goto(base + '#/'); page.wait_for_selector('.shelfhome'); page.fill('input[type=search]', ''); page.wait_for_timeout(200)
-        page.goto(base + '#/dash'); page.goto(base + '#/'); page.wait_for_selector('.shelfhome .boxtile')
+        page.goto(base + '#/dash'); m.open_dash(page); page.goto(base + '#/'); page.wait_for_selector('.shelfhome .boxtile')
         home = [t.inner_text().replace('\n', ' ').replace(' ', '') for t in page.query_selector_all('.shelfhome .boxtile')]
         check(len(home) == 4 and home[1].startswith('12L2cars') and home[-1] == '＋Newbox', f'home screen shows the shelf + New box ({home})')
         allt = len(page.query_selector_all('.tile'))
@@ -255,9 +256,9 @@ def main():
         nobox = [g.inner_text().upper() for g in page.query_selector_all('h3.group') if g.inner_text().upper().startswith('NO BOX YET')]
         check(nobox and '2 MODELS' in nobox[0], f'its car is kept, now under "No box yet" ({nobox})')
         page.get_by_role('button', name='All', exact=True).click()
-        page.goto(base + '#/dash'); page.wait_for_selector('text=Removed boxes')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('text=Removed boxes')
         page.wait_for_selector('.card h3:text("Removed boxes")')
-        rem = txt('.card:has(h3:text("Removed boxes"))')
+        rem = txt('.card:not(.dsec):has(h3:text("Removed boxes"))')
         check('Box 31' in rem and '1 car was inside' in rem and 'Box 35' in rem, f'Dashboard lists removed boxes ({rem[:80]!r})')
         page.screenshot(path=f'{SHOTS}/12-removed.png', full_page=True)
         page.locator('.row.removed', has_text='Box 31').get_by_role('button', name='Restore').click(); page.wait_for_timeout(800)

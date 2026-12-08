@@ -49,7 +49,7 @@ def main():
           for (const x of ms.slice(0, 2)) await st.update('models', x.model_id, { product_code: '', product_code_cmp: '' }); // … except two codes
           const { meta } = await import('./js/idb.js'); const a = {}; ms.slice(0, 2).forEach(x => a[x.model_id] = Date.now()); await meta.set('aiAsked', a);
           return ms.slice(0, 2).map(x => x.model_id); })()""")
-        page.goto(base + '#/dash'); page.wait_for_selector('.tocheck')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.tocheck')
         rows = dict((r.split('\n')[0], r.split('\n')[1]) for r in page.locator('.checkrow').all_inner_texts())
         check(rows.get('No product code') == '2', f"To check → No product code lists both ({rows.get('No product code')})")
         page.goto(base + '#/name'); page.wait_for_selector('text=Name them'); page.wait_for_timeout(500)
@@ -63,7 +63,7 @@ def main():
         check(st[0] == 'yes' and 'yes' in st[1], f'saved and logged {st}')
         page.goto(base + '#/settings'); page.goto(base + '#/item/' + ids[0]); page.wait_for_selector('#pdpDetails'); page.wait_for_timeout(300)
         check(page.locator(TICK).is_checked(), 'the tick stays ticked after reopening the car page')
-        page.goto(base + '#/dash'); page.wait_for_selector('.tocheck')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.tocheck')
         rows = dict((r.split('\n')[0], r.split('\n')[1]) for r in page.locator('.checkrow').all_inner_texts())
         check(rows.get('No product code') == '1', f"ticked car leaves the No product code list ({rows.get('No product code')})")
         page.goto(base + '#/name'); page.wait_for_selector('text=Name them'); page.wait_for_timeout(500)

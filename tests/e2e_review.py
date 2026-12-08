@@ -24,8 +24,8 @@ def main():
         page.on('dialog', lambda d: d.accept())
         page.goto(base + '#/'); page.wait_for_selector('text=My Garage')
         page.evaluate(SEED + '(12)')  # 6 brands × 2; codes MGT000NN-L, unique barcodes
-        page.goto(base + '#/dash'); page.wait_for_selector('.reviewlink')
-        check('Nothing the app is unsure about' in page.inner_text('.reviewlink'), 'clean garage: nothing to review')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.reviewlink')
+        check('No decisions waiting for you' in page.inner_text('.reviewlink'), 'clean garage: nothing to review')
         info = page.evaluate("""(async () => { const st = await import('./js/store.js'); const idb = await import('./js/idb.js');
           const ms = (await st.list('models')).sort((a, b) => a.display_name.localeCompare(b.display_name));
           const hw = (await st.list('brands')).find(b => b.name === 'Hot Wheels');
@@ -40,7 +40,7 @@ def main():
           await idb.meta.set('aiSuggest', { [ms[5].model_id]: { notes: ["AI wasn't sure of the code (it said: \\"MGT00733 or similar\\"). Read it from the box."] } });
           return { first: ms[0].model_id, nb: nb.brand_id, dupe: hwCars[0].model_id }; })()""")
         page.reload(); page.wait_for_selector('.reviewlink.has')
-        check('4 things' in page.inner_text('.reviewlink'), f'Dashboard card counts them ({page.inner_text(".reviewlink")!r})')
+        check('4 decisions' in page.inner_text('.reviewlink'), f'Dashboard card counts them ({page.inner_text(".reviewlink")!r})')
         page.locator('.reviewlink').click(); page.wait_for_selector('.review')
         heads = page.locator('.ghead .g-name').all_inner_texts()
         check(heads == ['Brands to confirm', 'Same car twice?', 'Look-alike brands', "Codes Gemini wasn't sure of"], f'grouped, most important first ({heads})')

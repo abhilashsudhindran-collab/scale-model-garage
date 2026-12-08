@@ -54,7 +54,7 @@ def main():
         page.get_by_role('button', name='Mark as packed ›').click(); page.wait_for_timeout(500)
         st, nx = box()
         check(st == ['done'] * 5 and 'This box is done' in nx, f'all five done ({nx!r})')
-        page.goto(base + '#/dash'); page.wait_for_selector('.jlist')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.jlist')
         txt = page.inner_text('.jlist')
         check('Box journey · 1 of 1 box done' in txt and page.locator('.jrow .journey.mini li.done').count() == 5, f'Dashboard journey list ({txt.splitlines()[0]})')
         if os.environ.get('SHOTS'): page.locator('.jlist').screenshot(path='/tmp/jr-dash.png')

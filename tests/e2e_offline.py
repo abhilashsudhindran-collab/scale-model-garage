@@ -29,7 +29,7 @@ def main():
         ctx.set_offline(True)
         page.reload(); page.wait_for_selector('text=My Garage', timeout=8000)
         check(page.is_visible('nav.bottom'), 'offline: app opens after a reload')
-        page.goto(base + '#/dash'); page.wait_for_timeout(500)
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_timeout(500)
         check(page.is_visible('text=Dashboard'), 'offline: Dashboard opens')
         b.close()
     httpd.shutdown()

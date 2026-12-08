@@ -362,3 +362,16 @@ def main():
 
 if __name__ == '__main__':
     main()
+
+
+def open_dash(page):
+    """s1-0.83.0: the Dashboard folds its lower sections. Older tests check cards inside them, so open every folded
+    section (the app remembers this on the test phone, like B opening them). tests/e2e_dashorder.py checks the folded
+    default itself."""
+    for _ in range(100):  # polled from Python: the app's CSP blocks string evaluation inside the page
+        if page.locator('.card.hero').count() or page.locator('text=Nothing catalogued yet').count(): break
+        page.wait_for_timeout(200)
+    else: return
+    page.wait_for_timeout(200)  # the rest of the Dashboard draws after the hero
+    page.evaluate("document.querySelectorAll('details.dsec').forEach(d => { d.open = true; })")
+    page.wait_for_timeout(150)

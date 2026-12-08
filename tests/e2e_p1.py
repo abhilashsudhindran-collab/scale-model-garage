@@ -95,7 +95,7 @@ def main():
         # G5/G6/G2: one chip row, no zero-count chips, no "Quick" badge, 3:4 tiles
         page.goto(base + '#/'); page.wait_for_selector('.tile'); page.wait_for_timeout(400)
         chips = page.locator('.chips.scroll .chip').all_inner_texts()
-        check(not any(t.startswith(('Needs review', 'Clashes', 'Removed (')) for t in chips), f'G5 empty filters hidden ({chips})')
+        check(not any(t.startswith(('Brand not checked', 'Clashes', 'Removed (')) for t in chips), f'G5 empty filters hidden ({chips})')
         h = ev("document.querySelector('.chips.scroll').getBoundingClientRect().height")
         check(h < 60, f'G5 filters fit one row (height {h:.0f}px)')
         check(page.locator('.tile .b', has_text='Quick').count() == 0, 'G6 no "Quick" badge on tiles')

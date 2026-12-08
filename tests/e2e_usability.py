@@ -44,7 +44,7 @@ def main():
         check(disp == 'flex', f'car page facts row uses its own pill layout (display {disp})')
         over = page.evaluate("[...document.querySelectorAll('.view-item .fact')].filter(f => f.scrollWidth > f.clientWidth + 1).map(f => f.innerText)")
         check(not over, f'no fact text spills out of its pill {over}')
-        page.goto(base + '#/dash'); page.wait_for_selector('.card.hero'); page.wait_for_timeout(300)
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.card.hero'); page.wait_for_timeout(300)
         d2 = page.evaluate("(() => { const f = document.querySelector('.view-dash .facts'); return f ? getComputedStyle(f).display : 'none'; })()")
         check(d2 in ('grid', 'none'), f'Dashboard insight facts keep their grid ({d2})')
         # Tap targets
@@ -53,7 +53,7 @@ def main():
         check(all(v >= 44 for v in hs.values()), f'Photos/List and sort are at least 44 px tall {hs}')
         check(page.evaluate("!document.querySelector('#syncBtn')"), 'one sync control in the header: the status pill (s1-0.52.0)')
         # s1-0.52.0 (B: "123"): compact Purchases while no money is recorded, storage boxes in one row, long journey folded
-        page.goto(base + '#/settings'); page.goto(base + '#/dash'); page.wait_for_selector('.card.purchases'); page.wait_for_timeout(400)
+        page.goto(base + '#/settings'); page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.card.purchases'); page.wait_for_timeout(400)
         pur = page.inner_text('.card.purchases')
         check('no prices yet' in pur and 'Split an order' in pur and '—' not in pur, f'Purchases is one line when nothing is priced ({pur[:80]!r})')
         check(page.locator('.view-dash .shelf.scrollrow').count() == 1, 'Dashboard storage boxes are one swipeable row')
@@ -63,7 +63,7 @@ def main():
         check(page.evaluate("!document.querySelector('.jlist .foldrest').hidden") and page.inner_text('.jlist .foldbtn') == 'Show fewer', 'Show all opens the rest; button says Show fewer')
         # priced: the full Purchases card comes back
         page.evaluate("(async () => { const st = await import('./js/store.js'); const inv = await st.list('inventory'); await st.update('inventory', inv[0].inventory_id, { purchase_price: '1499' }); })()")
-        page.goto(base + '#/settings'); page.goto(base + '#/dash'); page.wait_for_selector('.card.purchases'); page.wait_for_timeout(400)
+        page.goto(base + '#/settings'); page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.card.purchases'); page.wait_for_timeout(400)
         pur2 = page.inner_text('.card.purchases')
         check('₹1,499' in pur2 and 'price known for 1 of' in pur2, f'with a price, the full Purchases card shows ({pur2[:80]!r})')
         check(not errors, f'no page errors {errors[:2]}')

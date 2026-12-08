@@ -55,7 +55,7 @@ def main():
         check(page.is_visible('text=3 cars need a name') or page.is_visible('text=Do the next 3 cars with Gemini'), 'lands on the Name tab, ready for Gemini')
         times = page.evaluate("(async () => (await (await import('./js/idb.js')).meta.get('captureTimesV2', [])).length)()")
         check(times == 0, f'imports do not add near-zero capture times ({times})')
-        page.goto(base + '#/dash'); page.wait_for_selector('.pacecard')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.pacecard')
         pace = page.inner_text('.pacecard'); print('   ', pace.splitlines()[1])
         check('40 s per car' in pace and '40 s on average' in pace and '3 cars timed' in pace and '3 cars in 1 min' in pace, 'Dashboard pace from photo times: fronts 40 s apart → 40 s per box')
         # Mixed box: brands later (Gemini fills them on the Name tab)

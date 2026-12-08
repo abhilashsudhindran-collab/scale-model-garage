@@ -57,3 +57,19 @@ export function shelfDots(colours, swatchOf, max = 12) {
   while (out.length < k) out.push(swatchOf(''));
   return out;
 }
+
+/** Next up (s1-0.83.0, audit 7 Dec P1 #3): at most three things to do now, most useful first. Counts in:
+ *  { backupDue, unnamed, review, nextBox: {label, cars} | null, gaps: [{ key, label, n }], pending }.
+ *  Returns [{ key, title, sub, n }] (never more than `max`); empty when nothing is waiting. */
+export function nextActions(c, max = 3) {
+  const s = (n, one, many) => `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`;
+  const out = [];
+  if (c.backupDue) out.push({ key: 'backup', title: 'Download your photos', sub: 'Photo backup is due · Settings → Backups', n: 1 });
+  if (c.unnamed > 0) out.push({ key: 'name', title: `Name ${s(c.unnamed, 'car', 'cars')} with Gemini`, sub: 'One round does names, codes, colours and notes', n: c.unnamed });
+  if (c.review > 0) out.push({ key: 'review', title: `Decide ${s(c.review, 'thing', 'things')} in Needs review`, sub: 'Only you can make these calls', n: c.review });
+  if (c.nextBox) out.push({ key: 'pack', title: `Pack ${c.nextBox.label}`, sub: `${s(c.nextBox.cars, 'car', 'cars')} · label it, then mark it packed`, n: 1 });
+  const gap = [...(c.gaps || [])].filter(g => g.n > 0).sort((a, b) => b.n - a.n)[0];
+  if (gap) out.push({ key: `gap:${gap.key}`, title: `${gap.label}: ${gap.n.toLocaleString('en-IN')}`, sub: 'Biggest gap in To do', n: gap.n });
+  if (c.pending > 0) out.push({ key: 'sync', title: `${s(c.pending, 'car', 'cars')} waiting to sync`, sub: 'Sign in or tap the status pill to send them', n: c.pending });
+  return out.slice(0, max);
+}

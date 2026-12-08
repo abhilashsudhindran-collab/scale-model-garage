@@ -51,7 +51,7 @@ def main():
             if len(rows) == 2: break
             page.wait_for_timeout(250)
         check(['Purchase', '', today, 'Toy Kingdom', 'day'] in rows, 'second car: purchase with price unknown (empty, not 0)')
-        page.goto(base + '#/dash'); page.wait_for_selector('.purchases')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.purchases')
         txt = page.inner_text('.purchases'); print('   ', txt.replace('\n', ' | ')[:160])
         check('₹1,499' in txt and '2 cars · 1 with a price' in txt, 'Purchases: this month ₹1,499 · 2 cars · 1 with a price')
         check('price known for 1 of 2 cars' in txt, 'coverage shown: price known for 1 of 2 cars')

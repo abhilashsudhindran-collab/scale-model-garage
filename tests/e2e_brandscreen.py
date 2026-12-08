@@ -63,7 +63,7 @@ def main():
         page.locator('.brandhead', has_text='Unused Co').click(); page.wait_for_timeout(300)
         page.locator('.brandrow.open button', has_text='Remove (no cars)').click(); page.wait_for_timeout(600)
         check(not page.evaluate("(async () => (await (await import('./js/store.js')).list('brands')).some(b => b.name === 'Unused Co'))()"), 'unused brand removed (archived)')
-        page.goto(base + '#/dash'); page.wait_for_selector('text=Manage brands ›')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('text=Manage brands ›')
         check(True, 'Dashboard By brand links to Manage brands')
         check(not errors, f'no page errors {errors[:2]}')
         b.close()

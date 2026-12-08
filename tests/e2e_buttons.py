@@ -38,7 +38,7 @@ def main():
         check(page.locator('.syncbtn').count() == 0 and page.is_visible('text=Sign in above to sync.') and page.get_by_role('button', name='Sign in & set up').count() == 1, 'signed out: one bold button (Sign in), no second Sync')
         check('0 photos' not in page.inner_text('main') if page.locator('main').count() else True, 'no "0 photos not uploaded" line')
         page.fill('input[aria-label="Google Client ID"]', 'test-client.apps.googleusercontent.com')
-        page.evaluate("(async () => { (await import('./js/google.js')).signIn && await (await import('./js/google.js')).signIn(); })()"); page.goto(base + '#/dash'); page.goto(base + '#/settings'); page.wait_for_selector('.syncbtn'); page.wait_for_timeout(600)
+        page.evaluate("(async () => { (await import('./js/google.js')).signIn && await (await import('./js/google.js')).signIn(); })()"); page.goto(base + '#/dash'); m.open_dash(page); page.goto(base + '#/settings'); page.wait_for_selector('.syncbtn'); page.wait_for_timeout(600)
         check('quiet' not in btn.get_attribute('class') and btn.inner_text().startswith('Sync now · 1 car'), f'something waiting: Sync is bold and says what ({btn.inner_text()!r})')
         page.screenshot(path='/tmp/smg-buttons-waiting.png')
         ctx.set_offline(True); page.wait_for_timeout(500)

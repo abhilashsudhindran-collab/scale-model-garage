@@ -53,7 +53,7 @@ def main():
         # Remove the barcode the import read, so the car is in To check → No barcode
         ev("""(async () => { const st = await import('./js/store.js'); for (const i of await st.list('product_identifiers')) if (i.identifier_type === 'barcode') await st.archive('product_identifiers', i.identifier_id); })()""")
         # Open the No barcode list the way the Dashboard does
-        page.goto(base + '#/dash'); page.wait_for_selector('.card.hero'); page.wait_for_timeout(300)
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.card.hero'); page.wait_for_timeout(300)
         lnk = page.locator('text=No barcode').first
         lnk.click(); page.wait_for_selector('.card.recheck', timeout=10000)
         txt = page.inner_text('.card.recheck')
@@ -78,7 +78,7 @@ def main():
         ev("""async ([mid, bytes]) => { const st = await import('./js/store.js'); const { blobs } = await import('./js/idb.js');
           const p = await st.create('photos', { model_id: mid, shot_role: 'box_bottom', file_name: 'bottom.jpg', file_type: 'image/jpeg' });
           await blobs.put(p.photo_id + ':original', new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' })); }""", [mid2, list(open(r1, 'rb').read())])
-        page.goto(base + '#/dash'); page.wait_for_selector('.card.hero'); page.wait_for_timeout(300)
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.card.hero'); page.wait_for_timeout(300)
         page.locator('text=No barcode').first.click(); page.wait_for_selector('.card.recheck button', timeout=10000)
         txt3 = page.inner_text('.card.recheck')
         check('Re-check 1 car' in txt3 and '1 photo to read' in txt3, f'a new Bottom photo brings the car back, only the unread photo counted ({txt3[:120]!r})')

@@ -67,7 +67,7 @@ def main():
         page.locator('.brandhead', has_text='Mini GT').click(); page.wait_for_selector('.lines')
         lt = page.inner_text('.lines')
         check('Kaido House' in lt and 'codes start KHMG' in lt and 'Premium' in lt and '1 car' in lt, f'Brands shows lines with counts ({lt[:80]!r})')
-        page.goto(base + '#/dash'); page.wait_for_selector('text=Collection insights')
+        page.goto(base + '#/insights'); page.wait_for_selector('.facts')  # s1-0.83.0: insights have their own page
         check('Line set for 2 of 12 cars' in page.inner_text('body'), 'By product line insight with coverage')
         # sync
         page.goto(base + '#/settings'); page.wait_for_selector('text=Google account')

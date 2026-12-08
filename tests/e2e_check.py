@@ -34,7 +34,7 @@ def main():
           const inv = await st.list('inventory'); await st.update('inventory', inv.find(i => i.model_id === ms[6].id).inventory_id, { storage_location: '' });
           for (const i of await st.list('product_identifiers')) if (i.model_id === ms[4].id || i.model_id === ms[5].id) await st.archive('product_identifiers', i.identifier_id);
         })()""")
-        page.goto(base + '#/dash'); page.wait_for_selector('.tocheck')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.tocheck')
         rows = dict((r.split('\n')[0], r.split('\n')[1]) for r in page.locator('.checkrow').all_inner_texts())
         print('   ', rows)
         check(rows.get('No brand') == '1' and rows.get('No scale') == '1' and rows.get('No product code') == '1', 'counts: no brand 1, no scale 1, no code 1')
@@ -46,7 +46,7 @@ def main():
         page.locator('.grid .tile').first.click(); page.wait_for_selector('#pdpDetails')
         check(page.locator('input[aria-label="No barcode on this box"]').is_visible(), 'car without a barcode: the "no barcode" tick box is offered')
         page.check('input[aria-label="No barcode on this box"]'); page.locator('#pdpSave').click(); page.wait_for_timeout(600)
-        page.goto(base + '#/dash'); page.wait_for_selector('.tocheck')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.tocheck')
         rows = dict((r.split('\n')[0], r.split('\n')[1]) for r in page.locator('.checkrow').all_inner_texts())
         check(rows.get('No barcode') == '1', f"marking 'No barcode on this box' takes it off the list ({rows.get('No barcode')})")
         # a car WITH a barcode: the tick box stays hidden; clearing the barcode brings it back
@@ -56,7 +56,7 @@ def main():
         check(not page.locator('input[aria-label="No barcode on this box"]').is_visible(), 'car with a barcode: no "no barcode" tick box')
         page.fill('input[placeholder="None yet"]', ''); page.wait_for_timeout(200)
         check(page.locator('input[aria-label="No barcode on this box"]').is_visible(), 'clearing the barcode brings the tick box back')
-        page.goto(base + '#/dash'); page.wait_for_selector('.tocheck')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.tocheck')
         page.locator('.checkrow', has_text='Possible duplicates').click(); page.wait_for_selector('.grid .tile'); page.wait_for_timeout(500)
         names = page.locator('.grid .tile .nm').all_inner_texts()
         check(len(names) == 2 and all('Porsche 917' in x for x in names), f'tap opens the Garage with just those cars ({names})')
@@ -64,7 +64,7 @@ def main():
         page.locator('.chip.on', has_text='Possible duplicates ✕').click(); page.wait_for_timeout(500)
         check(page.locator('.grid .tile').count() == 8, 'tapping ✕ goes back to all cars')
         # speed: 1,500 cars
-        page.evaluate(SEED + '(1500)'); t0 = time.time(); page.goto(base + '#/dash'); page.wait_for_selector('.tocheck'); dt = time.time() - t0
+        page.evaluate(SEED + '(1500)'); t0 = time.time(); page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.tocheck'); dt = time.time() - t0
         check(dt < 3, f'Dashboard with To check at ~1,500 cars opens in {dt:.2f} s (desktop)')
         check(not errors, f'no page errors {errors[:2]}')
         b.close()

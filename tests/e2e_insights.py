@@ -37,7 +37,7 @@ def main():
           ps.forEach(r => { const k = order.get(r.data.model_id); const d = k < 10 ? '2026-11-22' : '2026-11-24';
             r.data.captured_at = new Date(d + 'T10:' + String(k % 60).padStart(2, '0') + ':00').toISOString(); });
           await idb.records.putMany(ps); })()""")
-        page.goto(base + '#/dash'); page.wait_for_selector('text=Collection insights')
+        page.goto(base + '#/insights'); page.wait_for_selector('.facts')  # s1-0.83.0: insights have their own page
         check(page.locator('.facts .fact').count() == 3, 'three facts at a glance')
         facts = page.inner_text('.facts')
         check('top brand' in facts and 'fullest storage box' in facts, f'top brand and fullest box shown ({facts[:60]!r})')
@@ -58,7 +58,7 @@ def main():
             page.set_viewport_size({'width': 1280, 'height': 900}); page.wait_for_timeout(600); page.locator('text=Collection insights').scroll_into_view_if_needed(); page.screenshot(path='/tmp/ins-wide.png'); page.set_viewport_size({'width': 400, 'height': 860}); page.wait_for_timeout(600)
         page.locator('.facts .fact').first.click(); page.wait_for_selector('text=My Garage')
         check(page.input_value('input[type=search]') != '', 'tapping top brand opens the Garage filtered to it')
-        page.goto(base + '#/dash'); page.wait_for_selector('text=Collection insights')
+        page.goto(base + '#/insights'); page.wait_for_selector('.facts')  # s1-0.83.0: insights have their own page
         colour = page.locator('.card:has(h3:text-is("By colour"))')
         colour.locator('.barrow').first.click(); page.wait_for_selector('text=My Garage')
         check('on' in (page.get_attribute('.chip:text-is("By colour")', 'class') or ''), 'tapping a colour opens Garage → By colour')

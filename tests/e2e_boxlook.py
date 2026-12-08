@@ -43,7 +43,7 @@ def main():
         check(ga.locator('.bxname').inner_text() == 'Shelf A' and g1.locator('.bxname').count() == 0, 'a box not named "Box N" shows its name; Box 1 does not repeat it')
         check(page.locator('.shelfhome .boxtile.newbox .boxlook.plus').count() == 1, 'New box tile still there')
         garage1 = bg(g1)
-        page.goto(base + '#/dash'); page.wait_for_selector('.shelfbox'); page.wait_for_timeout(1200)
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.shelfbox'); page.wait_for_timeout(1200)
         d1, d2 = tile('.shelfbox', 'Box 1'), tile('.shelfbox', 'Box 2')
         check(d1.count() == 1 and bg(d1) != bg(d2) and lid(d1).locator('b').inner_text() == '1', 'Dashboard shelf: same coloured, numbered lids')
         check(d1.locator('.tub .dot').count() >= 1 and 'car' in d1.locator('.lab').inner_text(), 'Dashboard shelf: dots inside and car count')

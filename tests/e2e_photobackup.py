@@ -39,12 +39,12 @@ def main():
         page.goto(base + '#/settings'); page.wait_for_selector('#photobackup')
         t = page.inner_text('#photobackup')
         check('Next by' in t and 'not done yet' in t and 'Due' not in t, f'recent photos: next date shown, not due ({t[:90]!r})')
-        page.goto(base + '#/dash'); page.wait_for_selector('.card.hero'); page.wait_for_timeout(300)
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.card.hero'); page.wait_for_timeout(300)
         check(page.locator('.photodue').count() == 0, 'no Dashboard nudge while not due')
         # Make the first photo 100 days old
         ev("""(async () => { const idb = await import('./js/idb.js'); const recs = await idb.records.byEntity('photos');
           const old = new Date(Date.now() - 100 * 86400000).toISOString(); recs.forEach(r => { r.data.created_at = old; }); await idb.records.putMany(recs); })()""")
-        page.goto(base + '#/settings'); page.goto(base + '#/dash'); page.wait_for_selector('.card.hero'); page.wait_for_timeout(300)
+        page.goto(base + '#/settings'); page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.card.hero'); page.wait_for_timeout(300)
         check(page.locator('.photodue').count() == 1 and 'Photo backup due' in page.inner_text('.photodue'), 'Dashboard shows "Photo backup due"')
         page.locator('.photodue').click(); page.wait_for_selector('#photobackup')
         page.locator('#photobackup').scroll_into_view_if_needed(); page.screenshot(path='/tmp/photobackup_due.png')
@@ -60,7 +60,7 @@ def main():
         check(log == 1, f'logged in CHANGE_LOG ({log})')
         t = page.inner_text('#photobackup')
         check('Next by' in t and 'last done' in t, f'Settings shows the next date and "last done" ({t[:90]!r})')
-        page.goto(base + '#/dash'); page.wait_for_selector('.card.hero'); page.wait_for_timeout(300)
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.card.hero'); page.wait_for_timeout(300)
         check(page.locator('.photodue').count() == 0, 'the nudge is gone')
         # Another device marked it later: a newer date in the sheet is picked up on a fresh session
         newer = '2026-12-30T10:00:00.000Z'

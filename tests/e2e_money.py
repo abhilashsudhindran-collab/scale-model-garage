@@ -31,7 +31,7 @@ def main():
           for (const [k, i] of inv.entries()) await st.update('inventory', i.inventory_id, { purchase_price: prices[k], currency: 'INR', purchase_date: '2026-11-2' + k });
           return inv.map(i => [i.inventory_id, i.model_id]); })()""")
         # order split over the first three cars: ₹300 → 100 / 50 / 150
-        page.goto(base + '#/dash'); page.wait_for_selector('text=Split an order')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('text=Split an order')
         page.locator('a', has_text="Split an order").click(); page.wait_for_selector('.orderlist')
         page.fill('input[aria-label="Order shipping total"]', '300')
         rows = page.locator('.orderlist .pickrow')
@@ -76,7 +76,7 @@ def main():
         page.goto(base + f'#/item/{ids[3][1]}'); page.wait_for_selector('.copy')
         page.evaluate("document.querySelectorAll('details.copy').forEach(d => d.open = true)")
         event('Gave it away')
-        page.goto(base + '#/dash'); page.wait_for_selector('.purchases')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.purchases')
         pt = page.inner_text('.purchases')
         check('₹2,200' in pt and 'known for 2 of 2 cars owned' in pt, f'sold and gifted copies leave the owned cost ({pt[:200]!r})')
         check('1 car · gain ₹1,000 on 1' in pt and 'Repairs / extras' in pt and 'Given away' in pt, 'sold, repairs and gifts each shown')

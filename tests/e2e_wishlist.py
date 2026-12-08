@@ -31,7 +31,7 @@ def main():
           const m = ms.find(x => x.display_name); await st.update('models', m.model_id, { display_name: 'Nissan Skyline GT-R R34 V-Spec' });
           const br = (await st.list('brands')).find(b => b.brand_id === m.brand_id); return { code: m.product_code, brand: br.name, id: m.model_id }; })()""")
 
-        page.goto(base + '#/dash'); page.wait_for_selector('text=Collection insights')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('text=Collection insights')
         check(page.locator('.wishlink').count() == 0, 'Wishlist card hidden on the Dashboard (parked until after the shop check, s1-0.42.1)')
         page.goto(base + '#/wish'); page.wait_for_selector('text=Wishlist')
         check('Nothing here yet' in page.inner_text('body'), 'empty wishlist explains itself')

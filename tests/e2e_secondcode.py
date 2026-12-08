@@ -40,7 +40,7 @@ def main():
         page.evaluate("document.querySelector('#pdpDetails details.more').open = true")
         page.fill('input[aria-label="Second code"]', '-4B10'); page.click('#pdpSave'); page.wait_for_timeout(600)
         dupe = page.evaluate(f"""(async () => {{ const st = await import('./js/store.js'); const m = await st.get('models', '{bm[0]}'); return m.duplicate_check_status; }})()""")
-        page.goto(base + '#/dash'); page.wait_for_selector('.tocheck')
+        page.goto(base + '#/dash'); m.open_dash(page); page.wait_for_selector('.tocheck')
         check(page.locator('.tocheck .checkrow', has_text='Possible duplicates').count() == 0, f'a shared second code is not a possible duplicate (status {dupe})')
         # search
         page.goto(base + '#/'); page.wait_for_selector('input[type=search]')
