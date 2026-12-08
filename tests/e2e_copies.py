@@ -41,6 +41,14 @@ def main():
         check(page.inner_text('.copyhead h3') == '2 copies', 'Remove this copy: back to 2 (archived, not deleted)')
         allinv = page.evaluate(f"(async () => (await (await import('./js/store.js')).list('inventory', {{ includeDeleted: true }})).filter(i => i.model_id === '{mid}').length)()")
         check(allinv == 3, 'removed copy is still kept (archived)')
+        # s1-0.82.0: a removed copy can be restored from "Removed copies" on the car page
+        rc = page.locator('details.removedcopies')
+        check(rc.count() == 1 and 'Removed copies (1)' in rc.inner_text(), 'removed copy listed under "Removed copies (1)"')
+        rc.locator('summary').click(); page.wait_for_timeout(200)
+        rc.get_by_role('button', name='Restore').click(); page.wait_for_timeout(700)
+        check(page.inner_text('.copyhead h3') == '3 copies' and page.locator('details.removedcopies').count() == 0, 'Restore: back to 3 copies')
+        rlog = page.evaluate("(async () => (await (await import('./js/store.js')).list('change_log')).filter(r => r.reason === 'copy restored').length)()")
+        check(rlog == 1, 'restore is logged in the change history')
         # Photo run: ＋1 after a car saves
         page.goto(base + '#/'); page.locator('.shelfhome .boxtile.newbox').click(); page.wait_for_selector('.boxcard')
         page.locator('.boxcard .chip', has_text='Only Mini GT').first.click() if page.locator('.boxcard .chip', has_text='Only Mini GT').count() else None

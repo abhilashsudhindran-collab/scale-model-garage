@@ -9,7 +9,7 @@ from PIL import Image
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PORT = 8765
+PORT = int(os.environ.get('SMG_PORT', '8765'))  # SMG_PORT lets two test runs share one machine
 
 # ---------------- fake Google ----------------
 class FakeGoogle:

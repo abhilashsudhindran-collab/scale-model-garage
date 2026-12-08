@@ -34,7 +34,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.81.0';
+export const APP_VERSION = 's1-0.82.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -1376,7 +1376,7 @@ async function renderHave(v) {
       return h('a', { class: `haverow${exact ? ' exact' : ''}`, href: `#/item/${encodeURIComponent(m.model_id)}` }, img,
         h('span', { class: 'havetxt' }, h('b', {}, m.display_name || m.product_code || 'Car with no name yet'),
           h('span', { class: 'small muted' }, [names.brand[m.brand_id], scaleLabel[m.scale_id], m.product_code].filter(Boolean).join(' · ')),
-          h('span', { class: 'small' }, cs.length ? `${plural(cs.length, 'copy', 'copies')} owned${boxes.length ? ` · ${boxes.join(', ')}` : ' · no storage box yet'}` : 'Not owned now (sold, given away or archived copy)'),
+          h('span', { class: 'small' }, cs.length ? `${plural(cs.length, 'copy', 'copies')} owned${boxes.length ? ` · ${boxes.join(', ')}` : ' · no storage box yet'}` : 'Not owned now (sold, given away or removed copy)'),
           h('span', { class: 'small muted' }, why)), h('span', { class: 'chev' }, '›'));
     };
     const rows = r.hits.map(rowOf);
@@ -1516,7 +1516,7 @@ async function renderGarage(v) {
   const checkCtx = checkContext(active.map(r => r.data), inventory, ids, photos);
   const n = { noname: active.filter(r => !String(r.data.display_name || '').trim()).length, review: active.filter(r => r.data.namespace_status === 'needs_review').length, pending: active.filter(isPending).length, clash: active.filter(r => r.conflict).length, archived: archived.length };
   if (n[garageFilter] === 0) garageFilter = 'all'; // e.g. after restoring the last archived model, don't leave an empty list
-  const filters = [['all', 'All'], ['box', 'By box'], ['brand', 'By brand'], ['scale', 'By scale'], ['colour', 'By colour'], ...(active.some(r => r.data.line_id) ? [['line', 'By line']] : []), ['quick', 'Quick'], ['noname', `Needs a name (${n.noname})`, n.noname], ['review', `Needs review (${n.review})`, n.review], ['pending', `Waiting to sync (${n.pending})`, n.pending], ['clash', `Clashes (${n.clash})`, n.clash], ['archived', `Archived (${n.archived})`, n.archived],
+  const filters = [['all', 'All'], ['box', 'By box'], ['brand', 'By brand'], ['scale', 'By scale'], ['colour', 'By colour'], ...(active.some(r => r.data.line_id) ? [['line', 'By line']] : []), ['quick', 'Quick'], ['noname', `Needs a name (${n.noname})`, n.noname], ['review', `Needs review (${n.review})`, n.review], ['pending', `Waiting to sync (${n.pending})`, n.pending], ['clash', `Clashes (${n.clash})`, n.clash], ['archived', `Removed (${n.archived})`, n.archived],
     ...CHECKS.filter(c => c[0] === garageFilter).map(c => [c[0], `${c[1]} ✕`, 1])]
     .filter(([k, , c]) => c === undefined || c > 0 || garageFilter === k);
   const chips = h('div', { class: 'chips scroll', style: 'margin:10px 0' }, filters.map(([k, label]) => h('button', { class: `chip ${garageFilter === k ? 'on' : ''}`, onclick: () => { garageFilter = garageFilter === k && CHECKS.some(c => c[0] === k) ? 'all' : k; route(); } }, label)));
@@ -1670,7 +1670,7 @@ async function renderGarage(v) {
           h('div', { class: 'badges' },
             ...boxesOf(m.model_id).slice(0, 2).map(bx => h('span', { class: 'b box' }, bx)),
             m.completeness_status === 'complete' ? h('span', { class: 'b ok' }, 'Complete') : null, // "Quick" is the normal case, so no badge (G6)
-            m.deleted_at ? h('span', { class: 'b mute' }, 'Archived') : null,
+            m.deleted_at ? h('span', { class: 'b mute' }, 'Removed') : null,
             nCopies > 1 ? h('span', { class: 'b info' }, `${nCopies} copies`) : null,
             m.namespace_status === 'needs_review' ? h('span', { class: 'b warn' }, 'Needs review') : null,
             (r.dirty || pendingPhotos) ? h('span', { class: 'b warn' }, 'Waiting to sync') : null,
@@ -2248,8 +2248,8 @@ async function renderRun(v) {
     toast(`Another ${runLast.label} added · now ${n} copies${box ? ` in ${box}` : ''} ✓`, 3000); route();
   } }, runLast.copies ? `＋1 more of ${runLast.label} (now ${runLast.copies})` : `Got another of ${runLast.label}? ＋1`));
   if (runLast) v.append(h('button', { class: 'wide ghost', style: 'margin-top:10px', onclick: async () => {
-    if (!confirm(`Undo the last car (${runLast.label})? It is archived, not deleted, and can be restored from Garage → Archived.`)) return;
-    await store.archive('models', runLast.id); toast('Last car undone (archived)'); runLast = null; route(); autoSyncSoon();
+    if (!confirm(`Undo the last car (${runLast.label})? It goes to Removed (Garage → Removed), where you can restore it.`)) return;
+    await store.archive('models', runLast.id); toast('Last car undone · it is in Garage → Removed'); runLast = null; route(); autoSyncSoon();
   } }, `Undo last car (${runLast.label})`));
   v.append(h('p', { class: 'muted', style: 'margin-top:14px' }, h('a', { href: '#/name' }, 'Name the cars from this run →')));
   if (bar.childElementCount) v.append(bar); // last on the page, so it stays pinned at the bottom of the screen
@@ -3457,7 +3457,7 @@ async function renderItem(v, modelId) {
   }
   // Edit and Remove at the top (B, 24 Nov: "no options to delete or modify this entry" - they were below the fold).
   const owned = inv.filter(i => i.ownership_status === 'Owned');
-  const archiveModel = async () => { if (confirm('Remove this car from your garage?\n\nIt is archived, not deleted: you can bring it back any time from Garage → Archived.')) { await store.archive('models', modelId); toast('Removed. Bring it back from Garage → Archived.', 3500); location.hash = '#/'; autoSyncSoon(); } };
+  const archiveModel = async () => { if (confirm('Remove this car from your garage?\n\nIt goes to Removed: you can bring it back any time from Garage → Removed.')) { await store.archive('models', modelId); toast('Removed. Bring it back from Garage → Removed.', 3500); location.hash = '#/'; autoSyncSoon(); } };
   if (!m.deleted_at) v.append(h('div', { class: 'pdp-actions' },
     h('button', { type: 'button', class: 'quiet small', onclick: () => { const d = $('#pdpDetails'); if (d) { d.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => d.querySelector('input')?.focus({ preventScroll: true }), 450); } } }, icon('edit'), 'Edit details'),
     owned.length ? h('button', { type: 'button', class: `quiet small ${moveBoxFor === modelId ? 'on' : ''}`, 'aria-expanded': moveBoxFor === modelId ? 'true' : 'false', onclick: () => { moveBoxFor = moveBoxFor === modelId ? null : modelId; route(); } }, icon('box'), 'Move box') : null,
@@ -3506,7 +3506,7 @@ async function renderItem(v, modelId) {
     moveCard.append(h('button', { type: 'button', class: 'ghost small', onclick: () => { moveBoxFor = null; route(); } }, 'Cancel'));
     v.append(moveCard);
   }
-  if (m.deleted_at) v.append(h('div', { class: 'banner warn' }, h('div', { class: 'hd' }, 'Archived: hidden from your garage.'),
+  if (m.deleted_at) v.append(h('div', { class: 'banner warn' }, h('div', { class: 'hd' }, 'Removed: hidden from your garage.'),
     h('button', { type: 'button', class: 'small', style: 'margin-top:8px', onclick: restore }, 'Restore to garage')));
   async function restore() { await store.update('models', modelId, { deleted_at: '' }); await store.logChange('models', modelId, 'deleted_at', m.deleted_at, '', 'restored in app'); toast('Restored ✓'); route(); autoSyncSoon(); }
   if (rec.conflict) renderConflict(v, rec);
@@ -3755,14 +3755,24 @@ async function renderItem(v, modelId) {
     card.append(h('div', { class: 'row', style: 'margin-top:12px' },
       h('button', { onclick: async () => { if (await cc.save(false)) { toast('Copy saved ✓'); route(); autoSyncSoon(); } } }, 'Save copy'),
       inv.length > 1 ? h('button', { class: 'ghost small', onclick: async () => {
-        if (!confirm('Remove this copy (added by mistake)?\n\nIt is archived, not deleted. If you sold or gave it away, set Status to Sold or Gifted instead, so your history stays right.')) return;
+        if (!confirm('Remove this copy (added by mistake)?\n\nIt goes to "Removed copies" at the bottom of this page, where you can restore it. If you sold or gave it away, set Status to Sold or Gifted instead, so your history stays right.')) return;
         await store.archive('inventory', c.inventory_id);
         await store.logChange('inventory', c.inventory_id, 'deleted_at', '', 'archived', 'copy removed');
-        toast('Copy removed (archived)'); route(); autoSyncSoon();
+        toast('Copy removed · restore it from Removed copies below'); route(); autoSyncSoon();
       } }, 'Remove this copy') : null));
     card.append(moneyBlock(c, allTx.filter(t => t.inventory_id === c.inventory_id)));
     v.append(card);
   }
+  // Removed copies (s1-0.82.0, audit 7 Dec P1 #5: every reversible action has a way back)
+  const gone = (await store.list('inventory', { includeDeleted: true })).filter(i => i.model_id === modelId && i.deleted_at);
+  if (gone.length && !m.deleted_at) v.append(h('details', { class: 'card more removedcopies' }, h('summary', {}, `Removed copies (${gone.length})`),
+    ...gone.map((c, k) => h('div', { class: 'row', style: 'margin-top:8px' },
+      h('span', { class: 'small', style: 'flex:1' }, [`Copy ${k + 1}`, c.storage_location, c.purchase_price ? `${c.currency || '₹'} ${c.purchase_price}` : ''].filter(Boolean).join(' · ')),
+      h('button', { type: 'button', class: 'small quiet', onclick: async () => {
+        await store.update('inventory', c.inventory_id, { deleted_at: '' });
+        await store.logChange('inventory', c.inventory_id, 'deleted_at', c.deleted_at, '', 'copy restored');
+        toast('Copy restored ✓'); route(); autoSyncSoon();
+      } }, 'Restore')))));
   const dirtyHere = () => productDirty || copies.some(x => x.dirty);
   itemDirty = dirtyHere;
   leaveHooks.push(async () => {
@@ -4077,7 +4087,7 @@ async function mergePanel(m, ref) {
     list.replaceChildren(...(rows.length ? rows.map(c => {
       const box = inv.find(i => i.model_id === c.m.model_id && i.storage_location)?.storage_location;
       return h('button', { type: 'button', class: 'mergerow', onclick: async () => {
-        if (!confirm(`Merge this entry into "${c.m.display_name || '(no name)'}"?\n\nIts ${plural(nCopies, 'copy', 'copies')} and ${plural(nPhotos, 'photo', 'photos')} move there; anything that entry is missing (code, colour, note) is filled in. This entry is then archived (Garage → Archived), not deleted.`)) return;
+        if (!confirm(`Merge this entry into "${c.m.display_name || '(no name)'}"?\n\nIts ${plural(nCopies, 'copy', 'copies')} and ${plural(nPhotos, 'photo', 'photos')} move there; anything that entry is missing (code, colour, note) is filled in. This entry then goes to Removed (Garage → Removed), where you can restore it.`)) return;
         try { const r = await mergeInto(m.model_id, c.m.model_id); mergeFor = null; toast(`Merged ✓ ${plural(r.copies, 'copy', 'copies')} and ${plural(r.pics, 'photo', 'photos')} moved`, 3500); location.hash = `#/item/${encodeURIComponent(c.m.model_id)}`; }
         catch (e) { toast(`Couldn't merge: ${e.message}`, 4000, 'bad'); }
       } }, h('div', { class: 'nm' }, c.m.display_name || '(no name)'),

@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.81.0
+## Status: Stage 1 (quick-capture slice), version s1-0.82.0
+
+**s1-0.82.0 (8 Dec 2026): one word for one action (audit 7 Dec, P1 #5, rest).** "Archived" is now "Removed" everywhere you see it: the Garage filter "Removed (N)", the tile badge, the car-page banner, and the Remove / Undo / Merge confirmations, which now say where to restore from. A copy removed by mistake can be brought back: the car page lists "Removed copies (N)" with Restore (logged). "Delete" appears nowhere for cars, copies or boxes. Test helper: SMG_PORT sets the local test port (default 8765). Not phone-tested.
 
 **s1-0.81.0 (8 Dec 2026): one search (audit 7 Dec, P1 #4).** The Garage list now includes every car that the quick results under the search box and "Do I have it?" find: short forms (VW/Volkswagen, Merc, Chevy…), one typo ("corado"), keywords and codes with another ending. Brand, scale, storage box, notes and barcode words still find cars as before. "Box N" still opens the storage box. New test tests/e2e_onesearch.py (fails on s1-0.80.0 for "vw" and "corado"). Not phone-tested.
 
