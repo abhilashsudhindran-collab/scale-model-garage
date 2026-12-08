@@ -1049,3 +1049,13 @@ details.dsec > .card { box-shadow: none; border: 0; margin: 0; border-top: 1px s
 .shelfgrid.onerow { display: flex; overflow-x: auto; scrollbar-width: none; gap: 8px; padding-bottom: 2px; scroll-snap-type: x proximity; }
 .shelfgrid.onerow::-webkit-scrollbar { display: none; }
 .shelfgrid.onerow > .shelfbox { flex: 0 0 84px; scroll-snap-align: start; }
+
+/* MRP round (s1-0.84.0) */
+.mrprow { display: grid; grid-template-columns: 52px 1fr; gap: 6px 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.mrprow .mrptx { display: flex; flex-direction: column; min-width: 0; }
+.mrprow .mrpuse { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.mrprow .mrpamt { flex: 1; max-width: 160px; }
+.mrprow input[type=checkbox] { width: 22px; height: 22px; }
+.mrptotal .big { font-size: 2.2rem; font-weight: 800; }
+.mrpsave { margin-top: 12px; }
+details.dsec .mrplink { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; }

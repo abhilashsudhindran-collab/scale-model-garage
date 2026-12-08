@@ -13,6 +13,7 @@ import { newId, isId } from './ids.js';
 import { resolveName, moreBrands, KNOWN_BRANDS, looksLike, normName } from './brands.js';
 import { COLOUR_FAMILIES, familyFrom, familyLabel, familySwatch } from './colours.js';
 import { weekStats, nextMilestone, questList, shelfDots, nextActions } from './dashfun.js';
+import { MRP_PROMPT_VERSION, MRP_BATCH, STICKER_ROLES, buildMrpPrompt, parseMrpAnswer, normaliseMrp, mrpTotals, paidTotals } from './mrp.js';
 import { boxColour, lidText } from './boxlook.js';
 import { enhanceParams, svgFilter, applyToImageData, parseLook, lookParams, lookIsPlain, isIdentity, LOOK_KEYS, IDENTITY } from './enhance.js';
 import { newTimer, touch, seconds, paceFromTimes } from './timing.js';
@@ -34,7 +35,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.83.0';
+export const APP_VERSION = 's1-0.84.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -349,6 +350,7 @@ async function route() {
     else if (hash.startsWith('#/name')) await renderName(v);
     else if (hash.startsWith('#/dash')) await renderDash(v);
     else if (hash.startsWith('#/insights')) await renderInsights(v);
+    else if (hash.startsWith('#/mrp')) await renderMrp(v);
     else if (hash.startsWith('#/item/') && helperInfo && (await store.getRecord('models', decodeURIComponent(hash.slice(7))))?.lookup) await renderLookupItem(v, decodeURIComponent(hash.slice(7)));
     else if (hash.startsWith('#/item/')) await renderItem(v, decodeURIComponent(hash.slice(7)));
     else if (hash.startsWith('#/crop/')) await renderCrop(v, decodeURIComponent(hash.slice(7)));
@@ -768,6 +770,153 @@ async function renderInsights(v) {
   await insightCards(v, { active, copies, byId, photos, brandName, goGarage });
 }
 
+// ---------- MRP round (s1-0.84.0, B 8 Dec) ----------
+// Gemini reads the India import sticker (MRP, month of manufacture, month of import) from photos already taken: every
+// side except the front, combined into one picture per car (display copies, no location). Nothing is saved until B
+// checks it. The MRP goes on the car's first owned copy (the box that was photographed); +1 copies have no photo.
+let mrpPrep = null;
+async function combineMany(files, name) {
+  const bms = await Promise.all(files.map(f => createImageBitmap(f)));
+  const two = bms.length > 2, H = two ? 1000 : 1600, gap = 16;
+  const rows = two ? [bms.slice(0, 2), bms.slice(2, 4)] : [bms];
+  const widths = rows.map(r => r.reduce((a, b) => a + Math.round(b.width * H / b.height), 0) + gap * (r.length - 1));
+  const c = document.createElement('canvas'); c.width = Math.max(...widths); c.height = H * rows.length + gap * (rows.length - 1);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  rows.forEach((r, ri) => { let x = 0; for (const b of r) { const w = Math.round(b.width * H / b.height); g.drawImage(b, x, ri * (H + gap), w, H); x += w + gap; } });
+  bms.forEach(b => b.close?.());
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+  return new File([blob], name, { type: 'image/jpeg' });
+}
+async function mrpState() {
+  const [models, inventory, photos] = await Promise.all([store.list('models'), store.list('inventory'), store.list('photos')]);
+  const live = new Map(models.filter(m => !m.deleted_at).map(m => [m.model_id, m]));
+  const copies = inventory.filter(i => i.ownership_status === 'Owned' && !i.deleted_at && live.has(i.model_id));
+  const firstCopy = new Map(); for (const c of [...copies].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))) if (!firstCopy.has(c.model_id)) firstCopy.set(c.model_id, c);
+  const sides = new Map(); for (const p of photos) if (!p.deleted_at && STICKER_ROLES.includes(p.shot_role) && live.has(p.model_id)) (sides.get(p.model_id) || sides.set(p.model_id, []).get(p.model_id)).push(p);
+  return { live, copies, firstCopy, sides, photos, batch: await meta.get('mrpBatch', null), sugg: await meta.get('mrpSuggest', {}), asked: await meta.get('mrpAsked', {}) };
+}
+async function prepareMrpBatch(cars, st) {
+  const files = [], ids = [], photoIds = [];
+  for (const m of cars) {
+    if (files.length >= MRP_BATCH) break;
+    const ps = (st.sides.get(m.model_id) || []).sort((a, b) => STICKER_ROLES.indexOf(a.shot_role) - STICKER_ROLES.indexOf(b.shot_role)).slice(0, 4);
+    const fs = [];
+    for (const p of ps) { const b = await photoBlobFor(p); if (b) { fs.push(new File([b], `${p.photo_id}.jpg`, { type: 'image/jpeg' })); photoIds.push(p.photo_id); } }
+    if (!fs.length) continue;
+    files.push(fs.length === 1 ? new File([fs[0]], `car${files.length + 1}.jpg`, { type: 'image/jpeg' }) : await combineMany(fs, `car${files.length + 1}.jpg`));
+    ids.push(m.model_id);
+  }
+  return { ids, files, photoIds, prompt: buildMrpPrompt(ids.length) };
+}
+async function renderMrp(v) {
+  const st = await mrpState();
+  const ref = await refData();
+  const brandName = Object.fromEntries(ref.brands.map(b => [b.brand_id, b.name]));
+  v.append(h('a', { href: '#/dash', class: 'back' }, '← Dashboard'), h('h2', {}, '🏷 MRP (retail reference)'));
+  // Totals: collection and per storage box, with coverage
+  const mt = mrpTotals(st.copies);
+  const byBox = new Map(); st.copies.forEach(c => { const k = c.storage_location || ''; (byBox.get(k) || byBox.set(k, []).get(k)).push(c); });
+  const boxRows = [...byBox.entries()].filter(([k]) => k).sort((a, b) => (parseInt(a[0].replace(/\D/g, ''), 10) || 0) - (parseInt(b[0].replace(/\D/g, ''), 10) || 0));
+  v.append(h('div', { class: 'card mrptotal' },
+    h('div', { class: 'big' }, mt.known ? rupees(mt.sum) : '—'),
+    h('div', {}, `MRP known for ${mt.known} of ${plural(mt.total, 'car', 'cars')}`),
+    h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'The price printed on the India import sticker. It is not what you paid and not what a car is worth today. Cars without a sticker are left out, never counted as ₹0.'),
+    boxRows.length ? h('div', { class: 'checklist', style: 'margin-top:10px' }, boxRows.map(([k, cs]) => { const t = mrpTotals(cs); return h('div', { class: 'checkrow mrpbox' }, h('span', {}, k), h('b', {}, t.known ? rupees(t.sum) : '—'), h('span', { class: 'muted small' }, `${t.known} of ${cs.length}`)); })) : null));
+
+  const card = h('div', { class: 'card aicard mrpround' }, h('h3', {}, 'Read the stickers with Gemini'));
+  v.append(card);
+  const waiting = Object.keys(st.sugg).filter(id => st.live.has(id));
+  if (waiting.length) {
+    // Check page: one row per car, Gemini's reading pre-filled, saved only on Save
+    const rows = waiting.map(id => {
+      const m = st.live.get(id), sg = st.sugg[id];
+      const img = h('img', { class: 'havethumb', alt: '' });
+      const ph = (st.sides.get(id) || [])[0]; if (ph) photoUrl(ph, 'thumb').then(u => { if (u) img.src = u; });
+      const tick = h('input', { type: 'checkbox', checked: sg.mrp != null, 'aria-label': `Use the MRP for ${m.display_name || 'this car'}` });
+      const amt = h('input', { inputmode: 'decimal', class: 'mrpamt', value: sg.mrp ?? '', placeholder: 'No sticker read', 'aria-label': 'MRP', oninput: () => { tick.checked = !!amt.value.trim(); } });
+      const el = h('div', { class: 'mrprow' }, img, h('div', { class: 'mrptx' }, h('b', {}, m.display_name || m.product_code || 'Car with no name yet'), h('span', { class: 'muted small' }, [brandName[m.brand_id], st.firstCopy.get(id)?.storage_location, sg.mfg ? `made ${sg.mfg}` : '', sg.imp ? `imported ${sg.imp}` : ''].filter(Boolean).join(' · '))),
+        h('label', { class: 'mrpuse' }, tick, ' ₹', amt));
+      return { id, m, sg, tick, amt, el };
+    });
+    const save = h('button', { type: 'button', class: 'wide mrpsave', onclick: async () => {
+      let n = 0; const rest = { ...(await meta.get('mrpSuggest', {})) };
+      for (const r of rows) {
+        const c = st.firstCopy.get(r.id);
+        if (r.tick.checked && c) {
+          const val = normaliseMrp(r.amt.value);
+          if (val == null) { toast(`"${r.amt.value}" is not an amount like 799 — that car was skipped`, 4000, 'warn'); continue; }
+          await store.update('inventory', c.inventory_id, { mrp_reference_amount: String(val), mrp_reference_currency: 'INR', mfg_month_text: r.sg.mfg || c.mfg_month_text || '', import_month_text: r.sg.imp || c.import_month_text || '' });
+          await store.logChange('inventory', c.inventory_id, 'mrp_reference_amount', c.mrp_reference_amount || '', String(val), val === r.sg.mrp ? 'MRP from Gemini, checked by B' : 'MRP from Gemini, edited by B');
+          const log = await store.get('ai_log', r.sg.logId);
+          if (log) { let cv = {}; try { cv = JSON.parse(log.confirmed_values || '{}'); } catch { cv = {}; } cv[r.id] = { mrp: val, edited: val !== r.sg.mrp }; await store.update('ai_log', log.ai_log_id, { confirmed_values: JSON.stringify(cv) }); }
+          n++;
+        }
+        delete rest[r.id];
+      }
+      await meta.set('mrpSuggest', rest);
+      toast(n ? `MRP saved for ${plural(n, 'car', 'cars')} ✓` : 'Nothing saved', 2500); autoSyncSoon(); route();
+    } }, 'Save ticked MRPs');
+    card.append(h('p', { class: 'muted small' }, 'Compare each amount with the sticker (tap a car on its page to see the photos). Fix or untick anything unsure. Unticked cars are not saved and are not asked again unless you choose "Ask again".'),
+      ...rows.map(r => r.el), save,
+      h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: async () => { await meta.set('mrpSuggest', {}); route(); } }, 'Discard all'));
+    return;
+  }
+  if (st.batch) {
+    const ta = h('textarea', { placeholder: 'Paste Gemini\'s whole reply here', 'aria-label': 'MRP answer' });
+    const use = async () => {
+      const got = parseMrpAnswer(ta.value, st.batch.ids.length);
+      if (!got.size) { toast('No rows found. They look like: | 1 | 799 | 04/2026 | 05/2026 |', 4500, 'warn'); return; }
+      const next = { ...(await meta.get('mrpSuggest', {})) }, asked = { ...(await meta.get('mrpAsked', {})) };
+      st.batch.ids.forEach((id, i) => { asked[id] = store.nowIso(); const g = got.get(i + 1); if (g) next[id] = { ...g, logId: st.batch.logId }; });
+      await meta.set('mrpSuggest', next); await meta.set('mrpAsked', asked); await meta.set('mrpBatch', null);
+      await store.update('ai_log', st.batch.logId, { ai_response_raw: ta.value.slice(0, 5000), suggested_values: JSON.stringify([...got].map(([n, g]) => ({ model_id: st.batch.ids[n - 1], ...g }))), processed_at: store.nowIso() });
+      const read = [...got.values()].filter(g => g.mrp != null).length;
+      toast(`MRP read for ${read} of ${plural(st.batch.ids.length, 'car', 'cars')}: check them`, 3500); route(); autoSyncSoon();
+    };
+    card.append(h('p', { class: 'muted' }, `Paste Gemini's reply for ${plural(st.batch.ids.length, 'car', 'cars')} here.`), ta,
+      h('div', { class: 'row', style: 'margin-top:8px' },
+        h('button', { type: 'button', onclick: async () => { try { ta.value = await navigator.clipboard.readText(); } catch { toast('Long-press the box above and choose Paste', 3500, 'warn'); return; } if (ta.value.trim()) use(); else toast('Nothing copied yet', 2500, 'warn'); } }, 'Paste & use'),
+        h('button', { type: 'button', class: 'quiet mrpuseans', onclick: use }, 'Use this answer')),
+      h('div', { class: 'row', style: 'margin-top:8px' },
+        h('button', { type: 'button', class: 'ghost small', onclick: async () => { toast(await copyText(st.batch.prompt) ? 'Instructions copied ✓' : 'Could not copy', 2500); } }, 'Copy the instructions again'),
+        h('button', { type: 'button', class: 'ghost small', onclick: async () => { await meta.set('mrpBatch', null); route(); } }, 'Cancel')));
+    return;
+  }
+  const need = [...st.live.values()].filter(m => st.firstCopy.has(m.model_id) && normaliseMrp(st.firstCopy.get(m.model_id).mrp_reference_amount) == null && !st.asked[m.model_id] && st.sides.has(m.model_id))
+    .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+  const askedNone = [...st.live.values()].filter(m => st.asked[m.model_id] && st.firstCopy.has(m.model_id) && normaliseMrp(st.firstCopy.get(m.model_id).mrp_reference_amount) == null);
+  if (mrpPrep) {
+    const canFiles = !!(navigator.canShare && navigator.canShare({ files: mrpPrep.files }));
+    card.append(h('p', { class: 'muted' }, `${plural(mrpPrep.ids.length, 'car', 'cars')} ready: one picture per car of its back, bottom and sides (copies without location data).`),
+      h('button', { type: 'button', class: 'wide mrpshare', onclick: async () => {
+        const copied = await copyText(mrpPrep.prompt);
+        try { if (canFiles) await navigator.share({ files: mrpPrep.files, text: mrpPrep.prompt, title: 'MRP stickers' }); else throw new Error('no-file-share'); }
+        catch (e) {
+          if (e.name === 'AbortError') { toast('Share cancelled'); return; }
+          toast(copied ? 'This phone can\'t share photos from here. Instructions copied; download the pictures below.' : 'Sharing isn\'t available here.', 5000, 'warn');
+          card.append(h('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' }, mrpPrep.files.map(f => h('a', { class: 'btn quiet small', href: URL.createObjectURL(f), download: f.name }, f.name))));
+          return;
+        }
+        const log = await store.create('ai_log', { ai_tool: 'gemini_or_claude_app (copy-paste)', prompt_version: MRP_PROMPT_VERSION, input_photo_ids: JSON.stringify(mrpPrep.photoIds), processed_at: store.nowIso() });
+        await meta.set('mrpBatch', { logId: log.ai_log_id, ids: mrpPrep.ids, prompt: mrpPrep.prompt });
+        mrpPrep = null; toast(copied ? 'Shared ✓ If the instructions are missing in Gemini, paste them (already copied).' : 'Shared', 4000); route();
+      } }, canFiles ? 'Share to Gemini or Claude' : 'Copy instructions and get the pictures'),
+      h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: () => { mrpPrep = null; route(); } }, 'Cancel'));
+    return;
+  }
+  card.append(h('p', { class: 'muted small' }, need.length
+    ? `${plural(need.length, 'car has', 'cars have')} side photos and no MRP yet. Gemini looks for the import sticker on the back, bottom and sides; you check every amount before it is saved.`
+    : 'No cars waiting: every car with side photos has an MRP or was already asked.'),
+    need.length ? h('button', { type: 'button', class: 'wide mrpgo', onclick: async (e) => {
+      e.currentTarget.disabled = true; e.currentTarget.textContent = 'Preparing pictures…';
+      mrpPrep = await prepareMrpBatch(need, st);
+      if (!mrpPrep.ids.length) { mrpPrep = null; toast('No photos found on this phone or in Drive for these cars', 3500, 'warn'); }
+      route();
+    } }, `Prepare the next ${Math.min(MRP_BATCH, need.length)} cars`) : null,
+    askedNone.length ? h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: async () => { const a = { ...(await meta.get('mrpAsked', {})) }; for (const m of askedNone) delete a[m.model_id]; await meta.set('mrpAsked', a); toast(`${plural(askedNone.length, 'car', 'cars')} can be asked again`); route(); } }, `Ask again for ${plural(askedNone.length, 'car', 'cars')} with no MRP read`) : null,
+    h('p', { class: 'muted small', style: 'margin:10px 0 0' }, 'Tip when shooting: keep the sticker sharp and free of glare. If you take a Code close-up, keep the sticker inside its frame too.'));
+}
+
 async function renderDash(v) {
   const [models, inventory, photos, ref, ids] = await Promise.all([store.listRecords('models'), store.list('inventory'), store.list('photos'), refData(), store.list('product_identifiers')]);
   const brandName = Object.fromEntries(ref.brands.map(b => [b.brand_id, b.name]));
@@ -916,6 +1065,11 @@ async function renderDash(v) {
     h('div', { class: 'row', style: 'gap:8px;justify-content:flex-start;flex-wrap:wrap;margin-top:10px' }, h('a', { href: '#/order', class: 'btnlink small' }, '📦 Split an order\'s shipping')),
     h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'Add a purchase: tap "🛍 Just bought?" when you photograph a new car. Sold, gifts, refunds and repairs: on the car page, under each copy. Unknown prices are left out, never counted as ₹0.')));
 
+  // MRP (retail reference) and the MRP round (s1-0.84.0)
+  { const mt = mrpTotals(copies);
+    v.querySelector('details.dsec[data-sec="money"]')?.append(h('a', { href: '#/mrp', class: 'card navlink mrplink' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, '🏷'),
+      h('span', { class: 'wl-tx' }, h('b', {}, mt.known ? `MRP (retail): ${rupees(mt.sum)}` : 'MRP (retail)'), h('span', { class: 'muted small' }, mt.known ? `known for ${mt.known} of ${plural(mt.total, 'car', 'cars')} · not what you paid, not market value` : 'Read the India import stickers with Gemini')),
+      h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))); }
   // By brand, by scale
   sec('dist', 'By brand and scale', h('div', { class: 'card' }, h('div', { class: 'row', style: 'align-items:baseline' }, h('h3', {}, 'By brand'), h('a', { href: '#/brands', class: 'small' }, 'Manage brands ›')),
     barList(topN(tally(copies, i => brandName[byId.get(i.model_id).brand_id] || 'Brand not set'), 8), { onTap: (k) => { if (k !== '__other') goGarage('all', k); } })),
@@ -1619,6 +1773,10 @@ async function renderGarage(v) {
       boxHead.append(h('div', { class: 'card boxcard' },
         h('div', { class: 'row' }, h('h2', {}, icon('box'), `${label}${rec?.box_size ? ' · ' + rec.box_size : ''}`), h('button', { type: 'button', class: 'quiet small', onclick: () => { garageSearch = ''; route(); } }, 'Close')),
         h('div', { class: 'muted' }, inBox.length ? `${plural(inBox.length, 'car', 'cars')} inside${byBrand ? ' · ' + byBrand : ''}` : 'Empty so far.'),
+        // What this box holds in money (s1-0.84.0): price paid and MRP, each with coverage; unknown is never ₹0
+        inBox.length ? (() => { const pd = paidTotals(inBox), mr = mrpTotals(inBox);
+          return h('div', { class: 'small boxmoney' }, h('b', {}, `Paid ${pd.known ? rupees(pd.sum) : '—'}`), h('span', { class: 'muted' }, ` (${pd.known} of ${inBox.length} known)`),
+            ' · ', h('b', {}, `MRP ${mr.known ? rupees(mr.sum) : '—'}`), h('span', { class: 'muted' }, ` (${mr.known} of ${inBox.length})`)); })() : null,
         ...(inBox.length ? (() => { const j = boxJourneyFrom(jdata, label, rec); return [journeyTrack(j), journeyNext(j, label)]; })() : []),
         h('button', { type: 'button', class: 'wide', style: 'margin-top:10px', onclick: () => fillBox(label) }, icon('camera'), `Fill ${label}`),
         h('button', { type: 'button', class: 'ghost wide', style: 'margin-top:6px', onclick: () => importBox(label) }, `📥 Import photos into ${label}`),
@@ -3773,6 +3931,9 @@ async function renderItem(v, modelId) {
     add('Price paid (₹) — leave empty if unknown', h('input', { inputmode: 'decimal', value: cf.purchase_price, placeholder: 'Unknown', oninput: e => { cf.purchase_price = e.target.value; cc.dirty = true; } }));
     add('Date bought — leave empty if unknown', h('input', { type: 'date', value: cf.purchase_date, oninput: e => { cf.purchase_date = e.target.value; cc.dirty = true; } }));
     add('Bought from', h('input', { value: cf.purchase_source, oninput: e => { cf.purchase_source = e.target.value; cc.dirty = true; } }));
+    // MRP on the India import sticker (s1-0.84.0): a retail reference, kept apart from the price paid
+    cf.mrp_reference_amount = c.mrp_reference_amount || '';
+    add('MRP on the sticker (₹) — retail reference, not what you paid', h('input', { inputmode: 'decimal', class: 'mrpin', value: cf.mrp_reference_amount, placeholder: 'No sticker / unknown', oninput: e => { cf.mrp_reference_amount = e.target.value; cc.dirty = true; } }));
     // quiet = saving on the way out: an invalid price is left unchanged, everything else is kept.
     cc.save = async (quiet) => {
       let price = String(cf.purchase_price || '').replace(/[^\d.]/g, '');
@@ -3781,7 +3942,10 @@ async function renderItem(v, modelId) {
         if (!quiet) return false;
         price = c.purchase_price || '';
       }
-      await store.update('inventory', c.inventory_id, { ...cf, purchase_price: price, purchase_date_precision: cf.purchase_date ? 'day' : 'unknown', acquisition_type: price ? 'Purchase' : c.acquisition_type });
+      let mrp = String(cf.mrp_reference_amount || '').trim();
+      if (mrp) { const n = normaliseMrp(mrp); if (n == null) { toast('MRP must be an amount like 799 (or empty) — MRP not saved', 3500, 'warn'); if (!quiet) return false; mrp = c.mrp_reference_amount || ''; } else mrp = String(n); }
+      if (mrp !== String(c.mrp_reference_amount || '')) await store.logChange('inventory', c.inventory_id, 'mrp_reference_amount', c.mrp_reference_amount || '', mrp, 'MRP edited in app');
+      await store.update('inventory', c.inventory_id, { ...cf, purchase_price: price, mrp_reference_amount: mrp, mrp_reference_currency: mrp ? 'INR' : '', purchase_date_precision: cf.purchase_date ? 'day' : 'unknown', acquisition_type: price ? 'Purchase' : c.acquisition_type });
       cc.dirty = false;
       return true;
     };
