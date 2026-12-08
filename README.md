@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.79.0
+## Status: Stage 1 (quick-capture slice), version s1-0.80.0
+
+**s1-0.80.0 (8 Dec 2026): Photo run bottom bar (audit 7 Dec, P1 #1).** The next photo button (Box front, Barcode close-up, Box art, or the remembered extra photo such as "Back of car 2"), its Skip and Save this car now sit in a bar pinned just above the bottom menu, so they are always on screen. The app no longer scrolls the page during a run; only a question that stops the run (brand for this car, "you may already own this") is brought into view, and only when it is off screen. The "saving car N" line no longer shows while the brand is still being asked. New test tests/e2e_runbar.py (400 x 860 and 360 x 640). Not phone-tested.
 
 **s1-0.79.0 (7 Dec 2026): car wording.** A catalogued car is now "car" everywhere (counts, pending-sync pill, timing, Name tab, Gemini round buttons, Discard and Undo labels). "Box" now means only a storage box. Packaging terms such as "Sealed box" and "Box front" are unchanged.
 

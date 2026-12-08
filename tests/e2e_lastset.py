@@ -70,8 +70,9 @@ def main():
         vis = page.evaluate("(() => { const b = document.querySelector('.seqshot') || document.querySelector('button.runshot'); if (!b) return null; const r = b.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), innerHeight]; })()")
         page.screenshot(path=f'{T}/after-save.png')
         check(vis and vis[0] >= 0 and vis[1] <= vis[2], f'next button on screen without scrolling ({vis})')
-        order = page.evaluate("(() => { const b = document.querySelector('button.runshot'), lc = document.querySelector('.card.lastcar'), ex = document.querySelector('.card.extras'); return b && lc && ex ? [b.compareDocumentPosition(lc) & 4 ? 'button<lastcar' : 'lastcar<button', lc.compareDocumentPosition(ex) & 4 ? 'lastcar<extras' : 'extras<lastcar'] : null; })()")
-        check(order == ['button<lastcar', 'lastcar<extras'], f'order: next button, car just done, extra-photo buttons ({order})')
+        # s1-0.80.0: the next button lives in the bar pinned above the bottom menu; the car just done comes before the extras
+        order = page.evaluate("(() => { const b = document.querySelector('.runbar button.runshot'), lc = document.querySelector('.card.lastcar'), ex = document.querySelector('.card.extras'); return b && lc && ex ? ['button in bar', lc.compareDocumentPosition(ex) & 4 ? 'lastcar<extras' : 'extras<lastcar'] : null; })()")
+        check(order == ['button in bar', 'lastcar<extras'], f'order: next button in the bottom bar, car just done, extra-photo buttons ({order})')
         strip = page.locator('.card.lastcar .shot')
         check(page.is_visible('text=Car 1 · saved ✓') and strip.count() == 2, f'saved car shown as tiles ({strip.count()})')
         pick(page.locator('.card.extras').get_by_role('button', name='Back', exact=True)); page.wait_for_selector('text=Back added to car 1', timeout=15000); idle(); page.wait_for_timeout(300)

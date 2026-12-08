@@ -34,7 +34,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.79.0';
+export const APP_VERSION = 's1-0.80.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -2151,23 +2151,26 @@ async function renderRun(v) {
   if (seq.length && !cap.runDecision) v.append(h('div', { class: 'row seqrow' },
     h('span', { class: 'small', style: 'flex:1' }, '🔁 After the barcode: ', h('b', {}, seq.map(r => EXTRA_LABEL[r] || r).join(' → '))),
     h('button', { type: 'button', class: 'ghost small', onclick: () => { setRunSeq([]); if (runLast) { runLast.taken = []; runLast.seqFrom = 'teach'; } toast('Order cleared. Extra photos you take on a car become the new order; take none and there is no order.', 4500); route(); } }, 'Clear')));
+  // Fixed bottom bar (s1-0.80.0, audit 7 Dec P1 #1): the next photo button, Skip and Save sit just above the bottom
+  // menu, always in view, so the page never has to scroll to them during a run.
+  const bar = h('div', { class: 'savebar runbar' });
   if (seqPending.length) {
     const role = seqPending[0];
-    v.append(h('button', { class: 'wide runshot seqshot', onclick: async (e) => {
+    bar.append(h('button', { class: 'wide runshot seqshot', onclick: async (e) => {
       e.currentTarget.disabled = true; runFocusNext = true;
       try { const r = await addSidePhoto(runLast.id, role); if (r) { runLast.seqDone = [...(runLast.seqDone || []), role]; runLast.extras = (runLast.extras || 0) + 1; toast(`${EXTRA_LABEL[role]} added to ${runLast.label}`, 2000); } }
       catch (err) { toast(`Photo not added: ${err.message}`, 4000, 'bad'); }
       route();
     } }, icon('camera'), `${EXTRA_LABEL[role]} of ${runLast.label}`),
-      h('button', { type: 'button', class: 'wide ghost', style: 'margin-top:8px', onclick: () => { runLast.seqSkip = true; runFocusNext = true; route(); } }, `Skip ${seqPending.map(r => EXTRA_LABEL[r]).join(' and ')} for this car`));
+      h('button', { type: 'button', class: 'ghost skip', 'aria-label': `Skip ${seqPending.map(r => EXTRA_LABEL[r]).join(' and ')} for this car`, onclick: () => { runLast.seqSkip = true; runFocusNext = true; route(); } }, 'Skip'));
   }
   if (next && !cap.runDecision && !seqPending.length) {
     const lastStep = next === steps[steps.length - 1];
-    v.append(h('button', { class: 'wide runshot', onclick: async () => { runSetOpen = false; runFocusNext = true; if (await takeCapPhoto(next, (t) => { say.textContent = t; }, { deferDraft: lastStep })) await afterRunPhoto(); } }, icon('camera'), SHOT_ROLES[next].label));
-    if (next === 'box_art') v.append(h('button', { class: 'wide ghost', style: 'margin-top:8px', onclick: async () => { cap.artSkipped = true; await afterRunPhoto(); } }, 'Skip box art'));
+    bar.append(h('button', { class: 'wide runshot', onclick: async () => { runSetOpen = false; runFocusNext = true; if (await takeCapPhoto(next, (t) => { say.textContent = t; }, { deferDraft: lastStep })) await afterRunPhoto(); } }, icon('camera'), SHOT_ROLES[next].label));
+    if (next === 'box_art') bar.append(h('button', { class: 'ghost skip', 'aria-label': 'Skip box art', onclick: async () => { cap.artSkipped = true; await afterRunPhoto(); } }, 'Skip'));
   }
   // While a finished car is read and saved (s1-0.72.1), a line stands where the next button will appear.
-  if (!next && !cap.runDecision && Object.keys(cap.photos).length) v.append(h('div', { class: 'banner info savingcar' },
+  if (!next && !cap.runDecision && Object.keys(cap.photos).length && !((perCar && !cap.brandId) || (scalePer && !cap.scaleId))) bar.append(h('div', { class: 'banner info savingcar' },
     Object.values(cap.photos).some(p => !p.prep) ? `Reading the barcode and saving car ${cap.count + 1}…` : `Saving car ${cap.count + 1}…`));
   v.append(strip);
   // Layout (s1-0.72.0, B 29 Nov): the next button sits near the top; the car just done follows, then the photo tiles of
@@ -2234,7 +2237,7 @@ async function renderRun(v) {
   } else if (next) {
     // (the shoot button sits above the photo tiles, s1-0.64.0)
   } else {
-    v.append(runSaving ? h('button', { class: 'wide', disabled: true, 'aria-busy': 'true' }, 'Saving…') : Object.values(cap.photos).some(p => !p.prep) ? h('button', { class: 'wide', disabled: true, 'aria-busy': 'true' }, 'Reading the photo…') : h('button', { class: 'wide', onclick: () => afterRunPhoto() }, 'Save this car'));
+    bar.append(runSaving ? h('button', { class: 'wide', disabled: true, 'aria-busy': 'true' }, 'Saving…') : Object.values(cap.photos).some(p => !p.prep) ? h('button', { class: 'wide', disabled: true, 'aria-busy': 'true' }, 'Reading the photo…') : h('button', { class: 'wide', onclick: () => afterRunPhoto() }, 'Save this car'));
   }
   if (runLast) v.append(h('button', { class: 'wide quiet plusone', style: 'margin-top:10px', onclick: async () => {
     const { n, box } = await addCopy(runLast.id); runLast.copies = n; // same box as the car just saved
@@ -2245,6 +2248,7 @@ async function renderRun(v) {
     await store.archive('models', runLast.id); toast('Last car undone (archived)'); runLast = null; route(); autoSyncSoon();
   } }, `Undo last car (${runLast.label})`));
   v.append(h('p', { class: 'muted', style: 'margin-top:14px' }, h('a', { href: '#/name' }, 'Name the cars from this run →')));
+  if (bar.childElementCount) v.append(bar); // last on the page, so it stays pinned at the bottom of the screen
 
   focusRunAction(v);
 
@@ -2374,10 +2378,11 @@ async function addCopy(modelId, box) {
 let runFocusNext = false;
 function focusRunAction(v) {
   if (!runFocusNext) return; runFocusNext = false;
-  requestAnimationFrame(() => { const el = v.querySelector('.seqshot') || v.querySelector('button.runshot') || v.querySelector('.brandpick') || v.querySelector('.banner.warn');
-    // 'nearest': scroll only when the next control is off screen. 'center' moved the page after every photo, even
-    // when the button was already in view (B, 29 Nov: the page jumped away after the barcode photo).
-    el?.scrollIntoView({ block: 'nearest', behavior: motionOn() ? 'smooth' : 'auto' }); });
+  // s1-0.80.0: the photo buttons live in the fixed bottom bar, so they never need scrolling to. Only a question that
+  // stops the run (brand for this car, "you may already own this") is brought into view, and only if it is off screen.
+  requestAnimationFrame(() => { const el = v.querySelector('.brandpick') || v.querySelector('.banner.warn');
+    if (!el) return; const r = el.getBoundingClientRect(); if (r.top >= 0 && r.top < window.innerHeight * 0.6) return;
+    el.scrollIntoView({ block: 'nearest', behavior: motionOn() ? 'smooth' : 'auto' }); });
 }
 let runSaving = false; // a car is being saved: no second "Save" tap can start another save of the same car
 async function saveRunBox() {

@@ -1028,3 +1028,10 @@ body:has(.m-drive) .toast, body:has(.m-pack) .toast { top: calc(66px + 84px + en
 .rotdeg { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .rotsteps { justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .lookends span:last-child { text-align: right; }
+
+/* Photo run bottom bar (s1-0.80.0, audit 7 Dec P1 #1): next photo, Skip and Save pinned above the bottom menu */
+.runbar { flex-wrap: wrap; gap: 8px; }
+.runbar > button.runshot { flex: 1 1 60%; margin-top: 0; min-height: 56px; }
+.runbar > button.skip { flex: 0 0 auto; min-height: 56px; padding: 0 18px; }
+.runbar > button.wide:not(.runshot) { flex: 1 1 100%; }
+.runbar > .banner { flex: 1 1 100%; margin: 0; }
