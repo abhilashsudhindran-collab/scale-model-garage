@@ -39,7 +39,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.95.0';
+export const APP_VERSION = 's1-0.96.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -2621,6 +2621,12 @@ async function renderRun(v) {
     .sort((a, b) => (['box_front', 'box_rear'].indexOf(a.shot_role) + 1 || 9) - (['box_front', 'box_rear'].indexOf(b.shot_role) + 1 || 9) || String(a.captured_at || a.created_at || '').localeCompare(String(b.captured_at || b.created_at || ''))) : [];
   if (runLast && lastPhotos.length && Object.keys(cap.photos).length) v.append(h('p', { class: 'muted small lastline' }, `${runLast.label[0].toUpperCase()}${runLast.label.slice(1)} saved ✓ · ${plural(lastPhotos.length, 'photo', 'photos')}${sidePending ? ` · saving ${plural(sidePending, 'more photo', 'more photos')}…` : ''}`));
   if (runLast && lastPhotos.length && !Object.keys(cap.photos).length && !cap.runDecision) {
+    // What and where (cv-03 R13): brand · scale · box, and how full the box is. The name comes later (Gemini), so it is shown only if already known.
+    let lastWhat = '';
+    { const lm = await store.get('models', runLast.id); if (lm) { const bn = ref.brands.find(b => b.brand_id === lm.brand_id)?.name || lm.printed_brand_text || ''; const sc = ref.scales.find(x => x.scale_id === lm.scale_id)?.label || '';
+      const inv = (await store.list('inventory')).find(i => i.model_id === runLast.id && !i.deleted_at); const loc = inv?.storage_location || '';
+      const nIn = loc ? await boxCarCount(loc.replace(/^Box\s*/i, '')) : 0;
+      lastWhat = [lm.display_name, bn, sc, loc ? `${loc} (${plural(nIn, 'car', 'cars')})` : 'no storage box'].filter(Boolean).join(' · '); } }
     const strip = h('div', { class: 'shots lastset' });
     for (const p of lastPhotos) {
       const img = h('img', { alt: '' }); photoUrl(p).then(u => { if (u) img.src = u; });
@@ -2637,6 +2643,7 @@ async function renderRun(v) {
     }
     v.append(h('div', { class: 'card lastcar' },
       h('div', { class: 'small', style: 'font-weight:700' }, `${runLast.label[0].toUpperCase()}${runLast.label.slice(1)} · saved ✓`),
+      lastWhat ? h('div', { class: 'lastwhat' }, lastWhat) : null,
       h('div', { class: 'muted small', style: 'margin:var(--sp-4) 0 var(--sp-8)' }, 'Tap a photo to retake or remove it. Next car starts with its Box front.'), strip,
       sidePending ? h('div', { class: 'muted small sidesaving', style: 'margin-top:var(--sp-8)' }, `Saving ${plural(sidePending, 'photo', 'photos')}…`) : null));
   } else if (runLast && sidePending && !Object.keys(cap.photos).length && !cap.runDecision) {
