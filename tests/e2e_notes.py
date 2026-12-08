@@ -60,12 +60,12 @@ def main():
         page.locator('.carnote').get_by_role('button', name='Edit').click(); page.wait_for_timeout(700)
         check(stored(ids[1]) == ['History: Won Le Mans 1995 overall, first time out.', 'you'] and not page.is_visible('text=from Gemini, not checked'), "Edit: B's own note, no Gemini label")
         page.locator('.carnote').get_by_role('button', name='Hide').click(); page.wait_for_timeout(700)
-        check(stored(ids[1])[1] == 'hidden' and page.locator('.carnote').count() == 0 and page.is_visible('text=＋ Add a note'), 'Hide: note gone, ＋ Add a note offered')
+        check(stored(ids[1])[1] == 'hidden' and page.locator('.carnote').count() == 0 and page.is_visible('text=Add a note'), 'Hide: note gone, Add a note offered')
         # Car 3: Gemini gave no note → Add a note
         page.goto(base + f'#/item/{ids[2]}'); page.wait_for_selector('.addnote')
         answers.append("Casting: Mini GT's VeilSide Supra has a separate rear wing piece.")
         page.locator('.addnote').click(); page.wait_for_timeout(700)
-        check(stored(ids[2])[1] == 'you' and 'Casting' in page.inner_text('.carnote .cn-tag'), "＋ Add a note: B's own note, tagged Casting")
+        check(stored(ids[2])[1] == 'you' and 'Casting' in page.inner_text('.carnote .cn-tag'), "Add a note: B's own note, tagged Casting")
         # Colours from the same reply
         page.goto(base + '#/'); page.locator('.chip', has_text='By colour').click(); page.wait_for_timeout(700)
         check(page.is_visible('text=Gemini named the colour of 3 cars with no colour yet.'), 'colours from the same reply offered in By colour')

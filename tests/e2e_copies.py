@@ -1,4 +1,4 @@
-"""Developer test for s1-0.18.0: ＋1 copies (car page ＋ Add a copy, Photo run "Got another…? ＋1", Remove this copy).
+"""Developer test for s1-0.18.0: ＋1 copies (car page Add a copy, Photo run "Got another…? ＋1", Remove this copy).
 Fake Google; NOT a phone test.
 
 Run:  python3 tests/e2e_copies.py
@@ -29,11 +29,11 @@ def main():
         mid = page.evaluate("(async () => (await (await import('./js/store.js')).list('models'))[0].model_id)()")
         box0 = copies(mid)[0]
         page.goto(base + f'#/item/{mid}'); page.wait_for_selector('.copyhead')
-        check(page.inner_text('.copyhead h3') == '1 copy', 'car page shows "1 copy" with ＋ Add a copy')
-        page.get_by_role('button', name='＋ Add a copy').click(); page.wait_for_timeout(700)
-        check(page.inner_text('.copyhead h3') == '2 copies' and copies(mid) == [box0, box0], f'＋ Add a copy: 2 copies, new one in the same box ({copies(mid)})')
-        page.get_by_role('button', name='＋ Add a copy').click(); page.wait_for_timeout(700)
-        check(page.inner_text('.copyhead h3') == '3 copies', '＋ again: 3 copies (each a real record)')
+        check(page.inner_text('.copyhead h3') == '1 copy', 'car page shows "1 copy" with Add a copy')
+        page.get_by_role('button', name='Add a copy').click(); page.wait_for_timeout(700)
+        check(page.inner_text('.copyhead h3') == '2 copies' and copies(mid) == [box0, box0], f'Add a copy: 2 copies, new one in the same box ({copies(mid)})')
+        page.get_by_role('button', name='Add a copy').click(); page.wait_for_timeout(700)
+        check(page.inner_text('.copyhead h3') == '3 copies', 'again: 3 copies (each a real record)')
         log = page.evaluate("(async () => (await (await import('./js/store.js')).list('change_log')).filter(r => r.reason === '＋1 copy').length)()")
         check(log == 2, 'each ＋1 is logged in the change history')
         page.locator('details.copy').last.locator('summary').click(); page.wait_for_timeout(200)

@@ -86,7 +86,7 @@ def main():
 
         # Paste the answer back
         ev(f"window.__clip = {json.dumps(ANSWER)}")
-        page.get_by_role('button', name='📋 Paste & use').click(); page.wait_for_selector('.namelist')
+        page.get_by_role('button', name='Paste & use').click(); page.wait_for_selector('.namelist')
         check(page.locator('.nl-row').count() == 3, 'Paste & use: all 3 suggestions shown on one page')
         page.get_by_role('button', name='One at a time').click(); page.wait_for_selector('text=Suggested by AI')
         check(page.input_value('input[aria-label=Name]') == 'Nissan Skyline GT-R R34' and page.input_value('input[aria-label="Product code"]') == 'MGT00341-L', 'box 1: name and code pre-filled as a suggestion')

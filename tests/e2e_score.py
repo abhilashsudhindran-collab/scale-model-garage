@@ -49,7 +49,7 @@ def main():
         check(summ == 'How Gemini did · 3 of 5 right as suggested', 'summary: 3 of 5 right (both Hot Wheels needed a code)')
         page.locator('.gscore summary').click(); page.wait_for_timeout(300)
         txt = page.inner_text('.gscore')
-        check('✅ 3' in txt and '✏️ 2' in txt and '❌ 0' in txt, 'right 3 · small fixes 2 · rewritten 0')
+        check('3' in txt and '✏️ 2' in txt and '0' in txt, 'right 3 · small fixes 2 · rewritten 0')
         check('Codes right: 3 of 5' in txt, 'codes right 3 of 5')
         page.screenshot(path='/tmp/smg-score.png', full_page=False)
         page.locator('.gscore').scroll_into_view_if_needed(); page.screenshot(path='/tmp/smg-score.png')

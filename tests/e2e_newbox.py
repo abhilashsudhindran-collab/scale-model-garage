@@ -1,5 +1,5 @@
 """Developer test for the 7 Dec storage-shelf decisions (B): empty boxes stay visible with an "Empty" label and a count
-("· N empty" in the overview); "New box" offers "Fill Box N" for each empty box, plus "＋ New Box M" for the next number;
+("· N empty" in the overview); "New box" offers "Fill Box N" for each empty box, plus "New Box M" for the next number;
 filling a box opens it the same way as tapping it. Fake data; NOT a phone test.
 
 Run:  python3 tests/e2e_newbox.py

@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.93.0
+## Status: Stage 1 (quick-capture slice), version s1-0.94.0
+
+**s1-0.94.0 (8 Dec 2026): line icons instead of emoji on buttons, headings and list rows (cv-03 §2, B: "Yes, SVG only").** About 75 emoji and symbol icons (✨ 📦 📋 📥 🏷 🔍 🛍 ＋ ▦ 🔑 ✅ ❌ 🟡 ⚠ and others) on buttons, headings, banners and list rows are now one set of inline line icons drawn in the app (no files, no fonts, no cost), so they look the same on every phone and take the accent and text colours. **Left as text on purpose:** ticks, arrows and chevrons used as punctuation (✓ → ← › ↗ ↻), "＋1", stars in photo captions, and symbols inside toasts and other plain-text messages, which cannot hold a drawing; these are listed for a later pass. Tests that found buttons by their emoji now find them by their words. Not phone-tested.
 
 **s1-0.93.0 (8 Dec 2026): today's summary on the Photo run (cv-03 R14).** The top of the Photo run shows one line once you have added cars today: "12 cars added today · 3 boxes · see what's next ›". Tapping it opens the Dashboard, where the To do list is. Counts come from this phone's own records (copies created today, not removed). It does not say how many cars "need checking": that number would depend on a rule not agreed yet. Not phone-tested.
 

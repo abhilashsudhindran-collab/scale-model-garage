@@ -67,7 +67,7 @@ def main():
         helper.locator('.shelfhome .boxtile.newbox').click(); helper.wait_for_selector('.boxcard')
         newbox = helper.inner_text('.boxcard').split('\n')[0]
         boxn = ''.join(ch for ch in helper.locator('.boxcard').inner_text() if ch.isdigit())[:2]
-        helper.locator('.boxcard button', has_text='📥 Import photos into Box').click(); helper.wait_for_selector('text=📥 Import from gallery')
+        helper.locator('.boxcard button', has_text='Import photos into Box').click(); helper.wait_for_selector('text=Import from gallery')
         helper.select_option('select[aria-label="Brand for imported cars"]', label='Mini GT'); helper.wait_for_timeout(300)
         helper.locator('.chip', has_text='1:64').first.click(); helper.wait_for_timeout(200)
         with helper.expect_file_chooser() as fc: helper.get_by_role('button', name='Pick photos from the gallery').click()

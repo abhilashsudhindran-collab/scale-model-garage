@@ -49,7 +49,7 @@ def main():
           const ps = await st.list('photos'); return log.input_photo_ids.split(',').map(i => (ps.find(p => p.photo_id === i) || {}).shot_role); })()""")
         check(roles[:2] == ['box_front', 'label'] and roles[3] == 'box_rear', 'AI_LOG records the close-up as box 1 second photo (%s)' % roles)
         page.evaluate(f'window.__clip = {json.dumps(ANS)}')
-        page.get_by_role('button', name='📋 Paste & use').click(); page.wait_for_selector('.namelist')
+        page.get_by_role('button', name='Paste & use').click(); page.wait_for_selector('.namelist')
         r1, r2 = page.locator('.nl-row').nth(0), page.locator('.nl-row').nth(1)
         check(r1.locator('input[aria-label="Product code"]').input_value() == 'JKY27', 'code pre-filled without the suffix')
         check('copied from the card as JKY27-4B10' in r1.inner_text(), 'shown as copied from the card')

@@ -37,7 +37,7 @@ def main():
         check(page.locator('.cotd').count() == 0, '× hides it until tomorrow (still hidden after reopening)')
         # showroom
         page.goto(base + '#/box/1'); page.wait_for_selector('.boxcard')
-        page.locator('text=▶ Showroom').click(); page.wait_for_selector('.showroom')
+        page.locator('text=Showroom').click(); page.wait_for_selector('.showroom')
         n = page.locator('.sr-ticks i').count()
         check(n >= 2, f'showroom opens with one tick per car ({n})')
         # s1-0.87.0: the screen-change animation must not leave a transform on the page, or the full-screen Showroom

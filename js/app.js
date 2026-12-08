@@ -39,7 +39,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.93.0';
+export const APP_VERSION = 's1-0.94.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -50,6 +50,34 @@ const ICON = {
   flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
   box: '<path d="M3.5 7.5 12 3.5l8.5 4v9L12 20.5l-8.5-4z"/><path d="M3.5 7.5 12 11.5l8.5-4M12 11.5v9"/>',
   car: '<path d="M3 15.5V12l2.2-4.5h13.6L21 12v3.5"/><path d="M3 15.5h18M6.5 18.5a1.5 1.5 0 1 0 0-.01M17.5 18.5a1.5 1.5 0 1 0 0-.01M5.5 11.5h13"/>',
+  star: '<path d="m12 3.8 2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z"/>',
+  cart: '<path d="M3.5 5h2.5l2 10h9.5l2-7.5H7"/><circle cx="9.5" cy="19" r="1.2"/><circle cx="16.5" cy="19" r="1.2"/>',
+  receipt: '<path d="M6 3.5h12V21l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  play: '<path d="M8 5.5v13l11-6.5z"/>',
+  building: '<path d="M4 20h16M6 20V9l6-4 6 4v11M10 20v-5h4v5"/>',
+  film: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 5v14M16 5v14M4 9.5h4M4 14.5h4M16 9.5h4M16 14.5h4"/>',
+  puzzle: '<path d="M9 4.5h3.5v2a1.8 1.8 0 1 0 3.5 0v-2H19V9h-2a1.8 1.8 0 1 0 0 3.5h2V19H4.5V12.5h2a1.8 1.8 0 1 0 0-3.5h-2V4.5z"/>',
+  sliders: '<path d="M5 7h14M5 12h14M5 17h14"/><circle cx="9" cy="7" r="2" fill="var(--surface)"/><circle cx="15" cy="12" r="2" fill="var(--surface)"/><circle cx="8" cy="17" r="2" fill="var(--surface)"/>',
+  sparkle: '<path d="M12 3.5 13.8 9 19.5 10.8 13.8 12.6 12 18.5 10.2 12.6 4.5 10.8 10.2 9z"/><path d="M18.5 3.5v3M17 5h3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  clipboard: '<rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V3.5h6V5M9.5 11h5M9.5 15h5"/>',
+  download: '<path d="M12 4v10M8 10.5l4 4 4-4M5 19h14"/>',
+  tag: '<path d="M3.5 12.5 12 4h7.5v7.5L11 20z"/><circle cx="15.5" cy="8.5" r="1"/>',
+  search: '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',
+  grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/>',
+  key: '<circle cx="8" cy="15" r="3.5"/><path d="M10.5 12.5 19 4M16 7l2.5 2.5"/>',
+  bag: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
+  checkcircle: '<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.3 2.4 2.4 4.6-5"/>',
+  gem: '<path d="M6 4h12l3 5-9 11L3 9z"/><path d="M3 9h18M9 4l3 5 3-5M12 9v11"/>',
+  image: '<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.4"/><path d="m5 17 5-4.5 3.5 3 2.5-2L20 16"/>',
+  bolt: '<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>',
+  xcircle: '<circle cx="12" cy="12" r="8.5"/><path d="m9 9 6 6M15 9l-6 6"/>',
+  lock: '<rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
+  refresh: '<path d="M19 8a7.5 7.5 0 0 0-13-1.5L4.5 8M5 16a7.5 7.5 0 0 0 13 1.5L19.5 16M4.5 4v4h4M19.5 20v-4h-4"/>',
+  dot: '<circle cx="12" cy="12" r="4"/>',
+  print: '<path d="M7 9V4h10v5M7 17H5v-6h14v6h-2M7 14h10v6H7z"/>',
+  ruler: '<path d="M4 17 17 4l3 3L7 20z"/><path d="m8 13 2 2M11 10l2 2M14 7l2 2"/>',
+  alert: '<path d="M12 4 21 19H3z"/><path d="M12 10v4M12 16.5v.5"/>',
 };
 function icon(name) { const sp = document.createElement('span'); sp.className = 'ico-in'; sp.innerHTML = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`; return sp; }
 // Accent colour (DV-0.1): forest green, cobalt blue or burnt orange on a warm neutral base; B picks in Settings.
@@ -178,7 +206,7 @@ function brandOptions(all, selected, placeholder) {
   return [h('option', { value: '' }, placeholder),
     ...all.map(b => h('option', { value: b.brand_id, selected: b.brand_id === selected ? true : undefined }, b.name + (b.record_status === 'needs_review' ? ' (needs review)' : ''))),
     more.length ? h('optgroup', { label: 'More brands' }, more.map(n => h('option', { value: 'known:' + n }, n))) : null,
-    h('option', { value: '__new' }, '＋ Type a new brand…')].filter(Boolean);
+    h('option', { value: '__new' }, icon('plus'), 'Type a new brand…')].filter(Boolean);
 }
 // Turns a picked value into a brand_id, creating the brand when needed. A new brand is trusted at once (B's choice);
 // a name that looks like one already stored asks "Did you mean …?" first, so one brand never gets two records.
@@ -449,9 +477,9 @@ async function setPacked(label, on) {
 }
 function packButton(label, rec) {
   return rec?.box_packed_at
-    ? h('div', { class: 'row packedrow', style: 'align-items:center;margin-top:var(--sp-8)' }, h('span', { style: 'flex:1' }, '✅ ', h('b', {}, 'Packed'), ` · ${packedDate(rec)}`),
+    ? h('div', { class: 'row packedrow', style: 'align-items:center;margin-top:var(--sp-8)' }, h('span', { style: 'flex:1' }, icon('checkcircle'), '', h('b', {}, 'Packed'), ` · ${packedDate(rec)}`),
         h('button', { type: 'button', class: 'ghost small', onclick: async () => { await setPacked(label, false); route(); } }, 'Open again'))
-    : h('button', { type: 'button', class: 'quiet wide', style: 'margin-top:var(--sp-8)', onclick: async () => { await setPacked(label, true); route(); } }, '📦 Mark as packed');
+    : h('button', { type: 'button', class: 'quiet wide', style: 'margin-top:var(--sp-8)', onclick: async () => { await setPacked(label, true); route(); } }, icon('box'), 'Mark as packed');
 }
 // A storage box drawn like the real see-through box (B's sketch, 24 Nov): count big inside; size, number and name below.
 // Style 3 "Colour + peek" (s1-0.62.0): coloured lid with the box number (and size), cars inside as dots in their
@@ -506,7 +534,7 @@ function newBoxChooser(empties, nextLabel, onFill, onNew) {
     h('div', { class: 'small muted' }, 'Fill an empty box, or start the next one:'),
     h('div', { class: 'chips scroll', style: 'margin-top:var(--sp-8)' },
       empties.map(label => h('button', { type: 'button', class: 'chip', onclick: () => onFill(label) }, `Fill ${label}`)),
-      h('button', { type: 'button', class: 'chip on', onclick: onNew }, `＋ New ${nextLabel}`)));
+      h('button', { type: 'button', class: 'chip on', onclick: onNew }, icon('plus'), `New ${nextLabel}`)));
 }
 // Start (or continue) a photo run straight into this box.
 // The box decides the brand (B, 24 Nov): a brand box presets the brand; a mixed box asks per car.
@@ -569,7 +597,7 @@ function shelfEl(boxes, names, onTap, { selected = '', scroll = false, onNew = n
       boxLook(k, colours.get(k) || [], r.box_size || '', { packed: !!r.box_packed_at }), sel ? h('span', { class: 'selck', 'aria-hidden': 'true' }, '✓') : null,
       /^box\s*\d+$/i.test(k.trim()) ? null : h('span', { class: 'bxname' }, k),
       h('span', { class: 'bxl' }, n ? plural(n, 'car', 'cars') : 'Empty'),
-      r.box_packed_at ? h('span', { class: 'packedmark', title: `Packed ${packedDate(r)}` }, '📦 Packed') : null,
+      r.box_packed_at ? h('span', { class: 'packedmark', title: `Packed ${packedDate(r)}` }, icon('box'), 'Packed') : null,
       (() => { const t = r.box_name || [r.box_brand === 'mixed' ? 'Mixed' : brandNameCache[r.box_brand], r.box_scale === 'mixed' ? '' : scaleLabelCache[r.box_scale]].filter(Boolean).join(' · '); return t ? h('i', {}, t) : null; })());
   }), onNew ? h('button', { type: 'button', class: 'boxtile newbox', onclick: onNew, 'aria-label': 'Add a new storage box' }, boxLook('', [], '', { plus: true }), h('span', { class: 'bxl' }, 'New box')) : null);
 }
@@ -619,7 +647,7 @@ function journeyTrack(j, { mini = false } = {}) {
     ...j.steps.map(s => h('li', { class: s.done ? 'done' : s === j.next ? 'next' : '' }, h('i', { 'aria-hidden': 'true' }, s.done ? '✓' : ''), mini ? null : h('span', {}, s.label))));
 }
 function journeyNext(j, label) {
-  if (!j.next) return h('div', { class: 'jnext alldone' }, '🏁 This box is done: photographed, named, labelled and packed.');
+  if (!j.next) return h('div', { class: 'jnext alldone' }, icon('flag'), 'This box is done: photographed, named, labelled and packed.');
   const id = encodeURIComponent(label.replace(/^Box\s*/i, ''));
   const go = { photos: () => importBox(label), names: () => { location.hash = '#/name'; }, gaps: () => { location.hash = '#/dash'; },
     label: () => { location.hash = `#/boxsheet/${id}`; }, packed: async () => { await setPacked(label, true); route(); } }[j.next.key];
@@ -727,7 +755,7 @@ async function heroShelf(copies, byId, goGarage, animate) {
       boxLook(k, cols, rec?.box_size || '', { packed: !!rec?.box_packed_at }),
       /^box\s*\d+$/i.test(k.trim()) ? null : h('span', { class: 'bxname' }, k),
       h('span', { class: 'lab' }, plural(cols.length, 'car', 'cars')),
-      rec?.box_packed_at ? h('span', { class: 'packedmark' }, '📦 Packed') : null);
+      rec?.box_packed_at ? h('span', { class: 'packedmark' }, icon('box'), 'Packed') : null);
     return tile;
   });
   return h('div', { class: 'shelfwrap' }, h('div', { class: 'muted small' }, keys.length > 4 ? 'Your shelf · tap a box · swipe for more' : 'Your shelf · tap a box'), h('div', { class: 'shelfgrid onerow' }, tiles), info); // s1-0.83.0: one swipeable row, so Next up stays on the first screen
@@ -814,7 +842,7 @@ async function valueCard(m, ref, inv) {
     h('div', { class: 'small' }, `${sum.n ? `${kinds}. ` : 'No prices recorded yet. '}An estimate needs ${est.need === VALUE_RULE.minSold ? VALUE_RULE.minSold : `${est.need} more`} sold price${est.need === 1 ? '' : 's'} for the exact same product from the last ${VALUE_RULE.months} months.`)));
   if (mrp != null) put(card, h('p', { class: 'muted small' }, `MRP on your copy's sticker: ${rupees(mrp)} (a retail reference, not a market price).`));
   put(card, h('div', { class: 'chips', style: 'margin:var(--sp-8) 0' }, ev.searchLinks({ brand, name: m.display_name, code: m.product_code, scale }).map(l =>
-    h('a', { class: 'chip', href: l.url, target: '_blank', rel: 'noopener noreferrer' }, `🔎 ${l.label}`))));
+    h('a', { class: 'chip', href: l.url, target: '_blank', rel: 'noopener noreferrer' }, icon('search'), `${l.label}`))));
   // Recorded prices, newest first
   const live = all.filter(e => !e.deleted_at).sort((a, b) => String(b.observed_date || '').localeCompare(String(a.observed_date || '')));
   for (const e of live) {
@@ -870,7 +898,7 @@ async function renderValue(v) {
   const est = await estimateMap();
   const T = valueTotals(copies, est), G = paperGain(copies, est);
   const brandName = Object.fromEntries(ref.brands.map(b => [b.brand_id, b.name]));
-  v.append(h('a', { href: '#/dash', class: 'back' }, '← Dashboard'), h('h2', {}, '💎 Collection value'));
+  v.append(h('a', { href: '#/dash', class: 'back' }, '← Dashboard'), h('h2', {}, icon('gem'), 'Collection value'));
   v.append(h('div', { class: 'card valtotal' },
     h('div', { class: 'big' }, T.valued ? rupees(T.sum) : '—'),
     h('div', {}, `Estimated for ${T.valued} of ${plural(T.total, 'car', 'cars')} · ${T.unvalued} without enough market data (not counted, never ₹0)`),
@@ -1019,7 +1047,7 @@ async function renderTypical(v) {
   const st = await replacementState();
   const brandName = Object.fromEntries(st.ref.brands.map(b => [b.brand_id, b.name])), scaleLabel = Object.fromEntries(st.ref.scales.map(x => [x.scale_id, x.label]));
   const T = replacementTotals(st.copies, st.modelById, st.map, st.shop);
-  v.append(h('a', { href: '#/dash', class: 'back' }, '← Dashboard'), h('h2', {}, '🏷 Replacement value'));
+  v.append(h('a', { href: '#/dash', class: 'back' }, '← Dashboard'), h('h2', {}, icon('tag'), 'Replacement value'));
   v.append(h('div', { class: 'card reptotal' },
     h('div', { class: 'big' }, T.covered ? rupees(T.sum) : '—'),
     h('div', {}, `Covers ${T.covered} of ${plural(T.total, 'car', 'cars')}`),
@@ -1101,7 +1129,7 @@ async function renderMrp(v) {
   const st = await mrpState();
   const ref = await refData();
   const brandName = Object.fromEntries(ref.brands.map(b => [b.brand_id, b.name]));
-  v.append(h('a', { href: '#/dash', class: 'back' }, '← Dashboard'), h('h2', {}, '🏷 MRP (retail reference)'));
+  v.append(h('a', { href: '#/dash', class: 'back' }, '← Dashboard'), h('h2', {}, icon('tag'), 'MRP (retail reference)'));
   // Totals: collection and per storage box, with coverage
   const mt = mrpTotals(st.copies);
   const byBox = new Map(); st.copies.forEach(c => { const k = c.storage_location || ''; (byBox.get(k) || byBox.set(k, []).get(k)).push(c); });
@@ -1307,19 +1335,19 @@ async function renderDash(v) {
         h('span', { class: 'wl-tx' }, h('b', {}, 'Needs review'), h('span', { class: 'muted small' }, reviewList.length ? `${plural(reviewList.length, 'decision', 'decisions')} only you can make` : 'No decisions waiting for you')),
         reviewList.length ? h('span', { class: 'g-count' }, String(reviewList.length)) : null, h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))));
   }
-  if (pb.due) v.append(h('a', { href: '#/settings', class: 'card navlink photodue has' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, '📸'),
+  if (pb.due) v.append(h('a', { href: '#/settings', class: 'card navlink photodue has' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, icon('camera')),
     h('span', { class: 'wl-tx' }, h('b', {}, 'Photo backup due'), h('span', { class: 'muted small' }, pb.lastAt ? `Last downloaded ${fmtDay(pb.lastAt)} · Settings → Backups` : 'Download your photos to a computer · Settings → Backups')),
     h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')));
 
   // Wishlist (s1-0.42.0). Hidden until after the shop check (B, 26 Nov): set WISHLIST_ON to true to bring the card back.
   if (WISHLIST_ON) {
     const wl = (await store.list('wishlist')).filter(w => (w.status || 'wanted') === 'wanted');
-    v.append(h('a', { href: '#/wish', class: 'card wishlink' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, '⭐'),
+    v.append(h('a', { href: '#/wish', class: 'card wishlink' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, icon('star')),
       h('span', { class: 'wl-tx' }, h('b', {}, 'Wishlist'), h('span', { class: 'muted small' }, wl.length ? `${plural(wl.length, 'car', 'cars')} you want${wl.some(w => w.priority === 'high') ? ` · ${wl.filter(w => w.priority === 'high').length} high priority` : ''}` : 'Cars you want to find')),
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')));
   }
   // Insights on their own page (one tap)
-  v.append(h('a', { href: '#/insights', class: 'card navlink insightslink' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, '✨'),
+  v.append(h('a', { href: '#/insights', class: 'card navlink insightslink' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, icon('sparkle')),
     h('span', { class: 'wl-tx' }, h('b', {}, 'Collection insights'), h('span', { class: 'muted small' }, 'Top brand, duplicates, colours, notes, years, cars added over time')),
     h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')));
   v.append(h('h3', { class: 'secthead' }, 'More'));
@@ -1337,7 +1365,7 @@ async function renderDash(v) {
   if (!priced.length && !T.costKnown && !T.soldN && !T.repairs && !T.gifted) sec('money', 'Purchases', h('div', { class: 'card purchases' },
     h('div', { class: 'row', style: 'align-items:baseline' }, h('h3', { style: 'margin:0' }, 'Purchases'), h('span', { class: 'muted small' }, `no prices yet · ${plural(copies.length, 'car', 'cars')}`)),
     h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, 'Tap "🛍 Just bought?" when you photograph a new car, or add a price on a car page under its copy. Unknown prices are never counted as ₹0.'),
-    h('div', { class: 'row', style: 'gap:var(--sp-8);justify-content:flex-start;margin-top:var(--sp-8)' }, h('a', { href: '#/order', class: 'btnlink small' }, '📦 Split an order\'s shipping'))));
+    h('div', { class: 'row', style: 'gap:var(--sp-8);justify-content:flex-start;margin-top:var(--sp-8)' }, h('a', { href: '#/order', class: 'btnlink small' }, icon('box'), 'Split an order\'s shipping'))));
   else sec('money', 'Purchases', h('div', { class: 'card purchases' }, h('h3', {}, 'Purchases'),
     h('div', { class: 'pgrid' },
       h('div', {}, h('div', { class: 'muted small' }, 'This month'), h('b', {}, thisMonth.length ? money(tmPriced.reduce((a, i) => a + Number(i.purchase_price), 0)) : '—'),
@@ -1351,21 +1379,21 @@ async function renderDash(v) {
         T.repairs ? h('div', {}, h('div', { class: 'muted small' }, 'Repairs / extras'), h('b', {}, rupees(T.repairs)), h('div', { class: 'muted small' }, 'shown apart')) : null,
         T.gifted ? h('div', {}, h('div', { class: 'muted small' }, 'Given away'), h('b', {}, String(T.gifted)), h('div', { class: 'muted small' }, 'no proceeds')) : null);
     })(),
-    h('div', { class: 'row', style: 'gap:var(--sp-8);justify-content:flex-start;flex-wrap:wrap;margin-top:var(--sp-12)' }, h('a', { href: '#/order', class: 'btnlink small' }, '📦 Split an order\'s shipping')),
+    h('div', { class: 'row', style: 'gap:var(--sp-8);justify-content:flex-start;flex-wrap:wrap;margin-top:var(--sp-12)' }, h('a', { href: '#/order', class: 'btnlink small' }, icon('box'), 'Split an order\'s shipping')),
     h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, 'Add a purchase: tap "🛍 Just bought?" when you photograph a new car. Sold, gifts, refunds and repairs: on the car page, under each copy. Unknown prices are left out, never counted as ₹0.')));
 
   // Replacement value (s1-0.88.0): B's typical shop prices per brand + scale
   { const rs = await replacementState(); const rt = replacementTotals(rs.copies, rs.modelById, rs.map, rs.shop);
-    v.querySelector('details.dsec[data-sec="money"]')?.append(h('a', { href: '#/typical', class: 'card navlink replink' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, '🛒'),
+    v.querySelector('details.dsec[data-sec="money"]')?.append(h('a', { href: '#/typical', class: 'card navlink replink' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, icon('cart')),
       h('span', { class: 'wl-tx' }, h('b', {}, rt.covered ? `Replacement value: ${rupees(rt.sum)}` : 'Replacement value'), h('span', { class: 'muted small' }, rt.covered ? `covers ${rt.covered} of ${plural(rt.total, 'car', 'cars')} · your typical shop prices` : 'Set a typical shop price per brand and scale')),
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))); }
   // MRP (retail reference) and the MRP round (s1-0.84.0)
   { const mt = mrpTotals(copies);
-    v.querySelector('details.dsec[data-sec="money"]')?.append(h('a', { href: '#/mrp', class: 'card navlink mrplink' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, '🏷'),
+    v.querySelector('details.dsec[data-sec="money"]')?.append(h('a', { href: '#/mrp', class: 'card navlink mrplink' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, icon('tag')),
       h('span', { class: 'wl-tx' }, h('b', {}, mt.known ? `MRP (retail): ${rupees(mt.sum)}` : 'MRP (retail)'), h('span', { class: 'muted small' }, mt.known ? `known for ${mt.known} of ${plural(mt.total, 'car', 'cars')} · not what you paid, not market value` : 'Read the India import stickers with Gemini')),
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))); }
   { const est = await estimateMap(); const vt = valueTotals(copies, est);
-    v.querySelector('details.dsec[data-sec="money"]')?.append(h('a', { href: '#/value', class: 'card navlink valuelink' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, '💎'),
+    v.querySelector('details.dsec[data-sec="money"]')?.append(h('a', { href: '#/value', class: 'card navlink valuelink' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, icon('gem')),
       h('span', { class: 'wl-tx' }, h('b', {}, vt.valued ? `Estimated value: ${rupees(vt.sum)}` : 'Collection value'), h('span', { class: 'muted small' }, vt.valued ? `for ${vt.valued} of ${plural(vt.total, 'car', 'cars')} · from sold prices you recorded` : 'No car has enough sold prices yet')),
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))); }
   // By brand, by scale
@@ -1392,7 +1420,7 @@ async function renderDash(v) {
       const loose = copies.length - carsPacked;
       const pct = copies.length ? Math.round(100 * carsPacked / copies.length) : 0;
       return h('div', { class: 'packing' },
-        h('div', { class: 'row', style: 'align-items:baseline' }, h('b', { style: 'flex:1' }, `📦 Packed: ${packed.length} of ${plural(used.length, 'box', 'boxes')}`), h('span', { class: 'muted' }, `${pct}% of cars`)),
+        h('div', { class: 'row', style: 'align-items:baseline' }, h('b', { style: 'flex:1' }, icon('box'), `Packed: ${packed.length} of ${plural(used.length, 'box', 'boxes')}`), h('span', { class: 'muted' }, `${pct}% of cars`)),
         h('div', { class: 'packsegs', role: 'img', 'aria-label': `${packed.length} of ${used.length} boxes packed` }, used.map(([k]) => h('span', { class: names.get(k.toLowerCase())?.box_packed_at ? 'on' : '' }))),
         h('div', { class: 'packbar', role: 'img', 'aria-label': `${carsPacked} of ${copies.length} cars packed` }, h('span', { style: `width:${pct}%` })),
         h('div', { class: 'muted small' }, `${plural(carsPacked, 'car', 'cars')} packed · ${loose} still to pack${noBox ? ` (${noBox} of them not in a storage box yet)` : ''}`));
@@ -1445,7 +1473,7 @@ function columnChart(points) {
       h('span', { class: 'cl' }, i % every === 0 || i === points.length - 1 ? p.label : ''))));
 }
 async function insightCards(v, { active, copies, byId, photos, brandName, goGarage }) {
-  v.append(h('h3', { class: 'secthead' }, '✨ Collection insights'));
+  v.append(h('h3', { class: 'secthead' }, icon('sparkle'), 'Collection insights'));
   const N = copies.length;
   const modelOf = (i) => byId.get(i.model_id);
   // At a glance: three facts
@@ -1555,7 +1583,7 @@ async function renderWish(v) {
   };
 
   if (wishEdit === 'new') v.append(form(null));
-  else v.append(h('button', { type: 'button', class: 'wide', onclick: () => { wishEdit = 'new'; route(); } }, '＋ Add a car you want'));
+  else v.append(h('button', { type: 'button', class: 'wide', onclick: () => { wishEdit = 'new'; route(); } }, icon('plus'), 'Add a car you want'));
 
   const setStatus = async (w, st, msg) => { await store.update('wishlist', w.wishlist_id, { status: st }); toast(msg); autoSyncSoon(); route(); };
   const card = (w) => {
@@ -1691,7 +1719,7 @@ function moneyBlock(c, txs) {
       await store.create('transactions', { inventory_id: c.inventory_id, transaction_type: e[0], transaction_date: date.value, amount: a ? String(moneyNum(a)) : '', currency: 'INR', fees: fees.value.trim() ? String(moneyNum(fees.value)) : '', counterparty: who.value.trim(), notes: note.value.trim() });
       if (e[2] && c.ownership_status !== e[2]) { await store.update('inventory', c.inventory_id, { ownership_status: e[2] }); await store.logChange('inventory', c.inventory_id, 'ownership_status', c.ownership_status, e[2], `event: ${e[1]}`); }
       autoSyncSoon(); toast(`${e[1]} saved ✓`); route(); } }, 'Save event')));
-  const addBtn = h('button', { type: 'button', class: 'ghost small', style: 'margin-top:var(--sp-8)', onclick: () => { form.hidden = false; addBtn.hidden = true; } }, '＋ Sold, gift, refund, repair…');
+  const addBtn = h('button', { type: 'button', class: 'ghost small', style: 'margin-top:var(--sp-8)', onclick: () => { form.hidden = false; addBtn.hidden = true; } }, icon('plus'), 'Sold, gift, refund, repair…');
   box.append(addBtn, form);
   return box;
 }
@@ -1786,12 +1814,12 @@ async function renderShare(v) {
           `Read: ${bcs.length ? plural(bcs.length, 'barcode', 'barcodes') : 'no barcode'}${codes.length ? `, code ${codes.slice(0, 3).join(', ')}` : ''}.`,
           hits.length ? '' : ' This only checks barcodes and codes: a car you saved without either can\'t be ruled out. Try a search by name.'].join('')),
         h('button', { type: 'button', class: 'quiet small', onclick: () => { garageFilter = 'all'; garageSearch = codes[0] || (meta.title || meta.text || '').split(/\s+/).slice(0, 3).join(' '); location.hash = '#/'; } }, 'Search my garage')));
-    } }, '🔍 Do I own this?'),
+    } }, icon('search'), 'Do I own this?'),
     files.length ? h('button', { type: 'button', class: 'ghost', onclick: async () => {
       importFiles?.forEach(f => URL.revokeObjectURL(f.url));
       importFiles = files.slice().sort((a, b) => (a.lastModified - b.lastModified) || a.name.localeCompare(b.name)).map(file => ({ file, url: URL.createObjectURL(file) }));
-      importSwap = false; await clearShared(); location.hash = '#/import'; } }, '＋ Add to garage') : null,
-    files.length ? h('button', { type: 'button', class: 'quiet', onclick: () => { haveFile = files[0]; haveAsk = null; haveMsg = ''; location.hash = '#/have'; } }, '✨ Ask Gemini what car this is') : null,
+      importSwap = false; await clearShared(); location.hash = '#/import'; } }, icon('plus'), 'Add to garage') : null,
+    files.length ? h('button', { type: 'button', class: 'quiet', onclick: () => { haveFile = files[0]; haveAsk = null; haveMsg = ''; location.hash = '#/have'; } }, icon('sparkle'), 'Ask Gemini what car this is') : null,
     h('button', { type: 'button', class: 'quiet', onclick: async () => { await clearShared(); toast('Cleared'); location.hash = '#/'; } }, 'Clear')));
   v.append(res);
 }
@@ -1838,7 +1866,7 @@ async function renderHave(v) {
       else say('Not read. Tilt to avoid glare and try again, or use a photo.', 'warn');
     } catch (e) { say(`Camera problem: ${e.message}`, 'bad'); }
     video.classList.add('hide'); scanBtn.disabled = false;
-  } }, '▦ Scan barcode');
+  } }, icon('grid'), 'Scan barcode');
   const photoBtn = h('button', { type: 'button', class: 'quiet', onclick: async () => {
     const [f] = await pickPhoto({ camera: false }); if (!f) return;
     haveFile = f; haveAsk = null; haveSays = null; say('Reading the photo…');
@@ -1846,7 +1874,7 @@ async function renderHave(v) {
     if (r) { haveQuery = String(r.value).trim(); input.value = haveQuery; say(`✓ Barcode read from the photo: ${haveQuery}`, 'ok'); }
     else say('No barcode in this photo. Ask Gemini what car it is, or type the name.', 'warn');
     drawGemini(); show();
-  } }, '🖼 Photo or screenshot');
+  } }, icon('image'), 'Photo or screenshot');
   v.append(h('div', { class: 'card' }, input, h('div', { class: 'row', style: 'margin-top:var(--sp-8);flex-wrap:wrap' }, scanBtn, photoBtn), video, msg), res, gem);
   setTimeout(() => { if (!haveQuery && !haveFile) input.focus(); }, 0);
 
@@ -1881,7 +1909,7 @@ async function renderHave(v) {
     const url = URL.createObjectURL(haveFile);
     const box = h('div', { class: 'card havegem' }, h('div', { class: 'row', style: 'gap:var(--sp-12);align-items:flex-start' },
       h('img', { src: url, alt: 'Your photo', class: 'havephoto' }),
-      h('div', { style: 'flex:1' }, h('b', {}, '✨ Ask Gemini what car this is'),
+      h('div', { style: 'flex:1' }, h('b', {}, icon('sparkle'), 'Ask Gemini what car this is'),
         h('p', { class: 'muted small', style: 'margin:var(--sp-4) 0 0' }, 'Shares a copy of this photo without location data, with a one-line question. Paste the answer here and the app searches your garage with it.'))));
     if (!haveAsk) {
       box.append(h('div', { class: 'row', style: 'margin-top:var(--sp-8);flex-wrap:wrap' },
@@ -1898,7 +1926,7 @@ async function renderHave(v) {
           const log = await store.create('ai_log', { ai_tool: 'gemini_or_claude_app (copy-paste)', prompt_version: 'have-v1', input_photo_ids: '', processed_at: store.nowIso() });
           haveAsk = { logId: log.ai_log_id }; drawGemini();
           if (copied) toast('Shared ✓ If the question is missing in Gemini, paste it (already copied).', 4000);
-        } }, '✨ Share to Gemini'),
+        } }, icon('sparkle'), 'Share to Gemini'),
         h('button', { type: 'button', class: 'ghost small', onclick: () => { haveFile = null; haveAsk = null; drawGemini(); } }, 'Remove photo')));
     } else {
       const ta = h('textarea', { rows: 3, placeholder: 'Paste Gemini\'s answer here', 'aria-label': 'Gemini\'s answer' });
@@ -1910,7 +1938,7 @@ async function renderHave(v) {
         say(a.code || a.name ? 'Searched with Gemini\'s answer. Check it against the photo.' : 'Gemini didn\'t name a car. Type what you see instead.', a.code || a.name ? 'muted' : 'warn');
       };
       box.append(ta, h('div', { class: 'row', style: 'margin-top:var(--sp-8);flex-wrap:wrap' },
-        h('button', { type: 'button', onclick: async () => { try { ta.value = await navigator.clipboard.readText(); } catch { toast('Long-press the box above and choose Paste', 3500, 'warn'); return; } use(); } }, '📋 Paste & search'),
+        h('button', { type: 'button', onclick: async () => { try { ta.value = await navigator.clipboard.readText(); } catch { toast('Long-press the box above and choose Paste', 3500, 'warn'); return; } use(); } }, icon('clipboard'), 'Paste & search'),
         h('button', { type: 'button', class: 'quiet', onclick: use }, 'Search'),
         h('button', { type: 'button', class: 'ghost small', onclick: () => { haveAsk = null; drawGemini(); } }, 'Cancel')));
     }
@@ -1981,7 +2009,7 @@ async function renderGarage(v) {
   v.append(search, quick);
   drawQuick();
   // "Do I have it?" (s1-0.75.0): type, scan or use a photo at a shop or from a listing. Takes what's typed with it (B, 30 Nov).
-  v.append(h('a', { href: '#/have', class: 'btn wide havebtn', onclick: () => { const q = garageSearch.trim(); if (q && !/^box\s*[a-z0-9-]+$/i.test(q)) { haveQuery = q; haveSays = null; } } }, '🔍 Do I have it? Scan, photo or name'));
+  v.append(h('a', { href: '#/have', class: 'btn wide havebtn', onclick: () => { const q = garageSearch.trim(); if (q && !/^box\s*[a-z0-9-]+$/i.test(q)) { haveQuery = q; haveSays = null; } } }, icon('search'), 'Do I have it? Scan, photo or name'));
   // The shelf on the home screen (B, 24 Nov): tap a box to see what's inside; tap it again for everything.
   {
     const used = await boxesInUse();
@@ -2079,9 +2107,9 @@ async function renderGarage(v) {
             boxEst ? [' · ', h('b', {}, `Value ${boxEst.valued ? rupees(boxEst.sum) : '—'}`), h('span', { class: 'muted' }, ` (${boxEst.valued} of ${inBox.length})`)] : null); })() : null,
         ...(inBox.length ? (() => { const j = boxJourneyFrom(jdata, label, rec); return [journeyTrack(j), journeyNext(j, label)]; })() : []),
         h('button', { type: 'button', class: 'wide', style: 'margin-top:var(--sp-12)', onclick: () => fillBox(label) }, icon('camera'), `Fill ${label}`),
-        h('button', { type: 'button', class: 'ghost wide', style: 'margin-top:var(--sp-8)', onclick: () => importBox(label) }, `📥 Import photos into ${label}`),
-        inBox.length ? h('a', { href: `#/boxsheet/${encodeURIComponent(oneBox[1].toUpperCase())}`, class: 'btn ghost wide', style: 'margin-top:var(--sp-8)' }, `🧾 Contents sheet & label`) : null,
-        inBox.length > 1 ? h('a', { href: `#/showroom/${encodeURIComponent(oneBox[1].toUpperCase())}`, class: 'btn ghost wide', style: 'margin-top:var(--sp-8)' }, `▶ Showroom: swipe through ${label}`) : null,
+        h('button', { type: 'button', class: 'ghost wide', style: 'margin-top:var(--sp-8)', onclick: () => importBox(label) }, icon('download'), `Import photos into ${label}`),
+        inBox.length ? h('a', { href: `#/boxsheet/${encodeURIComponent(oneBox[1].toUpperCase())}`, class: 'btn ghost wide', style: 'margin-top:var(--sp-8)' }, icon('receipt'), `Contents sheet & label`) : null,
+        inBox.length > 1 ? h('a', { href: `#/showroom/${encodeURIComponent(oneBox[1].toUpperCase())}`, class: 'btn ghost wide', style: 'margin-top:var(--sp-8)' }, icon('play'), `Showroom: swipe through ${label}`) : null,
         inBox.length ? packButton(label, rec) : null,
         // Progressive disclosure (DV-0.1): settings stay open until the box knows its brands and scale, then fold away.
         h('details', { class: 'more', open: (boxSettingsOpen.has(label) ? boxSettingsOpen.get(label) : !(rec?.box_brand && rec?.box_scale)) ? true : undefined, ontoggle: (e) => boxSettingsOpen.set(label, e.target.open) },
@@ -2240,8 +2268,8 @@ async function renderAdd(v) {
   const ref = await refData();
   const [models, ids] = await Promise.all([store.list('models'), store.list('product_identifiers')]);
   v.append(h('div', { class: 'row' }, h('h2', {}, 'Quick capture'), h('div', { class: 'muted', style: 'text-align:right' }, cap.count ? `${cap.count} saved this session` : 'Box by box')));
-  v.append(h('a', { href: '#/run', class: 'btn quiet wide', style: 'margin:var(--sp-4) 0 var(--sp-8)' }, '⚡ Photo run: photos now, names later'),
-    h('a', { href: '#/import', class: 'btn ghost wide', style: 'margin:0 0 var(--sp-8)' }, '📥 Import many from the gallery'));
+  v.append(h('a', { href: '#/run', class: 'btn quiet wide', style: 'margin:var(--sp-4) 0 var(--sp-8)' }, icon('bolt'), 'Photo run: photos now, names later'),
+    h('a', { href: '#/import', class: 'btn ghost wide', style: 'margin:0 0 var(--sp-8)' }, icon('download'), 'Import many from the gallery'));
 
   // --- Photos ---
   v.append(h('h3', {}, 'Photos (phone camera)'));
@@ -2301,7 +2329,7 @@ async function renderAdd(v) {
   const bcInfo = h('div', { class: 'muted' });
   const bcInput = h('input', { inputmode: 'numeric', placeholder: 'Scan, or type the digits', value: cap.barcode?.raw || '', oninput: (e) => { setBarcode(e.target.value, 'typed', ''); updateBc(); updateDup(); } });
   const video = h('video', { class: 'scan hide', playsinline: true, muted: true });
-  const scanBtn = h('button', { type: 'button', class: 'quiet', onclick: () => { capTouch(); doLiveScan(); } }, '▦ Scan barcode');
+  const scanBtn = h('button', { type: 'button', class: 'quiet', onclick: () => { capTouch(); doLiveScan(); } }, icon('grid'), 'Scan barcode');
   const photoBtn = h('button', { type: 'button', class: 'quiet hide', onclick: () => doPhotoScan() }, icon('camera'), 'Take photo instead');
   v.append(h('div', { class: 'row' }, scanBtn, photoBtn), video, bcInput, bcInfo);
   function setBarcode(raw, source, format) {
@@ -2368,7 +2396,7 @@ async function renderAdd(v) {
       const photos = (await store.list('photos')).filter(p => p.model_id === m.model_id);
       const img = h('img', { alt: '' });
       photoUrl(photos.find(p => p.photo_id === m.primary_photo_id) || photos[0]).then(u => { if (u) img.src = u; });
-      dupBox.append(h('div', { class: 'banner have' }, h('div', { class: 'hd' }, `✅ You already own this (${n} cop${n === 1 ? 'y' : 'ies'}).`),
+      dupBox.append(h('div', { class: 'banner have' }, h('div', { class: 'hd' }, icon('checkcircle'), `You already own this (${n} cop${n === 1 ? 'y' : 'ies'}).`),
         h('div', { class: 'dup' }, img, h('div', {}, h('div', {}, m.display_name || m.product_code), h('div', { class: 'muted' }, m.product_code))),
         h('div', { class: 'row', style: 'margin-top:var(--sp-8)' },
           h('button', { type: 'button', onclick: () => saveCopyOf(m) }, 'Add as another copy'),
@@ -2377,7 +2405,7 @@ async function renderAdd(v) {
       // Possible match (audit D1): show it, let B open it or attach this box as a copy by his own tap.
       // Never merged automatically (D10.1 rule 5).
       const [inv, allPhotos] = await Promise.all([store.list('inventory'), store.list('photos')]);
-      const box = h('div', { class: 'banner warn' }, h('div', { class: 'hd' }, `🟡 Possible match${r.possible.length > 1 ? 'es' : ''} (not confirmed). Is it the same model?`));
+      const box = h('div', { class: 'banner warn' }, h('div', { class: 'hd' }, icon('dot'), `Possible match${r.possible.length > 1 ? 'es' : ''} (not confirmed). Is it the same model?`));
       for (const p of r.possible.slice(0, 3)) {
         const m = p.model;
         const label = m.display_name || m.product_code || '(no name yet)';
@@ -2394,7 +2422,7 @@ async function renderAdd(v) {
       box.append(h('div', { class: 'muted', style: 'margin-top:var(--sp-8)' }, `Different model? Just carry on and save.${cap.code.trim() ? '' : ' Adding the product code lets the app confirm it.'}`));
       dupBox.append(box);
     } else if (r.status === 'no_match') {
-      dupBox.append(h('div', { class: 'banner new' }, '❌ Not in your garage yet.'));
+      dupBox.append(h('div', { class: 'banner new' }, icon('xcircle'), 'Not in your garage yet.'));
     } else if (cap.code.trim() || cap.barcode) {
       dupBox.append(h('div', { class: 'muted', style: 'margin-top:var(--sp-8)' }, r.status === 'needs_review' ? 'Brand needs review, so this can\'t be confirmed as a duplicate.' : 'Not checkable yet (needs a brand and product code).'));
     }
@@ -2615,7 +2643,7 @@ async function renderRun(v) {
     v.append(h('p', { class: 'muted small sidesaving' }, `${runLast.label[0].toUpperCase()}${runLast.label.slice(1)}: saving ${plural(sidePending, 'photo', 'photos')}…`));
   }
   if (runLast && !Object.keys(cap.photos).length && !cap.runDecision) v.append(h('div', { class: 'card extras' },
-    h('div', { class: 'small', style: 'font-weight:700' }, `＋ Another side of ${runLast.label}? (optional)`),
+    h('div', { class: 'small', style: 'font-weight:700' }, icon('plus'), `Another side of ${runLast.label}? (optional)`),
     h('div', { class: 'muted small', style: 'margin:var(--sp-4) 0 var(--sp-8)' }, 'Only if it shows something new: a car name, a small code (Code close-up: the code filling about a quarter of the photo; Gemini reads it instead of the whole back), damage. Plain box with just a logo? Take "Car inside": it becomes the main photo. Any photo can supply a missing barcode.'),
     h('div', { class: 'chips' }, EXTRA_SIDES.map(([role, label]) => h('button', { type: 'button', class: 'chip', onclick: async (e) => {
       e.currentTarget.disabled = true; runFocusNext = true;
@@ -2626,7 +2654,7 @@ async function renderRun(v) {
       route();
     } }, icon('camera'), label))),
     runLast.extras ? h('div', { class: 'muted small', style: 'margin-top:var(--sp-8)' }, `${plural(runLast.extras, 'extra photo', 'extra photos')} added ✓`) : null));
-  v.append(h('a', { href: '#/import', class: 'btn ghost small importlink' }, '📥 Shot them with the camera app? Import from gallery'));
+  v.append(h('a', { href: '#/import', class: 'btn ghost small importlink' }, icon('download'), 'Shot them with the camera app? Import from gallery'));
   const runBought = boughtCard(); if (runBought) v.append(runBought);
   const strip = h('div', { class: 'shots' });
   for (const role of ['box_front', 'box_rear', ...(cap.sealed ? ['box_art'] : [])]) {
@@ -2638,7 +2666,7 @@ async function renderRun(v) {
   if (!cap.photos.box_rear) v.append(h('p', { class: 'muted small', style: 'margin:var(--sp-4) 0 var(--sp-8)' }, 'Front = the side showing the car. Barcode close-up = the barcode filling about a quarter of the photo, wherever it is (back or bottom). No barcode? Photograph the back.'));
   // Kept brand line (mixed box)
   if (perCar && cap.brandKept && cap.brandId && !cap.runDecision) v.append(h('div', { class: 'row keptrow' },
-    h('span', { class: 'small', style: 'flex:1' }, '🔒 Brand kept: ', h('b', {}, brand?.name || ''), h('span', { class: 'muted' }, ' (from the last car)')),
+    h('span', { class: 'small', style: 'flex:1' }, icon('lock'), 'Brand kept: ', h('b', {}, brand?.name || ''), h('span', { class: 'muted' }, ' (from the last car)')),
     h('button', { type: 'button', class: 'ghost small', onclick: () => { localStorage.removeItem('smg.keepBrand'); cap.brandId = ''; cap.brandPicked = false; cap.brandKept = false; saveDraftSoon(); route(); } }, 'Change')));
   // Remembered photo order (B, 29 Nov): the extra photos taken after the barcode on one car (e.g. Back, then Top)
   // become the order for the next cars until B changes or stops it. The big button walks through them.
@@ -2646,7 +2674,7 @@ async function renderRun(v) {
   const seqPending = runLast && !Object.keys(cap.photos).length && !cap.runDecision && !runLast.seqSkip && seq.length && runLast.seqFrom !== 'teach'
     ? seq.filter(r => !(runLast.seqDone || []).includes(r)) : [];
   if (seq.length && !cap.runDecision) v.append(h('div', { class: 'row seqrow' },
-    h('span', { class: 'small', style: 'flex:1' }, '🔁 After the barcode: ', h('b', {}, seq.map(r => EXTRA_LABEL[r] || r).join(' → '))),
+    h('span', { class: 'small', style: 'flex:1' }, icon('refresh'), 'After the barcode: ', h('b', {}, seq.map(r => EXTRA_LABEL[r] || r).join(' → '))),
     h('button', { type: 'button', class: 'ghost small', onclick: () => { setRunSeq([]); if (runLast) { runLast.taken = []; runLast.seqFrom = 'teach'; } toast('Order cleared. Extra photos you take on a car become the new order; take none and there is no order.', 4500); route(); } }, 'Clear')));
   // Fixed bottom bar (s1-0.80.0, audit 7 Dec P1 #1): the next photo button, Skip and Save sit just above the bottom
   // menu, always in view, so the page never has to scroll to them during a run.
@@ -2694,7 +2722,7 @@ async function renderRun(v) {
     // A barcode/name match with something already owned: B decides (never merged automatically, D10.1 rule 5).
     const allPhotos = await store.list('photos');
     const inv = await store.list('inventory');
-    const box = h('div', { class: 'banner warn' }, h('div', { class: 'hd' }, '🟡 You may already own this. Same model?'));
+    const box = h('div', { class: 'banner warn' }, h('div', { class: 'hd' }, icon('dot'), 'You may already own this. Same model?'));
     for (const pm of cap.runDecision.slice(0, 3)) {
       const m = pm.model; const label = m.display_name || m.product_code || '(no name yet)';
       const ph = allPhotos.filter(x => x.model_id === m.model_id);
@@ -3020,9 +3048,9 @@ async function geminiScoreCard(ref) {
     h('div', { class: 'scorebar', role: 'img', 'aria-label': `${sc.right} right, ${sc.fix} small fixes, ${sc.wrong} rewritten` },
       h('span', { class: 'ok', style: `width:${pct(sc.right)}%` }), h('span', { class: 'fix', style: `width:${pct(sc.fix)}%` }), h('span', { class: 'bad', style: `width:${pct(sc.wrong)}%` })),
     h('div', { class: 'scorelegend' },
-      h('div', {}, h('b', {}, `✅ ${sc.right}`), ' right as suggested'),
+      h('div', {}, h('b', {}, icon('checkcircle'), `${sc.right}`), ' right as suggested'),
       h('div', {}, h('b', {}, `✏️ ${sc.fix}`), ' small fixes'),
-      h('div', {}, h('b', {}, `❌ ${sc.wrong}`), ' rewritten')),
+      h('div', {}, h('b', {}, icon('xcircle'), `${sc.wrong}`), ' rewritten')),
     h('p', {}, h('b', {}, `Codes right: ${sc.codesRight} of ${sc.codes}`), h('span', { class: 'muted' }, ' (cars where you saved a code)')),
     sc.comb.n ? h('div', { class: 'scoresplit' }, h('b', {}, 'Separate vs combined photos'),
       h('div', {}, `Separate: ${sc.sep.right} of ${sc.sep.n} right · codes ${sc.sep.codesRight} of ${sc.sep.codes}`),
@@ -3109,7 +3137,7 @@ function extrasCard(models, ref, readings) {
   const need = models.filter(m => String(m.display_name || '').trim() && (
     (!m.car_note && m.car_note_source !== 'hidden' && !readings.get(m.model_id)?.note) || (!m.colour_family && !readings.get(m.model_id)?.family)));
   if (!need.length) return null;
-  return h('div', { class: 'card extras' }, h('h3', {}, '🎉 Notes & colours'),
+  return h('div', { class: 'card extras' }, h('h3', {}, icon('sparkle'), 'Notes & colours'),
     h('p', { class: 'muted' }, `${plural(need.length, 'named car has', 'named cars have')} no note or colour yet. Gemini adds a fun fact, history, pop-culture or casting note, and the car's colour.`),
     h('button', { type: 'button', class: 'quiet wide', onclick: async (e) => {
       e.target.disabled = true; e.target.textContent = 'Preparing photos…';
@@ -3223,8 +3251,8 @@ async function nameList(cars, sugg, ref, models, inv, ids) {
       h('div', { class: 'nl-top' }, h('div', { class: 'nl-left' }, h('div', { class: 'nl-pair' }, img, back), h('span', { class: 'muted small' }, back ? 'Front · Barcode' : 'Front')),
         h('div', { class: 'nl-f' },
           h('div', { class: 'muted small' }, [brand?.name || (sg.brand ? `${sg.brand}?` : 'Brand not set'), ref.scales.find(x => x.scale_id === m.scale_id)?.label, inv.find(i => i.model_id === m.model_id && i.storage_location)?.storage_location].filter(Boolean).join(' · ')),
-          nameIn, codeIn, h('label', { class: 'nl-kwlab muted small' }, '🔑 Keywords', kwIn), chk,
-          isRedo ? h('div', { class: 'nl-redo' }, h('div', { class: 'nl-chip info' }, '✨ Redo: you pick what replaces the saved values'), repColour ? h('label', { class: 'nl-tick small' }, repColour, ' Use colour ', h('span', { class: 'cdot', style: `background:${familySwatch(fam)}` }), ` ${sg.colour}`, m.colour_family ? h('span', { class: 'muted' }, ` (saved: ${familyLabel(m.colour_family)})`) : null) : null,
+          nameIn, codeIn, h('label', { class: 'nl-kwlab muted small' }, icon('key'), 'Keywords', kwIn), chk,
+          isRedo ? h('div', { class: 'nl-redo' }, h('div', { class: 'nl-chip info' }, icon('sparkle'), 'Redo: you pick what replaces the saved values'), repColour ? h('label', { class: 'nl-tick small' }, repColour, ' Use colour ', h('span', { class: 'cdot', style: `background:${familySwatch(fam)}` }), ` ${sg.colour}`, m.colour_family ? h('span', { class: 'muted' }, ` (saved: ${familyLabel(m.colour_family)})`) : null) : null,
             repNote ? h('label', { class: 'nl-tick small' }, repNote, ` Use note: ${sg.carNote.length > 110 ? sg.carNote.slice(0, 108) + '…' : sg.carNote}`) : null) : null,
           !isRedo && fam ? h('div', { class: 'muted small' }, h('span', { class: 'cdot', style: `background:${familySwatch(fam)}` }), ` ${sg.colour}`) : null,
           !isRedo && sg.carNote && !m.car_note ? h('div', { class: 'muted small nl-carnote' }, `Note: ${sg.carNote.length > 110 ? sg.carNote.slice(0, 108) + '…' : sg.carNote}`) : null,
@@ -3263,7 +3291,7 @@ async function keywordCard(live, ref, onlyIfStarted = false) {
   const named = live.filter(m => String(m.display_name || '').trim());
   const waiting = named.filter(m => kwSugg[m.model_id]);
   const need = named.filter(m => !String(m.keywords || '').trim() && !kwAsked[m.model_id] && !kwSugg[m.model_id]).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
-  const card = h('div', { class: 'card kwcard' }, h('h3', {}, '🔑 Keywords from Gemini'));
+  const card = h('div', { class: 'card kwcard' }, h('h3', {}, icon('key'), 'Keywords from Gemini'));
   if (waiting.length) {
     const rows = waiting.map(m => {
       const kwIn = h('input', { class: 'nl-kw', value: kwSugg[m.model_id].kw, 'aria-label': `Keywords for ${m.display_name}` });
@@ -3301,7 +3329,7 @@ async function keywordCard(live, ref, onlyIfStarted = false) {
     };
     card.append(h('p', { class: 'muted' }, `Paste Gemini's reply for ${plural(kwBatch.ids.length, 'car', 'cars')} here.`), ta,
       h('div', { class: 'row', style: 'margin-top:var(--sp-8)' },
-        h('button', { type: 'button', onclick: async () => { try { ta.value = await navigator.clipboard.readText(); } catch { toast('Long-press the box above and choose Paste', 3500, 'warn'); return; } if (ta.value.trim()) use(); else toast('Nothing copied yet. In Gemini, tap Copy under the reply.', 3500, 'warn'); } }, '📋 Paste & use'),
+        h('button', { type: 'button', onclick: async () => { try { ta.value = await navigator.clipboard.readText(); } catch { toast('Long-press the box above and choose Paste', 3500, 'warn'); return; } if (ta.value.trim()) use(); else toast('Nothing copied yet. In Gemini, tap Copy under the reply.', 3500, 'warn'); } }, icon('clipboard'), 'Paste & use'),
         h('button', { type: 'button', class: 'quiet kwuse', onclick: use }, 'Use this answer')),
       h('div', { class: 'row', style: 'margin-top:var(--sp-8)' },
         h('button', { type: 'button', class: 'ghost small', onclick: async () => { { const ok = await copyText(kwBatch.prompt); toast(ok ? 'Copied ✓ Paste it in Gemini' : 'Could not copy', 2500, ok ? 'ok' : 'bad'); } } }, 'Copy the list again'),
@@ -3395,12 +3423,12 @@ async function renderName(v) {
       h('button', { type: 'button', class: 'small', onclick: async () => {
         const a = { ...(await meta.get('aiAsked', {})) }; for (const m of noCodeAsked) delete a[m.model_id]; await meta.set('aiAsked', a);
         toast(`${plural(noCodeAsked.length, 'car goes', 'cars go')} back to Gemini`, 2500); route();
-      } }, `✨ Ask Gemini again (${noCodeAsked.length})`),
+      } }, icon('sparkle'), `Ask Gemini again (${noCodeAsked.length})`),
       h('button', { type: 'button', class: 'small quiet', onclick: () => { garageFilter = 'nocode'; garageSearch = ''; location.hash = '#/'; } }, 'Type them in'))) : null;
   if (!todo.length && !batch && !aiPrep && !live.some(m => sugg[m.model_id])) { nameSkipped.clear(); v.append(h('div', { class: 'banner ok' }, 'Every car has its name, code, colour and note (or Gemini has had a go) ✓'), ...(askAgainCard ? [askAgainCard] : []), (await keywordCard(live, ref)) || '', scoreCard || '', h('p', {}, h('a', { href: '#/' }, '← Garage'))); return; }
 
   // --- AI panel: prepare → share → paste answer ---
-  const aiCard = h('div', { class: 'card aicard' }, h('h3', {}, '✨ Names, codes, colours and notes from Gemini'));
+  const aiCard = h('div', { class: 'card aicard' }, h('h3', {}, icon('sparkle'), 'Names, codes, colours and notes from Gemini'));
   const nSugg = todo.filter(x => sugg[x.model_id]).length;
   if (batch) {
     const ta = h('textarea', { placeholder: 'Paste the whole answer here', 'aria-label': 'AI answer' });
@@ -3412,7 +3440,7 @@ async function renderName(v) {
         batch.prompt ? h('button', { type: 'button', class: 'small', style: 'margin-top:var(--sp-8)', onclick: async () => { { const ok = await copyText(batch.prompt); toast(ok ? 'Instructions copied ✓ Paste them in Gemini' : 'Could not copy', 2500, ok ? 'ok' : 'bad'); } } }, 'Copy the instructions again') : null),
       h('p', { class: 'muted' }, `Then copy Gemini's whole reply for ${plural(batch.ids.length, 'car', 'cars')} and paste it here.`), ta,
       h('div', { class: 'row', style: 'margin-top:var(--sp-8)' },
-        h('button', { type: 'button', onclick: async () => { try { ta.value = await navigator.clipboard.readText(); } catch { toast('Long-press the box above and choose Paste', 3500, 'warn'); return; } if (ta.value.trim()) aiCard.querySelector('.useanswer').click(); else toast('Nothing copied yet. In Gemini, tap Copy under the reply.', 3500, 'warn'); } }, '📋 Paste & use'),
+        h('button', { type: 'button', onclick: async () => { try { ta.value = await navigator.clipboard.readText(); } catch { toast('Long-press the box above and choose Paste', 3500, 'warn'); return; } if (ta.value.trim()) aiCard.querySelector('.useanswer').click(); else toast('Nothing copied yet. In Gemini, tap Copy under the reply.', 3500, 'warn'); } }, icon('clipboard'), 'Paste & use'),
         h('button', { type: 'button', class: 'quiet useanswer', onclick: async () => {
           const r = parseAnswer(ta.value, batch.ids.length, [...ref.brands.map(x => x.name), ...ref.lines.map(x => x.name), ...KNOWN_BRANDS]);
           if (!r.items.length) { toast('No answer lines found. It should look like: Box 1 | name | code | brand', 4500, 'warn'); return; }
@@ -3499,7 +3527,7 @@ async function renderName(v) {
     const note = brandNote(sg.brand, brand?.name);
     // A code already saved is never replaced by an AI reading; a different reading is a note only.
     const codeNote = m.product_code && sg.code && sg.code !== m.product_code ? `AI read the code as "${sg.code}". Keeping the code already saved.` : null;
-    v.append(h('div', { class: 'banner info' }, h('div', { class: 'hd' }, '✨ Suggested by AI: check it against the box before saving'),
+    v.append(h('div', { class: 'banner info' }, h('div', { class: 'hd' }, icon('sparkle'), 'Suggested by AI: check it against the box before saving'),
       ...[...(sg.notes || []), note, codeNote].filter(Boolean).map(t => h('div', { class: 'muted' }, t)),
       h('button', { type: 'button', class: 'ghost small', style: 'margin-top:var(--sp-8)', onclick: async () => {
         const rest = { ...(await meta.get('aiSuggest', {})) }; delete rest[m.model_id]; await meta.set('aiSuggest', rest);
@@ -3686,7 +3714,7 @@ async function renderBoxSheet(v, id) {
     ...rows.map((r, k) => `${k + 1}. ${[r.brand, r.m.display_name || 'Name not set', r.m.product_code, scaleLabel[r.m.scale_id], r.m.colour_name || (r.m.colour_family ? familyLabel(r.m.colour_family) : '')].filter(Boolean).join(' · ')}${r.n > 1 ? ` ×${r.n}` : ''}`)].join('\n');
   v.append(h('div', { class: 'noprint' }, h('a', { href: '#/', class: 'back', onclick: () => { garageFilter = 'all'; garageSearch = label; } }, `← ${label}`)),
     h('div', { class: 'row noprint', style: 'gap:var(--sp-8);margin:var(--sp-8) 0 var(--sp-16)' },
-      h('button', { type: 'button', style: 'flex:1', onclick: async () => { await markLabelled(); window.print(); } }, '🖨 Print or save as PDF'),
+      h('button', { type: 'button', style: 'flex:1', onclick: async () => { await markLabelled(); window.print(); } }, icon('print'), 'Print or save as PDF'),
       h('button', { type: 'button', class: 'quiet', style: 'flex:1', onclick: async () => { const ok = await copyText(asText()); if (ok) await markLabelled(); toast(ok ? 'List copied ✓' : 'Could not copy', 2000, ok ? 'ok' : 'bad'); } }, 'Copy as text')));
   const sheet = h('div', { class: 'boxsheet' });
   // QR to this box's car list (scan with the phone camera once the box is packed). Loaded only here, so the app
@@ -3735,7 +3763,7 @@ async function renderImport(v) {
   const scaleId = st.scaleId !== undefined ? st.scaleId : (rec && rec.box_scale && rec.box_scale !== 'mixed' ? rec.box_scale : cap.scaleId || '');
   const sealed = !!st.sealed;
   const per = sealed ? 3 : 2;
-  v.append(h('a', { href: '#/run', class: 'back' }, '← Photo run'), h('h2', {}, '📥 Import from gallery'),
+  v.append(h('a', { href: '#/run', class: 'back' }, '← Photo run'), h('h2', {}, icon('download'), 'Import from gallery'),
     h('div', { class: 'banner info' }, h('div', { class: 'hd' }, 'How it works'),
       h('div', {}, `1. With your phone's camera app, photograph each box: front, then a close-up of the barcode (wherever it is: back or bottom)${sealed ? ', then the box art' : ''}. Keep that order.`),
       h('div', {}, '2. Pick all those photos here. The app pairs them in the order they were taken.'),
@@ -3820,10 +3848,10 @@ function boughtFields() {
 function boughtCard() {
   if (helperInfo) return null; // Helper mode: prices are the owner's business
   const b = boughtGet();
-  if (!b.on) return h('button', { type: 'button', class: 'quiet small boughtbtn', onclick: () => { boughtSet({ on: true, day: todayIso(), date: todayIso(), source: b.source || '' }); route(); } }, '🛍 Just bought? Add price and shop');
+  if (!b.on) return h('button', { type: 'button', class: 'quiet small boughtbtn', onclick: () => { boughtSet({ on: true, day: todayIso(), date: todayIso(), source: b.source || '' }); route(); } }, icon('bag'), 'Just bought? Add price and shop');
   const shopIn = h('input', { value: b.source || '', placeholder: 'Shop or seller', 'aria-label': 'Bought from', oninput: (e) => boughtSet({ ...boughtGet(), source: e.target.value }) });
   return h('div', { class: 'card bought' },
-    h('div', { class: 'row', style: 'align-items:center' }, h('h3', { style: 'margin:0' }, '🛍 Just bought'),
+    h('div', { class: 'row', style: 'align-items:center' }, h('h3', { style: 'margin:0' }, icon('bag'), 'Just bought'),
       h('button', { type: 'button', class: 'ghost small', onclick: () => { boughtSet({ ...boughtGet(), on: false }); route(); } }, 'Not a purchase')),
     h('label', { class: 'f' }, 'Price for this car (₹)'),
     h('input', { inputmode: 'decimal', value: cap.price || '', placeholder: 'Leave empty if you don\'t know', 'aria-label': 'Price paid', oninput: (e) => { cap.price = e.target.value; saveDraftSoon(); } }),
@@ -3952,7 +3980,7 @@ async function renderItem(v, modelId) {
           !kept ? h('button', { type: 'button', class: 'ghost small', onclick: () => saveNote(shown, 'gemini', 'note from Gemini, kept') }, 'Keep') : null,
           h('button', { type: 'button', class: 'ghost small', onclick: editNote }, 'Edit'),
           h('button', { type: 'button', class: 'ghost small', onclick: () => saveNote('', 'hidden', 'note hidden') }, 'Hide'))));
-    } else v.append(h('button', { type: 'button', class: 'ghost small addnote', onclick: editNote }, '＋ Add a note'));
+    } else v.append(h('button', { type: 'button', class: 'ghost small addnote', onclick: editNote }, icon('plus'), 'Add a note'));
     // Keywords (s1-0.76.0): search words, from Gemini (checked on Save) or typed; edited here any time
     const editKw = async () => {
       const t = prompt('Keywords for this car, separated by commas (nicknames, era, team, film…). They help search and "Do I have it?".', m.keywords || '');
@@ -3962,7 +3990,7 @@ async function renderItem(v, modelId) {
     };
     v.append(m.keywords
       ? h('div', { class: 'kwline' }, h('span', { class: 'kwtag' }, '🔑'), ...m.keywords.split(', ').map(w => h('span', { class: 'kwchip' }, w)), h('button', { type: 'button', class: 'ghost small', onclick: editKw }, 'Edit'))
-      : h('button', { type: 'button', class: 'ghost small addkw', onclick: editKw }, '＋ Add keywords'));
+      : h('button', { type: 'button', class: 'ghost small addkw', onclick: editKw }, icon('plus'), 'Add keywords'));
   }
   // Edit and Remove at the top (B, 24 Nov: "no options to delete or modify this entry" - they were below the fold).
   const owned = inv.filter(i => i.ownership_status === 'Owned');
@@ -3976,7 +4004,7 @@ async function renderItem(v, modelId) {
   if (!m.deleted_at) {
     const redo = await meta.get('aiRedo', {});
     v.append(redo[modelId]
-      ? h('div', { class: 'row redorow', style: 'align-items:center;margin-top:var(--sp-8)' }, h('span', { class: 'muted small', style: 'flex:1' }, '✨ In your next Gemini round'),
+      ? h('div', { class: 'row redorow', style: 'align-items:center;margin-top:var(--sp-8)' }, h('span', { class: 'muted small', style: 'flex:1' }, icon('sparkle'), 'In your next Gemini round'),
           h('button', { type: 'button', class: 'small', onclick: () => { location.hash = '#/name'; } }, 'Go to Name'),
           h('button', { type: 'button', class: 'ghost small', onclick: async () => { const r = { ...(await meta.get('aiRedo', {})) }; delete r[modelId]; await meta.set('aiRedo', r); const sg = { ...(await meta.get('aiSuggest', {})) }; delete sg[modelId]; await meta.set('aiSuggest', sg); dropPreparedBatch(); toast('Taken out of the Gemini round'); route(); } }, 'Cancel'))
       : h('button', { type: 'button', class: 'quiet small redobtn', style: 'margin-top:var(--sp-8)', onclick: async () => {
@@ -3985,7 +4013,7 @@ async function renderItem(v, modelId) {
           const sg = { ...(await meta.get('aiSuggest', {})) }; delete sg[modelId]; await meta.set('aiSuggest', sg);
           dropPreparedBatch();
           toast('Goes first in your next Gemini round. Nothing changes until you save.', 3500); location.hash = '#/name';
-        } }, '✨ Redo with Gemini'));
+        } }, icon('sparkle'), 'Redo with Gemini'));
   }
   // Move to another storage box (B, 24 Nov): pick an existing box, a new one, or none. One row per copy when there are several.
   if (!m.deleted_at && moveBoxFor === modelId && owned.length) {
@@ -4009,7 +4037,7 @@ async function renderItem(v, modelId) {
       moveCard.append(h('div', { class: 'chips', style: 'margin:var(--sp-8) 0' },
         used.map(([label, n]) => { const nm = names.get(label.toLowerCase())?.box_name; const on = label === c.storage_location;
           return h('button', { type: 'button', class: `chip ${on ? 'on' : ''}`, 'aria-pressed': on ? 'true' : 'false', onclick: () => moveCopy(c, label) }, [label, nm].filter(Boolean).join(' · ') + ` (${n})`); }),
-        h('button', { type: 'button', class: 'chip', onclick: async () => moveCopy(c, await newBox()) }, '＋ New box'),
+        h('button', { type: 'button', class: 'chip', onclick: async () => moveCopy(c, await newBox()) }, icon('plus'), 'New box'),
         c.storage_location ? h('button', { type: 'button', class: 'chip', onclick: () => moveCopy(c, '') }, 'No box') : null));
     });
     moveCard.append(h('button', { type: 'button', class: 'ghost small', onclick: () => { moveBoxFor = null; route(); } }, 'Cancel'));
@@ -4068,8 +4096,8 @@ async function renderItem(v, modelId) {
         } }, 'Remove photo')),
       // Fine controls (s1-0.77.0, B 30 Nov): look sliders and rotation by the degree
       h('div', { class: 'row', style: 'margin-top:var(--sp-12)' },
-        h('a', { class: 'btn quiet lookbtn', href: `#/look/${encodeURIComponent(sp.photo_id)}` }, `🎚 Adjust look${lookFor(sp.photo_id) ? ' · edited' : ''}`),
-        h('a', { class: 'btn quiet finerotbtn', href: `#/rotate/${encodeURIComponent(sp.photo_id)}` }, '📐 Fine rotate')),
+        h('a', { class: 'btn quiet lookbtn', href: `#/look/${encodeURIComponent(sp.photo_id)}` }, icon('sliders'), `Adjust look${lookFor(sp.photo_id) ? ' · edited' : ''}`),
+        h('a', { class: 'btn quiet finerotbtn', href: `#/rotate/${encodeURIComponent(sp.photo_id)}` }, icon('ruler'), 'Fine rotate')),
       h('div', { class: 'row rotrow', style: 'margin-top:var(--sp-12)' },
         ...[[-1, '↺ 90° left'], [1, '90° right ↻']].map(([dir, label]) => h('button', { type: 'button', class: 'quiet', onclick: async (e) => {
           e.target.disabled = true; e.target.textContent = 'Rotating…';
@@ -4095,7 +4123,7 @@ async function renderItem(v, modelId) {
     await store.createMany(items);
     const bc = await barcodeFromPhoto(modelId, f, photoId, role);
     toast(bc ? `Photo added · barcode ${bc} read ✓` : 'Photo added'); route(); autoSyncSoon();
-  } }, '＋ Photo')));
+  } }, icon('plus'), 'Photo')));
   const facts = [plural(owned.length, 'copy', 'copies'), ...new Set(owned.map(i => ({ sealed: 'Sealed', opened: 'Opened', loose: 'Loose' }[i.packaging_state])).filter(Boolean)),
     ...new Set(owned.map(i => i.storage_location).filter(Boolean)), idfs.find(i => i.identifier_type === 'barcode')?.value_raw ? `Barcode ${idfs.find(i => i.identifier_type === 'barcode').value_raw}` : null,
     m.completeness_status === 'complete' ? 'Complete' : 'Quick entry'].filter(Boolean);
@@ -4146,7 +4174,7 @@ async function renderItem(v, modelId) {
       f.line_id = e.target.value; productDirty = true; markDirty(); drawLine(); } },
       h('option', { value: '' }, f.brand_id ? (mine.length ? 'No line' : 'No lines yet for this brand') : 'Choose a brand first'),
       mine.map(l => h('option', { value: l.line_id, selected: l.line_id === f.line_id ? true : undefined }, l.name)),
-      f.brand_id ? h('option', { value: '__new' }, '＋ New line…') : null);
+      f.brand_id ? h('option', { value: '__new' }, icon('plus'), 'New line…') : null);
     const hint = !f.line_id ? suggestLine(f.product_code, mine) : null;
     lineWrap.replaceChildren(sel, ...(hint ? [h('div', { class: 'banner info', style: 'margin-top:var(--sp-8)' }, `Code starts like ${hint.name} (${hint.code_prefix_hint}…). `,
       h('button', { type: 'button', class: 'small quiet', onclick: () => { f.line_id = hint.line_id; productDirty = true; markDirty(); drawLine(); } }, `Set ${hint.name}`))] : [])); // spread: replaceChildren would print a null as the text "null"
@@ -4230,7 +4258,7 @@ async function renderItem(v, modelId) {
     h('h3', {}, owned.length === 1 ? '1 copy' : `${owned.length} copies`),
     h('button', { type: 'button', class: 'quiet small', onclick: async () => {
       const { n, box } = await addCopy(modelId); toast(`Copy ${n} added${box ? ` to ${box}` : ''} ✓ · set its box, state and price below`, 3500); route();
-    } }, '＋ Add a copy')));
+    } }, icon('plus'), 'Add a copy')));
 
   // Copies (physical)
   const allTx = await store.list('transactions');
@@ -4409,7 +4437,7 @@ function recheckCard(redraw) {
       toast(recheckSummary(sum), 6000);
       if (sum.found) autoSyncSoon();
       redraw();
-    } }, `🔁 Re-check ${plural(targets.length, 'car', 'cars')}`);
+    } }, icon('refresh'), `Re-check ${plural(targets.length, 'car', 'cars')}`);
     const skipped = all.length - targets.length;
     card.append(
       h('p', { style: 'margin:0' }, h('b', {}, 'Barcode missed?'), ' The app reads photos better since s1-0.53.0. Re-check these cars\' barcode close-up and any extra side photos (Back, Bottom, End, Top); the first barcode found is added, never replaces one.'),
@@ -4486,7 +4514,7 @@ function linesBlock(b, ref, models) {
       l.record_status === 'needs_review' ? h('button', { type: 'button', class: 'quiet small', onclick: async () => { await store.update('product_lines', l.line_id, { record_status: 'confirmed' }); await store.logChange('product_lines', l.line_id, 'record_status', 'needs_review', 'confirmed', 'checked in Brands'); autoSyncSoon(); toast(`${l.name} checked ✓`); route(); } }, 'It\'s right') : null,
       h('button', { type: 'button', class: 'quiet small', onclick: async () => { const t = cleanLineName(prompt(`Rename "${l.name}" to:`, l.name)); if (!t || t === l.name) return; await store.update('product_lines', l.line_id, { name: t, record_status: 'confirmed' }); await store.logChange('product_lines', l.line_id, 'name', l.name, t, 'renamed in Brands'); autoSyncSoon(); toast('Renamed ✓'); route(); } }, 'Rename')))
       : h('p', { class: 'muted small', style: 'margin:0' }, 'No lines yet.'),
-    h('button', { type: 'button', class: 'ghost small', style: 'margin-top:var(--sp-8)', onclick: async () => { const t = prompt(`New product line for ${b.name} (e.g. Premium, Silver Series):`, ''); if (!t) return; const l = await newLine(b.brand_id, t); if (l) { toast(`${l.name} added ✓`); route(); } } }, `＋ Add a line to ${b.name}`));
+    h('button', { type: 'button', class: 'ghost small', style: 'margin-top:var(--sp-8)', onclick: async () => { const t = prompt(`New product line for ${b.name} (e.g. Premium, Silver Series):`, ''); if (!t) return; const l = await newLine(b.brand_id, t); if (l) { toast(`${l.name} added ✓`); route(); } } }, icon('plus'), `Add a line to ${b.name}`));
 }
 
 async function renderBrands(v) {
@@ -4916,7 +4944,7 @@ async function renderFineRotate(v, photoId) {
 
 function renderConflict(v, rec) {
   const c = rec.conflict;
-  const box = h('div', { class: 'banner bad' }, '⚠ Changed on another device too. Pick which value to keep:');
+  const box = h('div', { class: 'banner bad' }, icon('alert'), 'Changed on another device too. Pick which value to keep:');
   for (const f of c.fields) {
     box.append(h('div', { style: 'margin-top:var(--sp-8)' }, h('b', {}, f), h('div', { class: 'row' },
       h('button', { class: 'small quiet', onclick: () => resolve(f, c.local[f]) }, `This phone: ${c.local[f] || '(empty)'}`),

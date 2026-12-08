@@ -37,7 +37,7 @@ def main():
         check('Nothing here yet' in page.inner_text('body'), 'empty wishlist explains itself')
 
         def add(name, prio='Medium', code='', price='', url='', brand=''):
-            page.get_by_role('button', name='＋ Add a car you want').click(); page.wait_for_selector('.wishform')
+            page.get_by_role('button', name='Add a car you want').click(); page.wait_for_selector('.wishform')
             page.fill('.wishform input[aria-label="Car name"]', name)
             if brand: page.select_option('.wishform select[aria-label="Brand"]', label=brand)
             if code: page.fill('.wishform input[aria-label="Product code"]', code)

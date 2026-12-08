@@ -47,7 +47,7 @@ def main():
               '| Box 2 | Nissan R390 | 1998 | - | Mini GT | White | Fun fact: Only a few road cars. |\n' + \
               '| Box 3 | Porsche 917K Gulf | 1970 | T64-001 | Tarmac | Light blue | Pop culture: Le Mans, the film. |'
         page.evaluate(f'window.__clip = {json.dumps(ans)}')
-        page.get_by_role('button', name='📋 Paste & use').click(); page.wait_for_selector('.namelist')
+        page.get_by_role('button', name='Paste & use').click(); page.wait_for_selector('.namelist')
         rows = page.locator('.nl-row')
         check(rows.count() == 3, 'one check page with all 3')
         r3 = rows.nth(2)
