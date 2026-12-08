@@ -27,12 +27,29 @@ export function ownedGroups(copies, modelById) {
   return [...g.values()].sort((a, b) => unset(a) - unset(b) || b.n - a.n || a.key.localeCompare(b.key));
 }
 
-export function replacementTotals(copies, modelById, map) {
-  let sum = 0, covered = 0;
+// s1-0.89.0: a car with a confirmed shop price found online uses that price; others use B's typical price.
+export function replacementTotals(copies, modelById, map, shop = new Map()) {
+  let sum = 0, covered = 0, fromShop = 0;
   for (const c of copies) {
     const m = modelById.get(c.model_id); if (!m) continue;
-    const p = map.get(typicalKey(m.brand_id, m.scale_id));
-    if (p != null) { sum += p; covered++; }
+    const s = shop.get(c.model_id);
+    const p = s != null ? s : map.get(typicalKey(m.brand_id, m.scale_id));
+    if (p != null) { sum += p; covered++; if (s != null) fromShop++; }
   }
-  return { sum, covered, total: copies.length };
+  return { sum, covered, total: copies.length, fromShop };
+}
+
+// Latest confirmed shop price (retail, in ₹ or with a typed rate) per car → Map(model_id → ₹)
+export function shopPriceMap(evidence) {
+  const best = new Map();
+  for (const e of evidence) {
+    if (e.deleted_at || e.evidence_type !== 'retail' || e.match_confirmed !== 'yes') continue;
+    const p = num(e.price); if (p == null) continue;
+    const cur = String(e.currency || 'INR').toUpperCase(), fx = Number(e.fx_rate);
+    const inr = cur === 'INR' ? p : (fx > 0 ? Math.round(p * fx * 100) / 100 : null);
+    if (inr == null) continue;
+    const prev = best.get(e.model_id);
+    if (!prev || String(e.observed_date || '') > prev.date) best.set(e.model_id, { inr, date: String(e.observed_date || '') });
+  }
+  return new Map([...best].map(([k, v]) => [k, v.inr]));
 }

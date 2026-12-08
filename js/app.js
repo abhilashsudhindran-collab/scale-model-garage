@@ -15,8 +15,8 @@ import { COLOUR_FAMILIES, familyFrom, familyLabel, familySwatch } from './colour
 import { weekStats, nextMilestone, questList, shelfDots, nextActions } from './dashfun.js';
 import * as ev from './evidence.js';
 import { RULE as VALUE_RULE, estimateFor, valueTotals, paperGain } from './valuation.js';
-import { typicalKey, typicalMap, ownedGroups, replacementTotals, typicalNum } from './replacement.js';
-import { PRICE_PROMPT_VERSION, PRICE_BATCH, buildPricePrompt, parsePriceAnswer, sourceOf } from './priceround.js';
+import { typicalKey, typicalMap, ownedGroups, replacementTotals, typicalNum, shopPriceMap } from './replacement.js';
+import { PRICE_PROMPT_VERSION, PRICE_BATCH, buildPricePrompt, parsePriceAnswer, sourceOf, SHOP_PROMPT_VERSION, buildShopPrompt } from './priceround.js';
 import { MRP_PROMPT_VERSION, MRP_BATCH, STICKER_ROLES, buildMrpPrompt, parseMrpAnswer, normaliseMrp, mrpTotals, paidTotals } from './mrp.js';
 import { boxColour, lidText } from './boxlook.js';
 import { enhanceParams, svgFilter, applyToImageData, parseLook, lookParams, lookIsPlain, isIdentity, LOOK_KEYS, IDENTITY } from './enhance.js';
@@ -39,7 +39,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.88.0';
+export const APP_VERSION = 's1-0.89.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -862,7 +862,7 @@ async function renderValue(v) {
     h('div', { class: 'big' }, T.valued ? rupees(T.sum) : '—'),
     h('div', {}, `Estimated for ${T.valued} of ${plural(T.total, 'car', 'cars')} · ${T.unvalued} without enough market data (not counted, never ₹0)`),
     G.n ? h('div', { class: 'small', style: 'margin-top:6px' }, h('b', {}, `${G.gain >= 0 ? '▲' : '▼'} ${rupees(Math.abs(G.gain))} on paper`), h('span', { class: 'muted' }, ` vs price paid, on ${plural(G.n, 'car', 'cars')} where both are known. Not a realised gain.`)) : null,
-    await (async () => { const rs = await replacementState(); const rt = replacementTotals(rs.copies, rs.modelById, rs.map);
+    await (async () => { const rs = await replacementState(); const rt = replacementTotals(rs.copies, rs.modelById, rs.map, rs.shop);
       return h('a', { href: '#/typical', class: 'small repline', style: 'display:block;margin-top:6px' }, rt.covered ? `Replacement value (your typical prices): ${rupees(rt.sum)} for ${rt.covered} of ${plural(rt.total, 'car', 'cars')} ›` : 'Set typical shop prices for a replacement value ›'); })(),
     h('p', { class: 'muted small', style: 'margin:8px 0 0' }, `Rule: a car is valued only with at least ${VALUE_RULE.minSold} sold prices for the exact same product from the last ${VALUE_RULE.months} months, recorded on its page. Asking prices never count. Condition differences are not adjusted.`)));
   v.append(await priceRoundCard(live, est, ref));
@@ -893,27 +893,46 @@ async function renderValue(v) {
     done.length ? h('div', { class: 'checklist' }, done.slice(0, 12).map(r => h('div', { class: 'checkrow valrun' }, h('span', {}, fmtDay(r.finished_at)), h('b', {}, Number(r.valued_copies) ? rupees(Number(r.total_estimated_value)) : '—'), h('span', { class: 'muted small' }, `${r.valued_copies} of ${r.owned_copies} (${r.coverage_pct}%)`)))) : h('p', { class: 'muted small' }, 'No snapshots yet.')));
 }
 
-// Gemini price round (s1-0.87.0): text only, no photos. Every price needs a link; only the ones B opens and ticks
-// as the exact same product are saved, as sold prices that then count under rule C18.
-async function priceRoundCard(live, est, ref) {
-  const card = h('div', { class: 'card aicard priceround' }, h('h3', {}, '🔎 Find sold prices with Gemini'));
-  const batch = await meta.get('priceBatch', null), sugg = await meta.get('priceSuggest', {}), asked = await meta.get('priceAsked', {});
+// Gemini price rounds: text only, no photos. Every price needs a link; only the ones B opens and ticks as the exact
+// same product are saved. 'sold' (s1-0.87.0): sold prices that count under rule C18. 'shop' (s1-0.89.0): the price new
+// in a shop today, found by product code + barcode, saved as a retail reference (never counted as market value).
+const ROUNDS = {
+  sold: { title: '🔎 Find sold prices with Gemini', key: 'price', word: ['sold price', 'sold prices'], open: 'Open the sale ›', type: 'completed_sale', listing: 'auction',
+    intro: 'Open each sale. Tick it only if it is the exact same product (same maker, code and version) and it really sold. Unticked prices are not saved.',
+    none: 'Gemini found no sold price with a link.', reason: 'sold price from Gemini, confirmed by B', version: () => PRICE_PROMPT_VERSION,
+    line: (r) => ` · sold ${r.date}${r.condition ? ` · ${r.condition}` : ''} · ${sourceOf(r.url)}`, tickLabel: (r) => `Exact same product, sold: ${r.currency} ${r.price} on ${r.date}`,
+    waitingText: (n) => `${plural(n, 'named car has', 'named cars have')} no estimate yet. Copy the list, paste it in Gemini (it searches the web), then paste its answer here. You check every sale before it counts.`,
+    emptyText: 'No named car waiting: every car is valued or was already asked.', againText: (n) => `Ask again for ${plural(n, 'car', 'cars')} still without an estimate`,
+    prompt: (cars) => buildPricePrompt(cars), example: '| 1 | 1499 | INR | 2026-10-12 | sealed | https://… |' },
+  shop: { title: '🛒 Find shop prices with Gemini', key: 'shop', word: ['shop price', 'shop prices'], open: 'Open the shop page ›', type: 'retail', listing: 'retail',
+    intro: 'Open each shop page. Tick it only if it is the exact same product (same maker, code or barcode, same version), sold new. Unticked prices are not saved.',
+    none: 'Gemini found no shop selling it, with a link.', reason: 'shop price from Gemini, confirmed by B', version: () => SHOP_PROMPT_VERSION,
+    line: (r) => ` · new · seen ${r.date}${r.condition ? ` · ${r.condition}` : ''} · ${sourceOf(r.url)}`, tickLabel: (r) => `Exact same product, new in a shop: ${r.currency} ${r.price}`,
+    waitingText: (n) => `${plural(n, 'named car has', 'named cars have')} no shop price yet. Copy the list (with product codes and barcodes), paste it in Gemini, then paste its answer here. You check every shop page before it counts.`,
+    emptyText: 'No named car waiting: every car has a shop price or was already asked.', againText: (n) => `Ask again for ${plural(n, 'car', 'cars')} still without a shop price`,
+    prompt: (cars) => buildShopPrompt(cars), example: '| 1 | 1099 | INR | 2026-12-08 | Shop name | https://… |' },
+};
+async function priceRoundCard(live, est, ref) { return roundCard('sold', live, (m) => est.get(m.model_id)?.status !== 'valued', ref); }
+async function roundCard(kind, live, stillNeeded, ref) {
+  const R = ROUNDS[kind], K = R.key;
+  const card = h('div', { class: `card aicard priceround ${kind}round` }, h('h3', {}, R.title));
+  const batch = await meta.get(`${K}Batch`, null), sugg = await meta.get(`${K}Suggest`, {}), asked = await meta.get(`${K}Asked`, {});
   const brandName = Object.fromEntries(ref.brands.map(b => [b.brand_id, b.name])), scaleLabel = Object.fromEntries(ref.scales.map(x => [x.scale_id, x.label]));
   const waiting = Object.keys(sugg).filter(id => live.has(id));
   if (waiting.length) {
     const rows = [];
-    card.append(h('p', { class: 'muted small' }, 'Open each sale. Tick it only if it is the exact same product (same maker, code and version) and it really sold. Unticked prices are not saved.'));
+    card.append(h('p', { class: 'muted small' }, R.intro));
     for (const id of waiting) {
       const m = live.get(id), list = sugg[id].rows || [];
       card.append(h('div', { class: 'prcar' }, h('b', {}, m.display_name || m.product_code || 'Car'), h('span', { class: 'muted small' }, ` ${[brandName[m.brand_id], m.product_code].filter(Boolean).join(' · ')}`)));
-      if (!list.length) card.append(h('p', { class: 'muted small', style: 'margin:2px 0 8px' }, 'Gemini found no sold price with a link.'));
+      if (!list.length) card.append(h('p', { class: 'muted small', style: 'margin:2px 0 8px' }, R.none));
       for (const r of list) {
-        const tick = h('input', { type: 'checkbox', 'aria-label': `Exact same product, sold: ${r.currency} ${r.price} on ${r.date}` });
+        const tick = h('input', { type: 'checkbox', 'aria-label': R.tickLabel(r) });
         const fx = r.currency === 'INR' ? null : h('input', { inputmode: 'decimal', class: 'prfx', placeholder: `Rate ${r.currency} → ₹ (optional)`, 'aria-label': `Rate ${r.currency} to rupees` });
         rows.push({ id, r, tick, fx });
         card.append(h('div', { class: 'prrow' },
-          h('label', { class: 'prtick' }, tick, h('span', {}, h('b', {}, r.currency === 'INR' ? rupees(r.price) : `${r.currency} ${r.price}`), h('span', { class: 'muted small' }, ` · sold ${r.date}${r.condition ? ` · ${r.condition}` : ''} · ${sourceOf(r.url)}`))),
-          h('a', { href: r.url, target: '_blank', rel: 'noopener noreferrer', class: 'small' }, 'Open the sale ›'), fx));
+          h('label', { class: 'prtick' }, tick, h('span', {}, h('b', {}, r.currency === 'INR' ? rupees(r.price) : `${r.currency} ${r.price}`), h('span', { class: 'muted small' }, R.line(r)))),
+          h('a', { href: r.url, target: '_blank', rel: 'noopener noreferrer', class: 'small' }, R.open), fx));
       }
     }
     card.append(h('button', { type: 'button', class: 'wide prsave', onclick: async () => {
@@ -921,31 +940,32 @@ async function priceRoundCard(live, est, ref) {
       for (const x of rows) {
         if (!x.tick.checked) continue;
         const rate = x.fx && Number(x.fx.value) > 0 ? String(Number(x.fx.value)) : '';
-        const rec = await store.create('price_evidence', { model_id: x.id, evidence_type: 'completed_sale', source_name: `${sourceOf(x.r.url)} (found by Gemini)`, url: x.r.url, observed_date: x.r.date,
-          price: String(x.r.price), currency: x.r.currency, region: x.r.currency === 'INR' ? 'IN' : '', condition_text: x.r.condition, condition_mapped: 'unknown', listing_type: 'auction', match_confirmed: 'yes',
+        const src = kind === 'shop' && x.r.condition ? `${x.r.condition} (found by Gemini)` : `${sourceOf(x.r.url)} (found by Gemini)`;
+        const rec = await store.create('price_evidence', { model_id: x.id, evidence_type: R.type, source_name: src.slice(0, 80), url: x.r.url, observed_date: x.r.date,
+          price: String(x.r.price), currency: x.r.currency, region: x.r.currency === 'INR' ? 'IN' : '', condition_text: kind === 'shop' ? 'new' : x.r.condition, condition_mapped: kind === 'shop' ? 'new' : 'unknown', listing_type: R.listing, match_confirmed: 'yes',
           fx_rate: rate, fx_source: rate ? 'typed by B' : '', fx_date: rate ? todayIso() : '', notes: 'opened and confirmed by B' });
-        await store.logChange('price_evidence', rec.evidence_id, 'created', '', `completed_sale ${x.r.currency} ${x.r.price}`, 'sold price from Gemini, confirmed by B');
+        await store.logChange('price_evidence', rec.evidence_id, 'created', '', `${R.type} ${x.r.currency} ${x.r.price}`, R.reason);
         n++;
       }
       const log = await store.get('ai_log', sugg[waiting[0]]?.logId);
       if (log) await store.update('ai_log', log.ai_log_id, { confirmed_values: JSON.stringify(rows.filter(x => x.tick.checked).map(x => ({ model_id: x.id, ...x.r }))) });
-      await meta.set('priceSuggest', {});
-      toast(n ? `${plural(n, 'sold price', 'sold prices')} saved ✓` : 'Nothing ticked, nothing saved', 3000); autoSyncSoon(); route();
+      await meta.set(`${K}Suggest`, {});
+      toast(n ? `${plural(n, R.word[0], R.word[1])} saved ✓` : 'Nothing ticked, nothing saved', 3000); autoSyncSoon(); route();
     } }, 'Save ticked prices'),
-    h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: async () => { await meta.set('priceSuggest', {}); route(); } }, 'Discard all'));
+    h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: async () => { await meta.set(`${K}Suggest`, {}); route(); } }, 'Discard all'));
     return card;
   }
   if (batch) {
     const ta = h('textarea', { placeholder: 'Paste Gemini\'s whole reply here', 'aria-label': 'Prices answer' });
     const use = async () => {
       const got = parsePriceAnswer(ta.value, batch.ids.length);
-      if (!got.size) { toast('No rows found. They look like: | 1 | 1499 | INR | 2026-10-12 | sealed | https://… |', 5000, 'warn'); return; }
-      const next = {}, a = { ...(await meta.get('priceAsked', {})) };
+      if (!got.size) { toast(`No rows found. They look like: ${R.example}`, 5000, 'warn'); return; }
+      const next = {}, a = { ...(await meta.get(`${K}Asked`, {})) };
       batch.ids.forEach((id, i) => { a[id] = store.nowIso(); if (got.has(i + 1)) next[id] = { rows: got.get(i + 1), logId: batch.logId }; });
-      await meta.set('priceSuggest', next); await meta.set('priceAsked', a); await meta.set('priceBatch', null);
+      await meta.set(`${K}Suggest`, next); await meta.set(`${K}Asked`, a); await meta.set(`${K}Batch`, null);
       await store.update('ai_log', batch.logId, { ai_response_raw: ta.value.slice(0, 5000), suggested_values: JSON.stringify([...got].map(([n, rs]) => ({ model_id: batch.ids[n - 1], rows: rs }))), processed_at: store.nowIso() });
       const found = [...got.values()].reduce((x, rs) => x + rs.length, 0);
-      toast(`${plural(found, 'sold price', 'sold prices')} with a link: open and check them`, 3500); route(); autoSyncSoon();
+      toast(`${plural(found, R.word[0], R.word[1])} with a link: open and check them`, 3500); route(); autoSyncSoon();
     };
     card.append(h('p', { class: 'muted' }, `Paste Gemini's reply for ${plural(batch.ids.length, 'car', 'cars')} here.`), ta,
       h('div', { class: 'row', style: 'margin-top:8px' },
@@ -953,44 +973,46 @@ async function priceRoundCard(live, est, ref) {
         h('button', { type: 'button', class: 'quiet pruse', onclick: use }, 'Use this answer')),
       h('div', { class: 'row', style: 'margin-top:8px' },
         h('button', { type: 'button', class: 'ghost small', onclick: async () => { toast(await copyText(batch.prompt) ? 'List copied ✓ Paste it in Gemini' : 'Could not copy', 2500); } }, 'Copy the list again'),
-        h('button', { type: 'button', class: 'ghost small', onclick: async () => { await meta.set('priceBatch', null); route(); } }, 'Cancel')));
+        h('button', { type: 'button', class: 'ghost small', onclick: async () => { await meta.set(`${K}Batch`, null); route(); } }, 'Cancel')));
     return card;
   }
-  const need = [...live.values()].filter(m => String(m.display_name || '').trim() && est.get(m.model_id)?.status !== 'valued' && !asked[m.model_id])
+  const need = [...live.values()].filter(m => String(m.display_name || '').trim() && stillNeeded(m) && !asked[m.model_id])
     .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
-  const askedLeft = [...live.values()].filter(m => asked[m.model_id] && est.get(m.model_id)?.status !== 'valued');
-  card.append(h('p', { class: 'muted small' }, need.length
-    ? `${plural(need.length, 'named car has', 'named cars have')} no estimate yet. Copy the list, paste it in Gemini (it searches the web), then paste its answer here. You check every sale before it counts.`
-    : 'No named car waiting: every car is valued or was already asked.'),
+  const askedLeft = [...live.values()].filter(m => asked[m.model_id] && stillNeeded(m));
+  card.append(h('p', { class: 'muted small' }, need.length ? R.waitingText(need.length) : R.emptyText),
     need.length ? h('button', { type: 'button', class: 'wide prgo', onclick: async () => {
       const go = need.slice(0, PRICE_BATCH);
-      const prompt = buildPricePrompt(go.map(m => ({ brand: brandName[m.brand_id] || m.printed_brand_text || '', name: m.display_name, code: m.product_code || '', scale: scaleLabel[m.scale_id] || '' })));
+      const bc = new Map();
+      if (kind === 'shop') for (const i of await store.list('product_identifiers')) if (i.identifier_type === 'barcode' && String(i.value_raw || '').trim() && !bc.has(i.model_id)) bc.set(i.model_id, String(i.value_raw).trim());
+      const prompt = R.prompt(go.map(m => ({ brand: brandName[m.brand_id] || m.printed_brand_text || '', name: m.display_name, code: m.product_code || '', barcode: bc.get(m.model_id) || '', scale: scaleLabel[m.scale_id] || '' })));
       const copied = await copyText(prompt);
-      const log = await store.create('ai_log', { ai_tool: 'gemini_or_claude_app (copy-paste)', prompt_version: PRICE_PROMPT_VERSION, input_photo_ids: '', processed_at: store.nowIso() });
-      await meta.set('priceBatch', { logId: log.ai_log_id, ids: go.map(m => m.model_id), prompt });
+      const log = await store.create('ai_log', { ai_tool: 'gemini_or_claude_app (copy-paste)', prompt_version: R.version(), input_photo_ids: '', processed_at: store.nowIso() });
+      await meta.set(`${K}Batch`, { logId: log.ai_log_id, ids: go.map(m => m.model_id), prompt });
       toast(copied ? 'List copied ✓ Paste it in Gemini, then copy its reply back here' : 'Could not copy: tap "Copy the list again"', 4500); route();
     } }, `Copy the list for ${plural(Math.min(PRICE_BATCH, need.length), 'car', 'cars')}`) : null,
-    askedLeft.length ? h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: async () => { const a = { ...(await meta.get('priceAsked', {})) }; for (const m of askedLeft) delete a[m.model_id]; await meta.set('priceAsked', a); toast(`${plural(askedLeft.length, 'car', 'cars')} can be asked again`); route(); } }, `Ask again for ${plural(askedLeft.length, 'car', 'cars')} still without an estimate`) : null);
+    askedLeft.length ? h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: async () => { const a = { ...(await meta.get(`${K}Asked`, {})) }; for (const m of askedLeft) delete a[m.model_id]; await meta.set(`${K}Asked`, a); toast(`${plural(askedLeft.length, 'car', 'cars')} can be asked again`); route(); } }, R.againText(askedLeft.length)) : null);
   return card;
 }
 
 // ---------- Replacement value (s1-0.88.0, B 8 Dec, option B) ----------
 // B types a typical shop price per brand + scale; the app adds it up over owned copies. Labelled as B's own estimate.
 async function replacementState() {
-  const [models, inventory, rows, ref] = await Promise.all([store.list('models'), store.list('inventory'), store.list('typical_prices', { includeDeleted: true }), refData()]);
+  const [models, inventory, rows, ref, evs] = await Promise.all([store.list('models'), store.list('inventory'), store.list('typical_prices', { includeDeleted: true }), refData(), store.list('price_evidence')]);
   const modelById = new Map(models.filter(m => !m.deleted_at).map(m => [m.model_id, m]));
   const copies = inventory.filter(i => i.ownership_status === 'Owned' && !i.deleted_at && modelById.has(i.model_id));
-  return { modelById, copies, rows, map: typicalMap(rows), ref };
+  return { modelById, copies, rows, map: typicalMap(rows), ref, shop: shopPriceMap(evs) };
 }
 async function renderTypical(v) {
   const st = await replacementState();
   const brandName = Object.fromEntries(st.ref.brands.map(b => [b.brand_id, b.name])), scaleLabel = Object.fromEntries(st.ref.scales.map(x => [x.scale_id, x.label]));
-  const T = replacementTotals(st.copies, st.modelById, st.map);
+  const T = replacementTotals(st.copies, st.modelById, st.map, st.shop);
   v.append(h('a', { href: '#/dash', class: 'back' }, '← Dashboard'), h('h2', {}, '🏷 Replacement value'));
   v.append(h('div', { class: 'card reptotal' },
     h('div', { class: 'big' }, T.covered ? rupees(T.sum) : '—'),
     h('div', {}, `Covers ${T.covered} of ${plural(T.total, 'car', 'cars')}`),
+    T.fromShop ? h('div', { class: 'small', style: 'margin-top:4px' }, `${plural(T.fromShop, 'car uses', 'cars use')} a shop price found online; the rest use your typical prices.`) : null,
     h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'What it would roughly cost to buy these cars again at your typical shop prices. Your own estimate: not what you paid, not MRP, not market value. Groups without a price are left out, never counted as ₹0.')));
+  v.append(await roundCard('shop', st.modelById, (m) => !st.shop.has(m.model_id), st.ref));
   const groups = ownedGroups(st.copies, st.modelById);
   const inputs = groups.map(g => {
     const cur = st.map.get(g.key);
@@ -1020,7 +1042,7 @@ async function renderTypical(v) {
   // Per storage box
   const byBox = new Map(); st.copies.forEach(c => { const k = c.storage_location || ''; if (k) (byBox.get(k) || byBox.set(k, []).get(k)).push(c); });
   const boxRows = [...byBox.entries()].sort((a, b) => (parseInt(a[0].replace(/\D/g, ''), 10) || 0) - (parseInt(b[0].replace(/\D/g, ''), 10) || 0));
-  if (boxRows.length && T.covered) v.append(h('div', { class: 'card' }, h('h3', {}, 'By storage box'), h('div', { class: 'checklist' }, boxRows.map(([k, cs]) => { const t = replacementTotals(cs, st.modelById, st.map);
+  if (boxRows.length && T.covered) v.append(h('div', { class: 'card' }, h('h3', {}, 'By storage box'), h('div', { class: 'checklist' }, boxRows.map(([k, cs]) => { const t = replacementTotals(cs, st.modelById, st.map, st.shop);
     return h('div', { class: 'checkrow repbox' }, h('span', {}, k), h('b', {}, t.covered ? rupees(t.sum) : '—'), h('span', { class: 'muted small' }, `${t.covered} of ${cs.length}`)); }))));
 }
 
@@ -1320,7 +1342,7 @@ async function renderDash(v) {
     h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'Add a purchase: tap "🛍 Just bought?" when you photograph a new car. Sold, gifts, refunds and repairs: on the car page, under each copy. Unknown prices are left out, never counted as ₹0.')));
 
   // Replacement value (s1-0.88.0): B's typical shop prices per brand + scale
-  { const rs = await replacementState(); const rt = replacementTotals(rs.copies, rs.modelById, rs.map);
+  { const rs = await replacementState(); const rt = replacementTotals(rs.copies, rs.modelById, rs.map, rs.shop);
     v.querySelector('details.dsec[data-sec="money"]')?.append(h('a', { href: '#/typical', class: 'card navlink replink' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, '🛒'),
       h('span', { class: 'wl-tx' }, h('b', {}, rt.covered ? `Replacement value: ${rupees(rt.sum)}` : 'Replacement value'), h('span', { class: 'muted small' }, rt.covered ? `covers ${rt.covered} of ${plural(rt.total, 'car', 'cars')} · your typical shop prices` : 'Set a typical shop price per brand and scale')),
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))); }

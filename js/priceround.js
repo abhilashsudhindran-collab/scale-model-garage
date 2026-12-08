@@ -6,6 +6,7 @@ import { safeUrl, priceNum } from './evidence.js';
 
 export const PRICE_PROMPT_VERSION = 'prices-v1';
 export const PRICE_BATCH = 15;
+export const SHOP_PROMPT_VERSION = 'shop-v1';
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'JPY', 'AED', 'SGD', 'AUD', 'CAD', 'HKD', 'MYR', 'THB'];
 
 export function buildPricePrompt(cars, today = new Date()) {
@@ -22,6 +23,25 @@ export function buildPricePrompt(cars, today = new Date()) {
     ...cars.map((c, i) => `${i + 1}. ${[c.brand || '-', c.name || '-', c.code || '-', c.scale || '-'].join(' | ')}`),
     '',
     `Rules: only sales from ${from} onwards. Only the exact same product (same maker, same product code or casting and version). Up to 3 rows per car, one sale per row, each with the direct link to that sale. Sold date as YYYY-MM-DD. Price as a number only, in the currency of the sale. If you find no sold price for a car, write one row with - in every cell after the number. Never estimate or make up a price or a link. No other text.`,
+  ].join('\n');
+}
+
+// Shop price round (s1-0.89.0, B 8 Dec: "cant the gemini find the prices from the barcodes online"): the price of the
+// car NEW in a shop today, found by product code and barcode, one link per price. A retail reference only.
+export function buildShopPrompt(cars, today = new Date()) {
+  const d = today.toISOString().slice(0, 10);
+  return [
+    'Search the web for the CURRENT price of these die-cast model cars sold NEW in shops, preferably shops in India (otherwise anywhere).',
+    'Use the product code and the barcode (EAN/UPC) to find the exact product.',
+    'Reply with ONE table only, with exactly these 6 column headings:',
+    '| # | Price | Currency | Date seen | Shop | Link |',
+    'Example row:',
+    `| 1 | 1099 | INR | ${d} | Example Toys | https://www.example.in/product/123 |`,
+    '',
+    'Cars (number. model maker | car name | product code | barcode | scale):',
+    ...cars.map((c, i) => `${i + 1}. ${[c.brand || '-', c.name || '-', c.code || '-', c.barcode || '-', c.scale || '-'].join(' | ')}`),
+    '',
+    `Rules: only the exact same product (same maker, same product code or barcode, same version). New, not used, not auctions. Up to 2 rows per car, one shop per row, each with the direct link to that product page. Date seen as YYYY-MM-DD (today is ${d}). Price as a number only, in the shop's currency. If you find no shop selling it, write one row with - in every cell after the number. Never estimate or make up a price or a link. No other text.`,
   ].join('\n');
 }
 
