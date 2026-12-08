@@ -1074,3 +1074,11 @@ details.dsec .mrplink { display: flex; align-items: center; gap: 10px; text-deco
 .valtop .havetxt { flex: 1; }
 details.dsec .valuelink { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; }
 .banner.ok.valstatus { background: color-mix(in srgb, var(--ok, #2e7d32) 12%, var(--surface)); }
+
+/* Gemini price round (s1-0.87.0) */
+.priceround .prcar { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.priceround .prrow { display: flex; flex-direction: column; gap: 4px; padding: 6px 0 6px 4px; }
+.priceround .prtick { display: flex; gap: 10px; align-items: flex-start; }
+.priceround .prtick input { width: 22px; height: 22px; flex: none; margin-top: 2px; }
+.priceround .prfx { max-width: 220px; }
+.priceround .prsave { margin-top: 12px; }
