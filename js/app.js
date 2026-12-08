@@ -15,6 +15,7 @@ import { COLOUR_FAMILIES, familyFrom, familyLabel, familySwatch } from './colour
 import { weekStats, nextMilestone, questList, shelfDots, nextActions } from './dashfun.js';
 import * as ev from './evidence.js';
 import { RULE as VALUE_RULE, estimateFor, valueTotals, paperGain } from './valuation.js';
+import { typicalKey, typicalMap, ownedGroups, replacementTotals, typicalNum } from './replacement.js';
 import { PRICE_PROMPT_VERSION, PRICE_BATCH, buildPricePrompt, parsePriceAnswer, sourceOf } from './priceround.js';
 import { MRP_PROMPT_VERSION, MRP_BATCH, STICKER_ROLES, buildMrpPrompt, parseMrpAnswer, normaliseMrp, mrpTotals, paidTotals } from './mrp.js';
 import { boxColour, lidText } from './boxlook.js';
@@ -38,7 +39,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.87.0';
+export const APP_VERSION = 's1-0.88.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -356,6 +357,7 @@ async function route() {
     else if (hash.startsWith('#/insights')) await renderInsights(v);
     else if (hash.startsWith('#/mrp')) await renderMrp(v);
     else if (hash.startsWith('#/value')) await renderValue(v);
+    else if (hash.startsWith('#/typical')) await renderTypical(v);
     else if (hash.startsWith('#/item/') && helperInfo && (await store.getRecord('models', decodeURIComponent(hash.slice(7))))?.lookup) await renderLookupItem(v, decodeURIComponent(hash.slice(7)));
     else if (hash.startsWith('#/item/')) await renderItem(v, decodeURIComponent(hash.slice(7)));
     else if (hash.startsWith('#/crop/')) await renderCrop(v, decodeURIComponent(hash.slice(7)));
@@ -860,6 +862,8 @@ async function renderValue(v) {
     h('div', { class: 'big' }, T.valued ? rupees(T.sum) : '—'),
     h('div', {}, `Estimated for ${T.valued} of ${plural(T.total, 'car', 'cars')} · ${T.unvalued} without enough market data (not counted, never ₹0)`),
     G.n ? h('div', { class: 'small', style: 'margin-top:6px' }, h('b', {}, `${G.gain >= 0 ? '▲' : '▼'} ${rupees(Math.abs(G.gain))} on paper`), h('span', { class: 'muted' }, ` vs price paid, on ${plural(G.n, 'car', 'cars')} where both are known. Not a realised gain.`)) : null,
+    await (async () => { const rs = await replacementState(); const rt = replacementTotals(rs.copies, rs.modelById, rs.map);
+      return h('a', { href: '#/typical', class: 'small repline', style: 'display:block;margin-top:6px' }, rt.covered ? `Replacement value (your typical prices): ${rupees(rt.sum)} for ${rt.covered} of ${plural(rt.total, 'car', 'cars')} ›` : 'Set typical shop prices for a replacement value ›'); })(),
     h('p', { class: 'muted small', style: 'margin:8px 0 0' }, `Rule: a car is valued only with at least ${VALUE_RULE.minSold} sold prices for the exact same product from the last ${VALUE_RULE.months} months, recorded on its page. Asking prices never count. Condition differences are not adjusted.`)));
   v.append(await priceRoundCard(live, est, ref));
   // Per storage box
@@ -968,6 +972,56 @@ async function priceRoundCard(live, est, ref) {
     } }, `Copy the list for ${plural(Math.min(PRICE_BATCH, need.length), 'car', 'cars')}`) : null,
     askedLeft.length ? h('button', { type: 'button', class: 'ghost small', style: 'margin-top:8px', onclick: async () => { const a = { ...(await meta.get('priceAsked', {})) }; for (const m of askedLeft) delete a[m.model_id]; await meta.set('priceAsked', a); toast(`${plural(askedLeft.length, 'car', 'cars')} can be asked again`); route(); } }, `Ask again for ${plural(askedLeft.length, 'car', 'cars')} still without an estimate`) : null);
   return card;
+}
+
+// ---------- Replacement value (s1-0.88.0, B 8 Dec, option B) ----------
+// B types a typical shop price per brand + scale; the app adds it up over owned copies. Labelled as B's own estimate.
+async function replacementState() {
+  const [models, inventory, rows, ref] = await Promise.all([store.list('models'), store.list('inventory'), store.list('typical_prices', { includeDeleted: true }), refData()]);
+  const modelById = new Map(models.filter(m => !m.deleted_at).map(m => [m.model_id, m]));
+  const copies = inventory.filter(i => i.ownership_status === 'Owned' && !i.deleted_at && modelById.has(i.model_id));
+  return { modelById, copies, rows, map: typicalMap(rows), ref };
+}
+async function renderTypical(v) {
+  const st = await replacementState();
+  const brandName = Object.fromEntries(st.ref.brands.map(b => [b.brand_id, b.name])), scaleLabel = Object.fromEntries(st.ref.scales.map(x => [x.scale_id, x.label]));
+  const T = replacementTotals(st.copies, st.modelById, st.map);
+  v.append(h('a', { href: '#/dash', class: 'back' }, '← Dashboard'), h('h2', {}, '🏷 Replacement value'));
+  v.append(h('div', { class: 'card reptotal' },
+    h('div', { class: 'big' }, T.covered ? rupees(T.sum) : '—'),
+    h('div', {}, `Covers ${T.covered} of ${plural(T.total, 'car', 'cars')}`),
+    h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'What it would roughly cost to buy these cars again at your typical shop prices. Your own estimate: not what you paid, not MRP, not market value. Groups without a price are left out, never counted as ₹0.')));
+  const groups = ownedGroups(st.copies, st.modelById);
+  const inputs = groups.map(g => {
+    const cur = st.map.get(g.key);
+    const inp = h('input', { inputmode: 'decimal', class: 'typin', value: cur ?? '', placeholder: '₹ each', 'aria-label': `Typical price for ${brandName[g.brand_id] || 'brand not set'} ${scaleLabel[g.scale_id] || 'scale not set'}` });
+    return { g, inp, cur };
+  });
+  v.append(h('div', { class: 'card typlist' }, h('h3', {}, 'Typical shop price, per brand and scale'),
+    h('p', { class: 'muted small', style: 'margin:0 0 8px' }, 'Type what one new car of each kind usually costs you. Leave empty to skip a group.'),
+    ...inputs.map(({ g, inp }) => {
+      const sub = st.map.has(g.key) ? `${g.n} × ${rupees(st.map.get(g.key))} = ${rupees(g.n * st.map.get(g.key))}` : plural(g.n, 'car', 'cars');
+      return h('div', { class: 'typrow' }, h('div', { class: 'typtx' }, h('b', {}, `${brandName[g.brand_id] || 'Brand not set'} · ${scaleLabel[g.scale_id] || 'scale not set'}`), h('span', { class: 'muted small' }, sub)), h('span', { class: 'typcur' }, '₹'), inp);
+    }),
+    h('button', { type: 'button', class: 'wide typsave', onclick: async () => {
+      let n = 0;
+      for (const { g, inp, cur } of inputs) {
+        const t = inp.value.trim(), val = t ? typicalNum(t) : null;
+        if (t && val == null) { toast(`"${t}" is not an amount like 1100 — that row was skipped`, 4000, 'warn'); continue; }
+        if ((val ?? null) === (cur ?? null)) continue;
+        const row = st.rows.find(r => !r.deleted_at && typicalKey(r.brand_id, r.scale_id) === g.key);
+        if (row && val == null) { await store.archive('typical_prices', row.typical_price_id); await store.logChange('typical_prices', row.typical_price_id, 'price', row.price, '', 'typical price cleared'); }
+        else if (row) { await store.update('typical_prices', row.typical_price_id, { price: String(val) }); await store.logChange('typical_prices', row.typical_price_id, 'price', row.price, String(val), 'typical price changed'); }
+        else if (val != null) { const r = await store.create('typical_prices', { brand_id: g.brand_id, scale_id: g.scale_id, price: String(val), currency: 'INR' }); await store.logChange('typical_prices', r.typical_price_id, 'price', '', String(val), 'typical price set'); }
+        n++;
+      }
+      toast(n ? `${plural(n, 'price', 'prices')} saved ✓` : 'Nothing changed', 2500); autoSyncSoon(); route();
+    } }, 'Save prices')));
+  // Per storage box
+  const byBox = new Map(); st.copies.forEach(c => { const k = c.storage_location || ''; if (k) (byBox.get(k) || byBox.set(k, []).get(k)).push(c); });
+  const boxRows = [...byBox.entries()].sort((a, b) => (parseInt(a[0].replace(/\D/g, ''), 10) || 0) - (parseInt(b[0].replace(/\D/g, ''), 10) || 0));
+  if (boxRows.length && T.covered) v.append(h('div', { class: 'card' }, h('h3', {}, 'By storage box'), h('div', { class: 'checklist' }, boxRows.map(([k, cs]) => { const t = replacementTotals(cs, st.modelById, st.map);
+    return h('div', { class: 'checkrow repbox' }, h('span', {}, k), h('b', {}, t.covered ? rupees(t.sum) : '—'), h('span', { class: 'muted small' }, `${t.covered} of ${cs.length}`)); }))));
 }
 
 // ---------- MRP round (s1-0.84.0, B 8 Dec) ----------
@@ -1265,6 +1319,11 @@ async function renderDash(v) {
     h('div', { class: 'row', style: 'gap:8px;justify-content:flex-start;flex-wrap:wrap;margin-top:10px' }, h('a', { href: '#/order', class: 'btnlink small' }, '📦 Split an order\'s shipping')),
     h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'Add a purchase: tap "🛍 Just bought?" when you photograph a new car. Sold, gifts, refunds and repairs: on the car page, under each copy. Unknown prices are left out, never counted as ₹0.')));
 
+  // Replacement value (s1-0.88.0): B's typical shop prices per brand + scale
+  { const rs = await replacementState(); const rt = replacementTotals(rs.copies, rs.modelById, rs.map);
+    v.querySelector('details.dsec[data-sec="money"]')?.append(h('a', { href: '#/typical', class: 'card navlink replink' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, '🛒'),
+      h('span', { class: 'wl-tx' }, h('b', {}, rt.covered ? `Replacement value: ${rupees(rt.sum)}` : 'Replacement value'), h('span', { class: 'muted small' }, rt.covered ? `covers ${rt.covered} of ${plural(rt.total, 'car', 'cars')} · your typical shop prices` : 'Set a typical shop price per brand and scale')),
+      h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))); }
   // MRP (retail reference) and the MRP round (s1-0.84.0)
   { const mt = mrpTotals(copies);
     v.querySelector('details.dsec[data-sec="money"]')?.append(h('a', { href: '#/mrp', class: 'card navlink mrplink' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, '🏷'),

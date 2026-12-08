@@ -1113,3 +1113,11 @@ details.dsec .valuelink { display: flex; align-items: center; gap: 10px; text-de
 .priceround .prtick input { width: 22px; height: 22px; flex: none; margin-top: 2px; }
 .priceround .prfx { max-width: 220px; }
 .priceround .prsave { margin-top: 12px; }
+
+/* Replacement value (s1-0.88.0) */
+.reptotal .big { font-size: 2.2rem; font-weight: 800; }
+.typlist .typrow { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.typlist .typtx { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.typlist .typin { width: 110px; flex: none; }
+.typlist .typsave { margin-top: 12px; }
+details.dsec .replink { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; }

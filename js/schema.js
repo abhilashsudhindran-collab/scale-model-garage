@@ -24,6 +24,7 @@ export const TABS = {
   PRICE_EVIDENCE: { entity: 'price_evidence', id: 'evidence_id', cols: ['model_id', 'evidence_type', 'source_name', 'url', 'observed_date', 'price', 'currency', 'region', 'condition_text', 'condition_mapped', 'listing_type', 'match_confirmed', 'fx_rate', 'fx_source', 'fx_date', 'notes'] },
   VALUE_HISTORY: { entity: 'value_history', id: 'valuation_id', cols: ['run_id', 'inventory_id', 'model_id', 'status', 'estimated_value', 'currency', 'evidence_ids', 'evidence_count', 'confidence', 'method_note', 'valued_at'] },
   VALUATION_RUNS: { entity: 'valuation_runs', id: 'run_id', cols: ['scope', 'status', 'started_at', 'finished_at', 'items_total', 'items_done', 'owned_copies', 'valued_copies', 'coverage_pct', 'total_estimated_value', 'currency'] },
+  TYPICAL_PRICES: { entity: 'typical_prices', id: 'typical_price_id', cols: ['brand_id', 'scale_id', 'price', 'currency', 'notes'] }, // s1-0.88.0: B's typical shop price per brand + scale
   STORAGE_BOXES: { entity: 'storage_boxes', id: 'storage_box_id', cols: ['box_label', 'box_name', 'notes', 'box_size', 'box_brand', 'box_scale', 'box_packed_at', 'box_label_at'] },
   AI_LOG: { entity: 'ai_log', id: 'ai_log_id', cols: ['capture_session_id', 'model_id', 'ai_tool', 'prompt_version', 'input_photo_ids', 'ai_response_raw', 'suggested_values', 'confidence_data', 'confirmed_values', 'processed_at'] },
   CHANGE_LOG: { entity: 'change_log', id: 'change_id', cols: ['entity', 'record_id', 'field', 'old_value', 'new_value', 'reason', 'evidence_ref', 'changed_at'] },
@@ -41,7 +42,7 @@ export const tabOfEntity = (entity) => Object.keys(TABS).find(k => TABS[k].entit
 export const idColOfEntity = (entity) => TABS[tabOfEntity(entity)].id;
 
 // Entities the Stage 1 app keeps a local copy of and syncs.
-export const SYNCED_ENTITIES = ['brands', 'product_lines', 'scales', 'categories', 'models', 'product_identifiers', 'inventory', 'photos', 'change_log', 'ai_log', 'storage_boxes', 'aliases', 'wishlist', 'orders', 'transactions', 'price_evidence', 'value_history', 'valuation_runs'];
+export const SYNCED_ENTITIES = ['brands', 'product_lines', 'scales', 'categories', 'models', 'product_identifiers', 'inventory', 'photos', 'change_log', 'ai_log', 'storage_boxes', 'aliases', 'wishlist', 'orders', 'transactions', 'price_evidence', 'value_history', 'valuation_runs', 'typical_prices'];
 
 // Drive folder layout (brief §14; D24 drops 07_SOURCE_CODE).
 export const FOLDERS = ['00_DATABASE', '01_MODEL_IMAGES', '02_PACKAGING', '03_PRODUCT_LABELS', '04_WISHLIST', '05_EXPORTS', '06_BACKUPS', '08_DOCUMENTATION'];
