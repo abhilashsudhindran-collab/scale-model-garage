@@ -34,7 +34,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.80.0';
+export const APP_VERSION = 's1-0.81.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -1551,6 +1551,10 @@ async function renderGarage(v) {
     const boxesOf = (mid) => { let b = boxesMemo.get(mid); if (!b) { b = [...new Set((ownedByModel.get(mid) || []).map(i => i.storage_location).filter(Boolean))].sort(new Intl.Collator(undefined, { numeric: true }).compare); boxesMemo.set(mid, b); } return b; };
     const cmp = sortCompare(garageSort, { brandOf: (m) => brandName[m.brand_id] || m.printed_brand_text || '', boxOf: (m) => boxesOf(m.model_id)[0] || '' });
     let list = (garageFilter === 'archived' ? archived : active).slice().sort((a, b) => cmp(a.data, b.data));
+    // One matcher (s1-0.81.0, audit 7 Dec P1 #4): every car the quick results and "Do I have it?" find (short forms like
+    // VW/Volkswagen, one typo, keywords, codes with another ending) is in this list too. The plain word search below still
+    // adds cars found by brand, scale, storage box, notes or barcode.
+    const lookHits = q && !/^box\s*[a-z0-9-]+$/i.test(q) && garageFilter !== 'archived' ? new Set(haveLookup(q, quickCtx.look).hits.map(x => x.model.model_id)) : null;
     list = list.filter(r => {
       const m = r.data;
       if (garageFilter === 'quick' && m.completeness_status !== 'quick') return false;
@@ -1564,7 +1568,7 @@ async function renderGarage(v) {
       const boxQ = q.match(/^box\s*([a-z0-9-]+)$/i);
       if (boxQ) return String(storageByModel.get(m.model_id) || '').toLowerCase().split(/\s+(?=box)/).some(loc => loc.trim().replace(/^box\s*/, '') === boxQ[1]);
       const hay = [m.display_name, m.product_code, brandName[m.brand_id], lineName[m.line_id], m.printed_brand_text, scaleLabel[m.scale_id], m.variant, m.series, m.keywords, m.notes, storageByModel.get(m.model_id), ...(barcodesByModel.get(m.model_id) || [])].filter(Boolean).join(' ');
-      return searchMatch(q, hay);
+      return searchMatch(q, hay) || !!lookHits?.has(m.model_id);
     });
     // Looking inside one storage box: a header card to name it, with what's in it at a glance.
     boxHead.replaceChildren();
