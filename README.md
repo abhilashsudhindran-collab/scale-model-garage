@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.90.0
+## Status: Stage 1 (quick-capture slice), version s1-0.91.0
+
+**s1-0.91.0 (8 Dec 2026, review branch, not live): Motion v1 steps 3-5 (ChatGPT spec docs/motion-system-v1.md).** Car tiles press in slightly when tapped (lift on hover with a mouse only); filter chips change colour smoothly; messages fade in with a small rise; the full-screen photo fades in and fades out quickly (the page underneath works straight away); the photo just taken flashes its tile once. All of it is off with the in-app Motion Off or the phone's reduce-motion setting, and nothing waits for an animation. tests/e2e_motion.py checks it with Motion on and off. Not phone-tested.
 
 **s1-0.90.0 (8 Dec 2026): Send to Gemini directly; no stray "null" (B's phone, 18:05).** The sold-price and shop-price rounds now have **Send the list to Gemini**: it opens your phone's share list with the list attached, you pick Gemini, and the list arrives there (a web app can't open Gemini with text already typed, so one tap in the share list remains). The list is still copied too, as a backup; "Send to Gemini again" repeats it. Fixed: a stray word "null" under the button on the Replacement value, Collection value and MRP pages (an empty spot printed as text); tests/e2e_usability.py now checks these pages and Insights too (it fails on s1-0.89.0). Not phone-tested.
 

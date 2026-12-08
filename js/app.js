@@ -39,7 +39,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.90.0';
+export const APP_VERSION = 's1-0.91.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -72,6 +72,9 @@ function h(tag, attrs = {}, ...kids) {
   return n;
 }
 // kind: 'ok' (green, success) · 'warn' (amber, needs attention) · 'bad' (red, failed). Audit finding S3.
+// Photo just taken (s1-0.91.0, motion v1 'Capture photo'): its tile flashes once on the next redraw, never later
+let lastShot = { role: null, used: true };
+const justShot = (role) => { if (lastShot.role === role && !lastShot.used) { lastShot.used = true; return ' justshot'; } return ''; };
 function toast(msg, ms = 1800, kind = 'ok') {
   document.querySelectorAll('.toast').forEach(x => x.remove());
   const t = h('div', { class: `toast ${kind}`, role: 'status' }, msg);
@@ -385,6 +388,7 @@ async function route() {
   }
   updateNameBadge();
   if (token === routeSeq) {
+    document.documentElement.dataset.motion = motionOn() ? 'on' : 'off'; // s1-0.91.0: CSS motion only when on (motion v1 step 3)
     if (prevHash !== null && prevHash !== hash && motionOn()) v.classList.add('motion-enter');
     view().replaceChildren(v); syncButtons(); // style Sync buttons once the page is on screen
     // Photos that finished loading while the page was still being built missed the document 'load' listener: enhance them now
@@ -2249,7 +2253,7 @@ async function renderAdd(v) {
   const roles = ['box_front', 'box_rear', ...(cap.sealed ? ['box_art'] : [])];
   for (const role of roles) {
     const p = cap.photos[role];
-    const tile = h('button', { class: `shot ${p ? 'done' : ''} ${role !== 'box_art' ? 'req' : ''} ${shotSel === role ? 'sel' : ''}`, type: 'button', 'aria-label': p ? `${SHOT_ROLES[role].label}: options` : undefined, onclick: () => { if (p) { shotSel = shotSel === role ? null : role; route(); } else takePhoto(role); } },
+    const tile = h('button', { class: `shot ${p ? 'done' : ''} ${role !== 'box_art' ? 'req' : ''} ${shotSel === role ? 'sel' : ''}${p ? justShot(role) : ''}`, type: 'button', 'aria-label': p ? `${SHOT_ROLES[role].label}: options` : undefined, onclick: () => { if (p) { shotSel = shotSel === role ? null : role; route(); } else takePhoto(role); } },
       p?.url ? h('img', { src: p.url, alt: '' }) : h('span', {}, icon('camera'), SHOT_ROLES[role].label),
       p ? h('span', { class: 'tag' }, `${SHOT_ROLES[role].label} ✓`) : null);
     shots.append(tile);
@@ -2456,6 +2460,7 @@ async function takeCapPhoto(role, say = () => {}, { deferDraft = false } = {}) {
   const entry = { photoId: newId('photos'), prep: null, url: URL.createObjectURL(f), capturedAt: new Date().toISOString() };
   const t0 = performance.now(), mine = cap;
   cap.photos[role] = entry;
+  lastShot = { role, used: false };
   entry.ready = (async () => {
     try {
       // s1-0.72.1 (B, 29 Nov: "a slight delay after the barcode picture"): the barcode is read while the copies are
@@ -2631,7 +2636,7 @@ async function renderRun(v) {
   for (const role of ['box_front', 'box_rear', ...(cap.sealed ? ['box_art'] : [])]) {
     const p = cap.photos[role];
     const retake = p && !runSaving ? () => { shotSel = shotSel === role ? null : role; route(); } : undefined;
-    strip.append(h(p ? 'button' : 'div', { type: p ? 'button' : undefined, class: `shot ${p ? 'done' : ''} ${role === next ? 'nextshot' : ''} ${shotSel === role ? 'sel' : ''}`, onclick: retake, 'aria-label': p ? `${SHOT_ROLES[role].label}: options` : undefined }, p?.url ? h('img', { src: p.url, alt: '' }) : h('span', {}, SHOT_ROLES[role].label), p ? h('span', { class: 'tag' }, `${SHOT_ROLES[role].label} ✓`) : null));
+    strip.append(h(p ? 'button' : 'div', { type: p ? 'button' : undefined, class: `shot ${p ? 'done' : ''} ${role === next ? 'nextshot' : ''} ${shotSel === role ? 'sel' : ''}${p ? justShot(role) : ''}`, onclick: retake, 'aria-label': p ? `${SHOT_ROLES[role].label}: options` : undefined }, p?.url ? h('img', { src: p.url, alt: '' }) : h('span', {}, SHOT_ROLES[role].label), p ? h('span', { class: 'tag' }, `${SHOT_ROLES[role].label} ✓`) : null));
   }
   // Input above output (B, 29 Nov): what to shoot, then the big shoot button, then the photos it fills in.
   if (!cap.photos.box_rear) v.append(h('p', { class: 'muted small', style: 'margin:4px 0 8px' }, 'Front = the side showing the car. Barcode close-up = the barcode filling about a quarter of the photo, wherever it is (back or bottom). No barcode? Photograph the back.'));
@@ -4612,9 +4617,10 @@ function openPhotoViewer(pics, start = 0) {
   const stage = h('div', { class: 'pv-stage' }, img);
   const label = h('span', { class: 'pv-label' });
   const tabs = pics.length > 1 ? h('div', { class: 'pv-tabs' }, pics.map((p, k) => h('button', { type: 'button', class: 'chip', 'aria-pressed': 'false', onclick: (e) => { e.stopPropagation(); show(k); } }, p.label))) : null;
-  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop); if (history.state?.pviewer) history.back(); };
+  const fadeOut = () => { if (document.documentElement.dataset.motion !== 'on') { ov.remove(); return; } ov.classList.add('closing'); setTimeout(() => ov.remove(), 170); }; // s1-0.91.0: never blocks (pointer-events off while fading)
+  const close = () => { fadeOut(); document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop); if (history.state?.pviewer) history.back(); };
   const onKey = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight' && pics.length > 1) show((i + 1) % pics.length); else if (e.key === 'ArrowLeft' && pics.length > 1) show((i + pics.length - 1) % pics.length); };
-  const onPop = () => { ov.remove(); document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop); };
+  const onPop = () => { fadeOut(); document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop); };
   const ov = h('div', { class: 'pviewer', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Photo' },
     h('div', { class: 'pv-top' }, label, h('button', { type: 'button', class: 'pv-x', 'aria-label': 'Close photo', onclick: close }, '×')),
     stage, tabs, h('p', { class: 'pv-hint' }, 'Tap the photo to zoom in · tap again to fit'));
