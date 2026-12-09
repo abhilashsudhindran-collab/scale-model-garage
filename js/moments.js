@@ -7,6 +7,9 @@ export const motionOn = () => {
   return !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 };
 
+// The styles read this, so every motion rule stops with the in-app Off switch or the phone's reduce-motion setting.
+export const syncMotionAttr = () => { try { document.documentElement.dataset.motion = motionOn() ? 'on' : 'off'; } catch {} };
+
 const CAR = '<svg viewBox="0 0 64 28" aria-hidden="true"><path d="M4 20 Q4 14 12 13 L20 7 Q24 5 32 5 L42 5 Q48 6 52 12 L58 14 Q62 15 62 20 L62 22 L4 22 Z" fill="currentColor"/><circle cx="16" cy="22" r="5" fill="#1f1d1a"/><circle cx="50" cy="22" r="5" fill="#1f1d1a"/><path d="M22 9 L30 7 L30 12 L18 12 Z M33 7 L42 7 Q46 8 48 12 L33 12 Z" fill="#fff"/></svg>';
 const MINIBOX = '<svg viewBox="0 0 100 66" aria-hidden="true"><path d="M8 11 L13 57 H87 L92 11" class="mb-body"/><path d="M2 11 L5 5 H95 L98 11 Z" class="mb-rim"/></svg>';
 

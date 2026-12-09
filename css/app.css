@@ -1156,3 +1156,22 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, te
 .addkw { margin: 0 0 var(--sp-12); }
 .redobtn { margin-bottom: var(--sp-12); }
 .card.hero .bar + .muted.small + .muted { margin-top: var(--sp-16); } /* the caption hugs its bar (8); the facts below are a new group (16) */
+
+/* Motion v1, steps 3-5 (s1-0.100.0; docs/motion-system-v1.md §3). Every rule below needs html[data-motion="on"], which
+   is off with the in-app Motion Off switch and with the phone's reduce-motion setting. Transform and opacity only. */
+@keyframes smg-toast-in { from { opacity: 0; transform: translate(-50%, 4px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes smg-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes smg-shutter { from { opacity: .6; } to { opacity: 0; } }
+html[data-motion="on"] .tile { transition: transform var(--motion-instant) var(--ease-standard); }
+html[data-motion="on"] .tile:active { transform: scale(.985); }
+html[data-motion="on"] .tile .ph img { transition: filter var(--motion-fast) var(--ease-standard); }
+html[data-motion="on"] .tile:active .ph img { filter: brightness(1.04); }
+@media (hover: hover) and (pointer: fine) {
+  html[data-motion="on"] .tile:hover { transform: translateY(-2px); transition-duration: 180ms; }
+  html[data-motion="on"] .tile:active { transform: scale(.985); }
+}
+html[data-motion="on"] .chip { transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard); }
+html[data-motion="on"] .toast { animation: smg-toast-in var(--motion-fast) var(--ease-enter) backwards; }
+html[data-motion="on"] .pviewer { animation: smg-fade-in 200ms var(--ease-enter) backwards; }
+html[data-motion="on"] .pviewer.closing { opacity: 0; transition: opacity 150ms var(--ease-exit); pointer-events: none; }
+html[data-motion="on"] .shot.flash::before { content: ""; position: absolute; inset: 0; background: #fff; border-radius: inherit; pointer-events: none; animation: smg-shutter 160ms ease-out forwards; }
