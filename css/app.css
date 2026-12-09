@@ -591,7 +591,6 @@ button.syncbtn:disabled { opacity: .45; cursor: default; }
 /* Gemini names: rows flip in */
 .nl-row.flipin { animation: m-flip .6s cubic-bezier(.2,.8,.2,1) backwards; transform-origin: 50% 50%; }
 @keyframes m-flip { from { transform: perspective(700px) rotateY(80deg); opacity: 0; } to { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .moment, .moment *, .shelf .boxtile, .selck, .chip::before, .nl-row.flipin { animation: none !important; transition: none !important; } }
 
 /* room above the lifted open box and its tick badge in the scrolling shelf row */
 .shelf.scrollrow { padding-top: var(--sp-12); }
@@ -635,7 +634,6 @@ input[type=checkbox] { width: 22px; height: 22px; min-height: 0; padding: 0; mar
 .sr-prev, .sr-next { position: absolute; top: 70px; bottom: 40%; width: 40%; background: transparent; border: 0; z-index: 2; }
 .sr-prev { left: 0; } .sr-next { right: 0; }
 @media (min-width: 900px) { .showroom { padding-left: 20vw; padding-right: 20vw; } }
-@media (prefers-reduced-motion: reduce) { .cd-in, .sr-img { transition: none; } .sr-ticks i.c::after { animation: none; } }
 .sr-x { flex: none !important; width: 40px !important; min-width: 40px; padding: 0; }
 .sr-img { width: 100%; height: 100%; }
 .sr-photo { overflow: hidden; }
@@ -694,7 +692,6 @@ input[type=checkbox] { width: 22px; height: 22px; min-height: 0; padding: 0; mar
 .jrow { display: flex; align-items: center; gap: var(--sp-12); padding: var(--sp-12) var(--sp-4); border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
 .jlab { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jnum { width: 52px; text-align: right; flex: none; }
-@media (prefers-reduced-motion: reduce) { .journey li.next i { animation: none; } }
 a.btn.wide { display: flex; width: 100%; justify-content: center; box-sizing: border-box; }
 
 /* Faster naming check (s1-0.38.0) */
@@ -930,7 +927,6 @@ body:has(.m-drive) .toast, body:has(.m-pack) .toast { top: calc(66px + 84px + en
 .packsegs span.on { background: var(--accent); }
 @keyframes bargrow { from { transform: scaleX(0) } to { transform: none } }
 .view-dash .bars .bt > span { transform-origin: left; animation: bargrow .8s cubic-bezier(.2,.8,.2,1) both; }
-@media (prefers-reduced-motion: reduce) { .shelfbox, .shelfbox .dot.pop, .view-dash .bars .bt > span { animation: none; transition: none; } }
 .still .bars .bt > span, .still .dot.pop { animation: none; }
 .shelfinfo[hidden] { display: none; }
 .card.quests .quest { border-radius: 0; box-shadow: none; background: transparent; }
@@ -953,7 +949,6 @@ body:has(.m-drive) .toast, body:has(.m-pack) .toast { top: calc(66px + 84px + en
 .shelf .boxtile.sel .boxlook .lid { box-shadow: 0 4px 10px rgba(0,0,0,.18); }
 .shelf .boxtile.sel .bxl { color: var(--text); }
 .still .boxlook .tub .dot { animation: none; }
-@media (prefers-reduced-motion: reduce) { .boxlook .tub .dot { animation: none; } }
 .shelfgrid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
 .shelfbox { min-height: 0; padding: var(--sp-8) var(--sp-4) var(--sp-8); gap: var(--sp-4); background: transparent; }
 .shelfbox.sel { background: color-mix(in srgb, var(--bxsel, var(--accent)) 12%, var(--surface)); border-color: var(--bxsel, var(--accent)); }
@@ -1116,7 +1111,9 @@ details.dsec .valuelink { display: flex; align-items: center; gap: var(--sp-12);
   animation: smg-view-enter var(--motion-fast) var(--ease-enter) backwards;
 }
 
-/* Reduced motion is global: retain state changes, remove decorative movement. */
+/* Reduced motion, one place (s1-0.101.0; before this, five older blocks sat beside the components they stop).
+   The first rule slows everything to nothing; the two below also switch off the older named animations and
+   transitions outright, so a moment or a bar growing never plays even once. Add a new animated selector here. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     scroll-behavior: auto !important;
@@ -1124,6 +1121,10 @@ details.dsec .valuelink { display: flex; align-items: center; gap: var(--sp-12);
     animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
   }
+  .moment, .moment *, .shelf .boxtile, .selck, .chip::before, .nl-row.flipin, .sr-ticks i.c::after, .journey li.next i,
+  .shelfbox, .shelfbox .dot.pop, .view-dash .bars .bt > span, .boxlook .tub .dot { animation: none !important; }
+  .moment, .moment *, .shelf .boxtile, .selck, .chip::before, .nl-row.flipin, .cd-in, .sr-img,
+  .shelfbox, .shelfbox .dot.pop, .view-dash .bars .bt > span { transition: none !important; }
 }
 /* Gemini price round (s1-0.87.0) */
 .priceround .prcar { margin-top: var(--sp-12); padding-top: var(--sp-12); border-top: 1px solid var(--line); }
@@ -1175,3 +1176,6 @@ html[data-motion="on"] .toast { animation: smg-toast-in var(--motion-fast) var(-
 html[data-motion="on"] .pviewer { animation: smg-fade-in 200ms var(--ease-enter) backwards; }
 html[data-motion="on"] .pviewer.closing { opacity: 0; transition: opacity 150ms var(--ease-exit); pointer-events: none; }
 html[data-motion="on"] .shot.flash::before { content: ""; position: absolute; inset: 0; background: #fff; border-radius: inherit; pointer-events: none; animation: smg-shutter 160ms ease-out forwards; }
+
+/* Duplicate / possible-match banner on Quick capture: fades in once when it first appears (s1-0.101.0). */
+html[data-motion="on"] .banner.fadein { animation: smg-fade-in var(--motion-standard) var(--ease-enter) backwards; }
