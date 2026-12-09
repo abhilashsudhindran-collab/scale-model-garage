@@ -35,11 +35,12 @@ import { recheckTargets, runRecheck, recheckSummary } from './recheck.js';
 import { EVENT_TYPES, DISPOSALS, eventLabel, copyMoney, splitByPrice, totals as moneyTotals, num as moneyNum } from './money.js';
 import { driveIn, packed as packedMoment, checkMilestone, lightsHtml, motionOn, MILESTONES } from './moments.js';
 import { backupIfDue, backupNow, lastBackup, listBackups, restoreBackup, photoBackupLocal, photoBackupFromSheet, recordPhotoBackup } from './backup.js';
+import { plainError } from './plainerr.js';
 import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.js';
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.99.4';
+export const APP_VERSION = 's1-0.99.5';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -415,7 +416,12 @@ async function route() {
     else await renderGarage(v);
     if (helperInfo && page === 'garage') v.prepend(helperBanner());
   } catch (e) {
-    v.append(h('div', { class: 'banner bad' }, `Something went wrong: ${e.message}`));
+    // R9 (cv-03): a screen that cannot open says so in plain words and offers a way out (s1-0.99.5)
+    const pe = plainError(e);
+    v.append(h('div', { class: 'banner bad', id: 'screenFailed' }, h('b', {}, "This screen couldn't open."),
+      h('p', { class: 'small', style: 'margin:var(--sp-4) 0 var(--sp-12)' }, pe.text === String(e?.message || '') ? 'Your cars are safe. Try again, or go back to the Garage.' : `${pe.text} Your cars are safe.`),
+      h('div', { class: 'row', style: 'gap:var(--sp-8);flex-wrap:wrap' }, h('button', { type: 'button', onclick: () => route() }, 'Try again'), h('a', { href: '#/', class: 'btn quiet' }, 'Go to Garage')),
+      h('p', { class: 'small muted', style: 'margin:var(--sp-12) 0 0' }, `Detail: ${pe.detail || e?.message || e}`)));
     console.error(e);
   }
   updateNameBadge();
@@ -1871,7 +1877,7 @@ async function renderHave(v) {
       const r = await liveScan(video, { timeoutMs: 8000, onTick: (ms) => say(`Point at the barcode… ${Math.ceil((8000 - ms) / 1000)} s`) });
       if (r) { haveQuery = String(r.value).trim(); input.value = haveQuery; haveSays = null; say(`✓ Barcode read: ${haveQuery}`, 'ok'); pushRecentSearch(haveQuery); show(); }
       else say('Not read. Tilt to avoid glare and try again, or use a photo.', 'warn');
-    } catch (e) { say(`Camera problem: ${e.message}`, 'bad'); }
+    } catch (e) { console.warn('camera', e); say(plainError(e).text, 'bad'); }
     video.classList.add('hide'); scanBtn.disabled = false;
   } }, icon('grid'), 'Scan barcode');
   const photoBtn = h('button', { type: 'button', class: 'quiet', onclick: async () => {
@@ -2379,7 +2385,7 @@ async function renderAdd(v) {
       const r = await liveScan(video, { timeoutMs: 5000, onTick: (ms) => { bcInfo.style.color = 'var(--muted)'; bcInfo.textContent = `Scanning… ${Math.ceil((5000 - ms) / 1000)} s`; } });
       if (r) { setBarcode(r.value, 'scan', r.format); bcInput.value = r.value; updateBc(); updateDup(); }
       else { bcInfo.style.color = 'var(--warn)'; bcInfo.textContent = 'Not read. Tilt to avoid glare and try again, or take a photo instead.'; photoBtn.classList.remove('hide'); }
-    } catch (e) { bcInfo.style.color = 'var(--bad)'; bcInfo.textContent = `Camera problem: ${e.message}`; photoBtn.classList.remove('hide'); }
+    } catch (e) { bcInfo.style.color = 'var(--bad)'; console.warn('camera', e); bcInfo.textContent = plainError(e).text; photoBtn.classList.remove('hide'); }
     video.classList.add('hide'); scanBtn.disabled = false;
   }
   async function doPhotoScan() {
