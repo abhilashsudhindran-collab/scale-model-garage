@@ -39,7 +39,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.96.1';
+export const APP_VERSION = 's1-0.96.2';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -80,7 +80,8 @@ const ICON = {
   ruler: '<path d="M4 17 17 4l3 3L7 20z"/><path d="m8 13 2 2M11 10l2 2M14 7l2 2"/>',
   alert: '<path d="M12 4 21 19H3z"/><path d="M12 10v4M12 16.5v.5"/>',
 };
-function icon(name) { const sp = document.createElement('span'); sp.className = 'ico-in'; sp.innerHTML = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`; return sp; }
+// status: 'ok' | 'bad' | 'warn' | 'info' puts the icon on a tinted chip in that status colour (cv-03 §2 Icon colour). No status = plain line icon in the text colour.
+function icon(name, status) { const sp = document.createElement('span'); sp.className = status ? `ico-in stchip st-${status}` : 'ico-in'; sp.innerHTML = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`; return sp; }
 // Accent colour (DV-0.1): forest green, cobalt blue or burnt orange on a warm neutral base; B picks in Settings.
 const ACCENTS = [['forest', 'Forest green', '#2f6a4f'], ['cobalt', 'Cobalt blue', '#2b55c9'], ['burnt', 'Burnt orange', '#b4521f']];
 const applyAccent = () => { const a = localStorage.getItem('smg.accent') || 'forest'; document.documentElement.dataset.accent = ACCENTS.some(x => x[0] === a) ? a : 'forest'; };
@@ -1332,7 +1333,7 @@ async function renderDash(v) {
       rows.length ? h('div', { class: 'checklist' }, rows.map(([k, label, n, go]) => h('button', { type: 'button', class: 'checkrow', 'data-todo': k, onclick: go || (() => goGarage(k)) },
         h('span', {}, label), h('b', {}, n.toLocaleString('en-IN')), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))))
         : h('p', { class: 'muted', style: 'margin:var(--sp-8) 0 0' }, 'Nothing to do ✓ Every car has everything.'),
-      h('a', { href: '#/review', class: `navlink reviewlink${reviewList.length ? ' has' : ''}` }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, reviewList.length ? icon('search') : '✓'),
+      h('a', { href: '#/review', class: `navlink reviewlink${reviewList.length ? ' has' : ''}` }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, reviewList.length ? icon('search', 'warn') : icon('checkcircle', 'ok')),
         h('span', { class: 'wl-tx' }, h('b', {}, 'Needs review'), h('span', { class: 'muted small' }, reviewList.length ? `${plural(reviewList.length, 'decision', 'decisions')} only you can make` : 'No decisions waiting for you')),
         reviewList.length ? h('span', { class: 'g-count' }, String(reviewList.length)) : null, h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))));
   }
@@ -3056,9 +3057,9 @@ async function geminiScoreCard(ref) {
     h('div', { class: 'scorebar', role: 'img', 'aria-label': `${sc.right} right, ${sc.fix} small fixes, ${sc.wrong} rewritten` },
       h('span', { class: 'ok', style: `width:${pct(sc.right)}%` }), h('span', { class: 'fix', style: `width:${pct(sc.fix)}%` }), h('span', { class: 'bad', style: `width:${pct(sc.wrong)}%` })),
     h('div', { class: 'scorelegend' },
-      h('div', {}, h('b', {}, icon('checkcircle'), `${sc.right}`), ' right as suggested'),
+      h('div', {}, h('b', {}, icon('checkcircle', 'ok'), `${sc.right}`), ' right as suggested'),
       h('div', {}, h('b', {}, `${sc.fix}`), ' small fixes'),
-      h('div', {}, h('b', {}, icon('xcircle'), `${sc.wrong}`), ' rewritten')),
+      h('div', {}, h('b', {}, icon('xcircle', 'bad'), `${sc.wrong}`), ' rewritten')),
     h('p', {}, h('b', {}, `Codes right: ${sc.codesRight} of ${sc.codes}`), h('span', { class: 'muted' }, ' (cars where you saved a code)')),
     sc.comb.n ? h('div', { class: 'scoresplit' }, h('b', {}, 'Separate vs combined photos'),
       h('div', {}, `Separate: ${sc.sep.right} of ${sc.sep.n} right · codes ${sc.sep.codesRight} of ${sc.sep.codes}`),
@@ -4987,8 +4988,8 @@ function auditSummary(a) {
   for (const [k, txt] of [['missing', 'missing from Drive'], ['trashed', 'in the Drive bin'], ['changed', 'different from what was uploaded']]) if (a.photos[k].length) lines.push(`${plural(a.photos[k].length, 'photo file is', 'photo files are')} ${txt}`);
   const extra = Object.values(a.tabs).reduce((n, t) => n + t.extra.length, 0);
   return h('div', { class: `banner ${a.ok ? 'ok' : 'warn'} auditres`, style: 'margin-top:var(--sp-8)' },
-    h('div', { class: 'hd' }, a.ok ? [icon('checkcircle'), `All good: ${plural(cars, 'car', 'cars')} in the sheet once${a.photos.checked ? `, ${a.photos.ok} photo files intact` : ''}`] : `${plural(a.problems, 'problem', 'problems')} found`),
-    ...lines.map(t => h('div', { class: 'auditbad' }, icon('xcircle'), t)),
+    h('div', { class: 'hd' }, a.ok ? [icon('checkcircle', 'ok'), `All good: ${plural(cars, 'car', 'cars')} in the sheet once${a.photos.checked ? `, ${a.photos.ok} photo files intact` : ''}`] : `${plural(a.problems, 'problem', 'problems')} found`),
+    ...lines.map(t => h('div', { class: 'auditbad' }, icon('xcircle', 'bad'), t)),
     a.pending ? h('div', { class: 'muted' }, `${plural(a.pending, 'change is', 'changes are')} still waiting to sync, so they weren't checked. Sync, then check again.`) : null,
     a.photos.notUploaded ? h('div', { class: 'muted' }, `${plural(a.photos.notUploaded, 'photo is', 'photos are')} not uploaded yet.`) : null,
     extra ? h('div', { class: 'muted' }, `${plural(extra, 'row', 'rows')} in the sheet ${extra === 1 ? 'is' : 'are'} not on this phone (normal if you also use another device).`) : null,
