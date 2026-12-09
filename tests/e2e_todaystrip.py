@@ -29,6 +29,15 @@ def main():
         page.goto(base + '#/run'); page.wait_for_selector('.todaystrip')
         txt = page.inner_text('.todaystrip')
         check('12 cars added today' in txt, f'strip says 12 cars added today ({txt!r})')
+        # R14 "to check" (Medium rule), counted independently of the app's own function
+        want = page.evaluate("""(async () => { const s = await import('./js/store.js');
+          const [ms, ids, inv] = await Promise.all([s.list('models'), s.list('product_identifiers'), s.list('inventory')]);
+          const bc = new Set(ids.filter(i => !i.deleted_at && i.identifier_type === 'barcode' && String(i.value_raw || '').trim()).map(i => i.model_id));
+          const today = new Set(inv.filter(i => !i.deleted_at).map(i => i.model_id));
+          return ms.filter(m => today.has(m.model_id) && (!String(m.display_name || '').trim() || (!bc.has(m.model_id) && m.barcode_absent !== 'yes') || !m.colour_family)).length; })()""")
+        import re
+        got = re.search(r'(\d+) to check', txt)
+        check((int(got.group(1)) if got else 0) == want, f'strip "to check" count matches an independent count ({want}; strip says {txt!r})')
         check('box' in txt, 'strip counts boxes')
         page.click('.todaystrip'); page.wait_for_selector('.card.hero')
         check(page.evaluate('location.hash') == '#/dash', 'tapping the strip opens the Dashboard')

@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.96.2
+## Status: Stage 1 (quick-capture slice), version s1-0.97.0
+
+**s1-0.97.0 (9 Dec 2026): the Photo run summary now says how many cars need checking (cv-03 R14).** "12 cars added today · 3 boxes · 4 to check". B chose the Medium rule: a car needs checking when it has no name, or no barcode (unless you marked "no barcode"), or no colour. These are the same three things as the daily quests, so the numbers agree. The part is left out when nothing needs checking. Not phone-tested.
 
 **s1-0.96.2 (9 Dec 2026): status icons get colour (cv-03 §2 "Icon colour", approved 9 Dec).** Icons that carry a status now sit on a soft tinted round chip: green tick (Check report "All good", Needs review when nothing is waiting, "right as suggested"), red cross (each Check problem line, "rewritten"), amber magnifier (Needs review when cars are waiting). Every other icon stays a plain line icon in the text colour, so colour keeps meaning one thing. The shapes still differ without colour. Not phone-tested.
 
