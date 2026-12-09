@@ -85,6 +85,7 @@ def main():
         page.get_by_role('button', name='Save straightened copy').click(); page.wait_for_timeout(400)
         check(page.is_visible('text=The corners cross over'), 'crossed corners refused')
         page.get_by_role('button', name='Reset corners').click(); page.wait_for_timeout(200)
+        page.evaluate('window.scrollTo(0, 0)'); page.wait_for_timeout(100)  # the page is taller since 0.106.0 (Find box edges), so clicking Save scrolled it
         mags = [drag(i, *QUAD[i]) for i in range(4)]
         check(all(mags), 'magnifier shows while dragging each corner')
         check(page.locator('.cropstage.bad').count() == 0, 'corners in order: outline normal')
