@@ -38,11 +38,12 @@ import { driveIn, packed as packedMoment, checkMilestone, lightsHtml, motionOn, 
 import { backupIfDue, backupNow, lastBackup, listBackups, restoreBackup, photoBackupLocal, photoBackupFromSheet, recordPhotoBackup } from './backup.js';
 import { plainError } from './plainerr.js';
 import { canonBox, boxKey, sameBox, twoWayBoxes } from './boxlabel.js';
+import { findBox, grayFromRgba } from './edges.js';
 import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.js';
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.105.0';
+export const APP_VERSION = 's1-0.106.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -4892,6 +4893,14 @@ async function rotatePhoto(p, dir) {
   autoSyncSoon();
   return true;
 }
+// Looks at the photo on screen at a small size and suggests the box's corners (js/edges.js); null when it finds nothing convincing.
+function suggestBoxCorners(img) {
+  const W = img.naturalWidth, H = img.naturalHeight, f = Math.min(1, 288 / Math.max(W, H));
+  const c = document.createElement('canvas'); c.width = Math.max(8, Math.round(W * f)); c.height = Math.max(8, Math.round(H * f));
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, c.width, c.height);
+  const d = x.getImageData(0, 0, c.width, c.height);
+  return findBox(grayFromRgba(d.data, c.width, c.height), c.width, c.height);
+}
 async function renderCrop(v, photoId) {
   const p = (await store.list('photos')).find(x => x.photo_id === photoId);
   if (!p) { v.append(h('p', {}, 'Photo not found.'), h('a', { href: '#/' }, '← Garage')); return; }
@@ -4953,6 +4962,20 @@ async function renderCrop(v, photoId) {
   });
   img.addEventListener('load', draw);
   v.append(stage);
+  // Find box edges (s1-0.106.0): suggests the four corners on this photo. Only a suggestion: B moves any corner, or ignores it.
+  let suggested = null;
+  const findBtn = h('button', { type: 'button', class: 'quiet wide', style: 'margin-top:var(--sp-12)', onclick: async () => {
+    if (!img.naturalWidth) return;
+    findBtn.disabled = true; findBtn.textContent = 'Looking for the box…';
+    await new Promise(r => setTimeout(r, 30)); // let the label show before the work starts
+    let found = null;
+    try { found = suggestBoxCorners(img); } catch (e) { console.warn('edges', e); }
+    findBtn.disabled = false; findBtn.textContent = 'Find box edges';
+    if (!found) { toast('Could not find the box edges on this photo. Drag the four corners onto the box.', 4500, 'warn'); return; }
+    q = found.quad.map(([x, y]) => [Math.round(x * 10000) / 10000, Math.round(y * 10000) / 10000]); suggested = JSON.stringify(q); draw();
+    toast('Found the box. Check each corner, then save.', 3500);
+  } }, 'Find box edges');
+  v.append(findBtn);
   const saveBtn = h('button', { class: 'wide', style: 'margin-top:var(--sp-16)', onclick: async () => {
     const W = img.naturalWidth, H = img.naturalHeight, quad = q.map(([x, y]) => [x * W, y * H]);
     if (!validQuad(quad)) { toast('The corners cross over. Put them in order: top-left, top-right, bottom-right, bottom-left.', 4500, 'warn'); return; }
@@ -4963,7 +4986,7 @@ async function renderCrop(v, photoId) {
       for (const k of ['cropped', 'cropthumb']) urlCache.delete(`${p.photo_id}:${k}`);
       const corners = JSON.stringify(q.map(([x, y]) => [Math.round(x * 10000) / 10000, Math.round(y * 10000) / 10000]));
       await store.update('photos', p.photo_id, { crop_corners: corners, cropped_file_id: '' });
-      await store.logChange('photos', p.photo_id, 'crop_corners', p.crop_corners || '', corners, 'straightened in app');
+      await store.logChange('photos', p.photo_id, 'crop_corners', p.crop_corners || '', corners, suggested && suggested === corners ? 'straightened in app, corners suggested' : 'straightened in app');
       toast('Straightened ✓ The original is kept.'); location.hash = back; autoSyncSoon();
     } catch (e) { toast(`Couldn't straighten: ${e.message}`, 4000, 'bad'); saveBtn.disabled = false; saveBtn.textContent = 'Save straightened copy'; }
   } }, 'Save straightened copy');
