@@ -41,6 +41,12 @@ def main():
           for (const i of await st.list('product_identifiers')) if (i.identifier_type === 'barcode') await st.archive('product_identifiers', i.identifier_id).catch(() => {});
           await st.create('product_identifiers', { model_id: ms[0].model_id, identifier_type: 'barcode', value_raw: '4895183674676', value_cmp: '4895183674676', source: 'scan' });
         })()""")
+        # Garage quick search names the field that matched, including hidden ones (s1-0.99.3)
+        page.evaluate("""(async () => { const st = await import('./js/store.js'); const ms = (await st.list('models')).sort((a, b) => a.created_at.localeCompare(b.created_at));
+          await st.update('models', ms[4].model_id, { display_name: 'Pagani Huayra', series: 'Koenigsegg Specials' }); })()""")
+        page.reload(); page.wait_for_selector('input[type=search]'); page.fill('input[type=search]', 'Koenigsegg'); page.wait_for_timeout(300)
+        qt = page.inner_text('.quickres'); check('Pagani Huayra' in qt and 'Found in series: koenigsegg' in qt, f'Garage quick search says where it matched ({qt[:100]!r})')
+        page.fill('input[type=search]', ''); page.wait_for_timeout(200)
         page.goto(base + '#/'); page.wait_for_selector('.havebtn'); page.click('.havebtn'); page.wait_for_selector('.haveq')
         check(page.evaluate("document.activeElement?.classList.contains('haveq')"), 'opens with the search box ready to type')
         # R11 (cv-03): never opens blank: recently added cars show before anything is typed; searches are remembered
@@ -62,6 +68,7 @@ def main():
         r = q('nissan')
         if os.environ.get('SHOTS'): page.screenshot(path='/tmp/have-maybe.png', full_page=False)
         check('2 cars to check' in r, f'two Nissans listed ({r[:40]!r})')
+        r = q('skyline'); check('Found in name: skyline' in r, f'result says which field matched ({r[:90]!r})')
         r = q('skylne'); check('Skyline' in r and 'one letter different' in r, 'one typo still finds the Skyline')
         r = q('ferrari f40'); check(r.startswith('Not in your garage') and "can't be ruled out" in r, 'not found → No, with the note about cars without a name or code')
         r = q('skyln gtr'); check('Closest in your garage' in r or 'Skyline' in r, f'typos: closest options shown ({r[:80]!r})')

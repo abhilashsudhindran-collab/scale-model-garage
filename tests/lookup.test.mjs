@@ -1,5 +1,5 @@
 // Unit tests for js/lookup.js ("Do I have it?", s1-0.75.0).
-import { haveLookup, words, oneEdit, looksLikeBarcode, looksLikeCode, parseHaveAnswer, carWords } from '../js/lookup.js';
+import { matchedIn, haveLookup, words, oneEdit, looksLikeBarcode, looksLikeCode, parseHaveAnswer, carWords } from '../js/lookup.js';
 let pass = 0, fail = 0;
 const t = (name, cond) => { if (cond) pass++; else { fail++; console.log('FAIL', name); } };
 const M = (id, o) => ({ model_id: id, ...o });
@@ -89,4 +89,16 @@ r = haveLookup('godzilla', { models: [M('k1', { display_name: 'Nissan Skyline GT
 t('keywords: a nickname finds the car', r.hits.length === 1 && r.hits[0].model.model_id === 'k1');
 r = haveLookup('camel trophy 4x4', { models: [M('k3', { display_name: 'Range Rover 1982', keywords: 'Range Rover, Camel Trophy, 4x4, rally' })], names });
 t('keywords: several keyword words match together', r.hits.length === 1);
+
+// "Found in" line (s1-0.99.3): says which field matched, so a surprise result can be explained
+{
+  const k = { model_id: 'k1', display_name: 'Pagani Huayra', series: 'Koenigsegg Specials', keywords: 'hypercar swedish' };
+  t('found: series', matchedIn(['koenigsegg'], k).join() === 'series: koenigsegg');
+  t('found: keywords', matchedIn(['hypercar'], k).join() === 'keywords: hypercar');
+  t('found: name preferred when equal', matchedIn(['pagani'], k).join() === 'name: pagani');
+  t('found: typo shows the car word', matchedIn(['koenigseg'], k).join() === 'series: koenigsegg');
+  t('found: nothing', matchedIn(['zzzzz'], k).length === 0);
+  const r = haveLookup('koenigsegg', { models: [k], ids: [], ownedBy: new Map(), names: { brand: {}, line: {} }, shared: new Set() });
+  t('hit carries found', r.hits[0] && r.hits[0].found.join() === 'series: koenigsegg');
+}
 console.log(`${pass}/${pass + fail} passed`); if (fail) process.exit(1);

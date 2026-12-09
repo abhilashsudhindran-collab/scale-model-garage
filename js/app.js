@@ -39,7 +39,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.99.2';
+export const APP_VERSION = 's1-0.99.3';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -1885,7 +1885,7 @@ async function renderHave(v) {
   v.append(h('div', { class: 'card' }, input, h('div', { class: 'row', style: 'margin-top:var(--sp-8);flex-wrap:wrap' }, scanBtn, photoBtn), video, msg), res, gem);
   setTimeout(() => { if (!haveQuery && !haveFile) input.focus(); }, 0);
 
-  const rowOf = ({ model: m, why, exact }) => {
+  const rowOf = ({ model: m, why, exact, found }) => {
     const cs = ownedBy.get(m.model_id) || [];
     const boxes = [...new Set(cs.map(c => c.storage_location).filter(Boolean))];
     const img = h('img', { class: 'havethumb', alt: '' });
@@ -1894,7 +1894,8 @@ async function renderHave(v) {
       h('span', { class: 'havetxt' }, h('b', {}, m.display_name || m.product_code || 'Car with no name yet'),
         h('span', { class: 'small muted' }, [names.brand[m.brand_id], scaleLabel[m.scale_id], m.product_code].filter(Boolean).join(' · ')),
         h('span', { class: 'small' }, cs.length ? `${plural(cs.length, 'copy', 'copies')} owned${boxes.length ? ` · ${boxes.join(', ')}` : ' · no storage box yet'}` : 'Not owned now (sold, given away or removed copy)'),
-        h('span', { class: 'small muted' }, why)), h('span', { class: 'chev' }, '›'));
+        h('span', { class: 'small muted' }, why),
+        found?.length ? h('span', { class: 'small muted' }, `Found in ${found.join(' · ')}`) : null), h('span', { class: 'chev' }, '›'));
   };
   // R11 (cv-03): the screen never opens blank. Before anything is typed: the last searches, then the cars added most recently.
   const recentSearches = () => { try { return JSON.parse(localStorage.getItem('smg.recentSearches') || '[]'); } catch { return []; } };
@@ -2011,14 +2012,15 @@ async function renderGarage(v) {
     if (!q || /^box\s*[a-z0-9-]+$/i.test(q)) { quick.replaceChildren(); return; }
     const r = haveLookup(q, quickCtx.look);
     const list = r.hits.length ? r.hits : (r.closest || []);
-    const row = ({ model: m, exact }) => {
+    const row = ({ model: m, exact, found }) => {
       const cs = quickCtx.ownedBy.get(m.model_id) || [];
       const boxes = [...new Set(cs.map(c => c.storage_location).filter(Boolean))];
       const img = h('img', { class: 'havethumb', alt: '' });
       const ph = quickCtx.photoOf.get(m.model_id); if (ph) photoUrl(ph, 'thumb').then(u => { if (u) img.src = u; });
       return h('a', { class: `haverow${exact ? ' exact' : ''}`, href: `#/item/${encodeURIComponent(m.model_id)}` }, img,
         h('span', { class: 'havetxt' }, h('b', {}, m.display_name || m.product_code || 'Car with no name yet'),
-          h('span', { class: 'small muted' }, [brandName[m.brand_id], scaleLabel[m.scale_id], boxes.join(', ')].filter(Boolean).join(' · '))), h('span', { class: 'chev' }, '›'));
+          h('span', { class: 'small muted' }, [brandName[m.brand_id], scaleLabel[m.scale_id], boxes.join(', ')].filter(Boolean).join(' · ')),
+          found?.length ? h('span', { class: 'small muted' }, `Found in ${found.join(' · ')}`) : null), h('span', { class: 'chev' }, '›'));
     };
     const head = r.hits.length ? (r.verdict === 'yes' ? 'You have it' : plural(r.hits.length, 'match', 'matches')) : list.length ? 'No match · closest in your garage' : 'No match';
     quick.replaceChildren(h('div', { class: 'card quickcard' }, h('div', { class: 'quickhead small' }, h('b', {}, head)), ...list.slice(0, 5).map(row),
