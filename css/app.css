@@ -813,7 +813,8 @@ a.btn.wide { display: flex; width: 100%; justify-content: center; box-sizing: bo
 .viewbar .segs { display: inline-flex; background: var(--surface2); border-radius: 999px; padding: var(--sp-4); }
 .viewbar .seg { background: transparent; color: var(--muted); border: 0; border-radius: 999px; padding: var(--sp-8) var(--sp-12); font-weight: var(--fw-strong); font-size: var(--fs-2); min-height: 34px; display: inline-flex; align-items: center; gap: var(--sp-8); box-shadow: none; }
 .viewbar .seg.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
-.viewbar .sortsel { width: auto; max-width: 55%; min-height: 38px; padding: var(--sp-8) var(--sp-12); }
+.viewbar .sortsel { width: auto; max-width: 55%; min-width: 0; flex: 0 1 auto; text-overflow: ellipsis; min-height: 38px; padding: var(--sp-8) var(--sp-12); } /* s1-0.99.1: may shrink, so the bar fits at 360 px (cv-03 R8) */
+.viewbar .segs { flex: none; }
 .grid.list { grid-template-columns: 1fr !important; gap: 0 !important; }
 .grid.list .group { grid-column: 1 / -1; }
 .grid.list .tile { display: flex; align-items: center; gap: var(--sp-12); padding: var(--sp-8) var(--sp-4); border-bottom: 1px solid var(--line); }
