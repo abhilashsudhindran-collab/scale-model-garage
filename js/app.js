@@ -33,14 +33,14 @@ import { suggestLine, cleanLineName } from './lines.js';
 import { extractCodes, imagesOnly } from './share.js';
 import { recheckTargets, runRecheck, recheckSummary } from './recheck.js';
 import { EVENT_TYPES, DISPOSALS, eventLabel, copyMoney, splitByPrice, totals as moneyTotals, num as moneyNum } from './money.js';
-import { driveIn, packed as packedMoment, checkMilestone, lightsHtml, motionOn, MILESTONES } from './moments.js';
+import { driveIn, packed as packedMoment, checkMilestone, lightsHtml, motionOn, syncMotionAttr, MILESTONES } from './moments.js';
 import { backupIfDue, backupNow, lastBackup, listBackups, restoreBackup, photoBackupLocal, photoBackupFromSheet, recordPhotoBackup } from './backup.js';
 import { plainError } from './plainerr.js';
 import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.js';
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.99.6';
+export const APP_VERSION = 's1-0.100.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -369,6 +369,7 @@ let itemDirty = () => false;
 let lastHash = null, garageScroll = 0;
 const isGarage = (hh) => hh === '#/' || hh === '' || hh === '#';
 async function route() {
+  syncMotionAttr();
   const prevHash = lastHash;
   const hooks = leaveHooks; leaveHooks = []; itemDirty = () => false;
   for (const fn of hooks) {
@@ -428,6 +429,10 @@ async function route() {
   if (token === routeSeq) {
     if (prevHash !== null && prevHash !== hash && motionOn()) v.classList.add('motion-enter');
     view().replaceChildren(v); syncButtons(); // style Sync buttons once the page is on screen
+    if (flashRole) { // shutter flash (motion v1): once, only for a photo taken in the last 5 seconds
+      const r = flashRole; flashRole = null;
+      if (motionOn() && Date.now() - flashAt < 5000) v.querySelector(`.shot.done[data-role="${r}"]`)?.classList.add('flash');
+    }
     // Photos that finished loading while the page was still being built missed the document 'load' listener: enhance them now
     v.querySelectorAll('img').forEach(i => { if (i.complete && i.naturalWidth) applyEnhance(i); });
     if (prevHash !== hash) window.scrollTo(0, isGarage(hash) && prevHash?.startsWith('#/item/') ? garageScroll : 0);
@@ -2312,7 +2317,7 @@ async function renderAdd(v) {
   const roles = ['box_front', 'box_rear', ...(cap.sealed ? ['box_art'] : [])];
   for (const role of roles) {
     const p = cap.photos[role];
-    const tile = h('button', { class: `shot ${p ? 'done' : ''} ${role !== 'box_art' ? 'req' : ''} ${shotSel === role ? 'sel' : ''}`, type: 'button', 'aria-label': p ? `${SHOT_ROLES[role].label}: options` : undefined, onclick: () => { if (p) { shotSel = shotSel === role ? null : role; route(); } else takePhoto(role); } },
+    const tile = h('button', { 'data-role': role, class: `shot ${p ? 'done' : ''} ${role !== 'box_art' ? 'req' : ''} ${shotSel === role ? 'sel' : ''}`, type: 'button', 'aria-label': p ? `${SHOT_ROLES[role].label}: options` : undefined, onclick: () => { if (p) { shotSel = shotSel === role ? null : role; route(); } else takePhoto(role); } },
       p?.url ? h('img', { src: p.url, alt: '' }) : h('span', {}, icon('camera'), SHOT_ROLES[role].label),
       p ? h('span', { class: 'tag' }, `${SHOT_ROLES[role].label} ✓`) : null);
     shots.append(tile);
@@ -2505,6 +2510,7 @@ function shotActionsRow(after) {
       h('button', { type: 'button', class: 'small ghost', onclick: () => { shotSel = null; route(); } }, 'Cancel')));
 }
 // One photo for the box in progress (shared by Quick capture and Photo run). Returns true when a photo was added.
+let flashRole = null, flashAt = 0;
 async function takeCapPhoto(role, say = () => {}, { deferDraft = false } = {}) {
   capTouch();
   const [f] = await pickPhoto({ camera: true });
@@ -2519,6 +2525,7 @@ async function takeCapPhoto(role, say = () => {}, { deferDraft = false } = {}) {
   const entry = { photoId: newId('photos'), prep: null, url: URL.createObjectURL(f), capturedAt: new Date().toISOString() };
   const t0 = performance.now(), mine = cap;
   cap.photos[role] = entry;
+  flashRole = role; flashAt = Date.now(); // the tile for this photo flashes once when the page redraws
   entry.ready = (async () => {
     try {
       // s1-0.72.1 (B, 29 Nov: "a slight delay after the barcode picture"): the barcode is read while the copies are
@@ -2706,7 +2713,7 @@ async function renderRun(v) {
   for (const role of ['box_front', 'box_rear', ...(cap.sealed ? ['box_art'] : [])]) {
     const p = cap.photos[role];
     const retake = p && !runSaving ? () => { shotSel = shotSel === role ? null : role; route(); } : undefined;
-    strip.append(h(p ? 'button' : 'div', { type: p ? 'button' : undefined, class: `shot ${p ? 'done' : ''} ${role === next ? 'nextshot' : ''} ${shotSel === role ? 'sel' : ''}`, onclick: retake, 'aria-label': p ? `${SHOT_ROLES[role].label}: options` : undefined }, p?.url ? h('img', { src: p.url, alt: '' }) : h('span', {}, SHOT_ROLES[role].label), p ? h('span', { class: 'tag' }, `${SHOT_ROLES[role].label} ✓`) : null));
+    strip.append(h(p ? 'button' : 'div', { type: p ? 'button' : undefined, 'data-role': role, class: `shot ${p ? 'done' : ''} ${role === next ? 'nextshot' : ''} ${shotSel === role ? 'sel' : ''}`, onclick: retake, 'aria-label': p ? `${SHOT_ROLES[role].label}: options` : undefined }, p?.url ? h('img', { src: p.url, alt: '' }) : h('span', {}, SHOT_ROLES[role].label), p ? h('span', { class: 'tag' }, `${SHOT_ROLES[role].label} ✓`) : null));
   }
   // Input above output (B, 29 Nov): what to shoot, then the big shoot button, then the photos it fills in.
   if (!cap.photos.box_rear) v.append(h('p', { class: 'muted small', style: 'margin:var(--sp-4) 0 var(--sp-8)' }, 'Front = the side showing the car. Barcode close-up = the barcode filling about a quarter of the photo, wherever it is (back or bottom). No barcode? Photograph the back.'));
@@ -4707,9 +4714,11 @@ function openPhotoViewer(pics, start = 0) {
   const stage = h('div', { class: 'pv-stage' }, img);
   const label = h('span', { class: 'pv-label' });
   const tabs = pics.length > 1 ? h('div', { class: 'pv-tabs' }, pics.map((p, k) => h('button', { type: 'button', class: 'chip', 'aria-pressed': 'false', onclick: (e) => { e.stopPropagation(); show(k); } }, p.label))) : null;
-  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop); if (history.state?.pviewer) history.back(); };
+  // Quick fade out; the page underneath works at once (the fading layer ignores taps).
+  const dismiss = () => { if (motionOn()) { ov.classList.add('closing'); setTimeout(() => ov.remove(), 160); } else ov.remove(); };
+  const close = () => { dismiss(); document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop); if (history.state?.pviewer) history.back(); };
   const onKey = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight' && pics.length > 1) show((i + 1) % pics.length); else if (e.key === 'ArrowLeft' && pics.length > 1) show((i + pics.length - 1) % pics.length); };
-  const onPop = () => { ov.remove(); document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop); };
+  const onPop = () => { dismiss(); document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop); };
   const ov = h('div', { class: 'pviewer', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Photo' },
     h('div', { class: 'pv-top' }, label, h('button', { type: 'button', class: 'pv-x', 'aria-label': 'Close photo', onclick: close }, '×')),
     stage, tabs, h('p', { class: 'pv-hint' }, 'Tap the photo to zoom in · tap again to fit'));
