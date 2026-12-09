@@ -38,7 +38,7 @@ import { driveIn, packed as packedMoment, checkMilestone, lightsHtml, motionOn, 
 import { backupIfDue, backupNow, lastBackup, listBackups, restoreBackup, photoBackupLocal, photoBackupFromSheet, recordPhotoBackup } from './backup.js';
 import { plainError } from './plainerr.js';
 import { canonBox, boxKey, sameBox, twoWayBoxes } from './boxlabel.js';
-import { findBox, grayFromRgba } from './edges.js';
+import { findBox, openCvReady } from './edges.js';
 import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.js';
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
@@ -4893,13 +4893,11 @@ async function rotatePhoto(p, dir) {
   autoSyncSoon();
   return true;
 }
-// Looks at the photo on screen at a small size and suggests the box's corners (js/edges.js); null when it finds nothing convincing.
+// Draws the photo on screen onto a canvas and asks js/edges.js for the box's corners (OpenCV.js; null when it finds nothing convincing).
 function suggestBoxCorners(img) {
-  const W = img.naturalWidth, H = img.naturalHeight, f = Math.min(1, 288 / Math.max(W, H));
-  const c = document.createElement('canvas'); c.width = Math.max(8, Math.round(W * f)); c.height = Math.max(8, Math.round(H * f));
-  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, c.width, c.height);
-  const d = x.getImageData(0, 0, c.width, c.height);
-  return findBox(grayFromRgba(d.data, c.width, c.height), c.width, c.height);
+  const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  c.getContext('2d').drawImage(img, 0, 0);
+  return findBox(c);
 }
 async function renderCrop(v, photoId) {
   const p = (await store.list('photos')).find(x => x.photo_id === photoId);
@@ -4966,11 +4964,12 @@ async function renderCrop(v, photoId) {
   let suggested = null;
   const findBtn = h('button', { type: 'button', class: 'quiet wide', style: 'margin-top:var(--sp-12)', onclick: async () => {
     if (!img.naturalWidth) return;
-    findBtn.disabled = true; findBtn.textContent = 'Looking for the box…';
+    findBtn.disabled = true; findBtn.textContent = openCvReady() ? 'Looking for the box…' : 'Loading the box finder (13 MB, once)…';
     await new Promise(r => setTimeout(r, 30)); // let the label show before the work starts
-    let found = null;
-    try { found = suggestBoxCorners(img); } catch (e) { console.warn('edges', e); }
+    let found = null, failed = null;
+    try { found = await suggestBoxCorners(img); } catch (e) { failed = e; console.warn('edges', e); }
     findBtn.disabled = false; findBtn.textContent = 'Find box edges';
+    if (failed) { toast(failed.message || 'The box finder did not work. Drag the four corners onto the box.', 5000, 'warn'); return; }
     if (!found) { toast('Could not find the box edges on this photo. Drag the four corners onto the box.', 4500, 'warn'); return; }
     q = found.quad.map(([x, y]) => [Math.round(x * 10000) / 10000, Math.round(y * 10000) / 10000]); suggested = JSON.stringify(q); draw();
     toast('Found the box. Check each corner, then save.', 3500);

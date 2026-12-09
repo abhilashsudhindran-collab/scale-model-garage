@@ -5,13 +5,12 @@ copy, and writes a contact sheet to judge by eye. It does not decide right or wr
 Run:  python3 tests/measure_edges.py /path/to/photos [/path/to/output]
 Output: <output>/sheet.jpg (all photos, outline drawn, numbered), <output>/results.json (corners and score per photo).
 """
-import glob, json, os, sys
+import base64, glob, io, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import e2e_mock as m
 from PIL import Image, ImageDraw, ImageOps
 from playwright.sync_api import sync_playwright
 
-MAX = 288
 
 
 def main():
@@ -26,20 +25,20 @@ def main():
         page = b.new_context().new_page(); page.goto(base + '#/'); page.wait_for_selector('text=My Garage')
         for n, f in enumerate(files, 1):
             im = ImageOps.exif_transpose(Image.open(f)).convert('RGB')  # as the phone shows it
-            W, H = im.size; k = min(1, MAX / max(W, H)); sm = im.resize((max(8, round(W * k)), max(8, round(H * k))), Image.BILINEAR)
-            gray = list(sm.convert('L').getdata())
-            t = page.evaluate("""async ([g, w, h]) => { const e = await import('./js/edges.js'); const t0 = performance.now();
-                const r = e.findBox(Float32Array.from(g), w, h); return { r, ms: performance.now() - t0 }; }""", [gray, sm.size[0], sm.size[1]])
+            buf = io.BytesIO(); im.save(buf, 'JPEG', quality=92)
+            t = page.evaluate("""async (b64) => { const e = await import('./js/edges.js'); const img = new Image(); img.src = 'data:image/jpeg;base64,' + b64; await img.decode();
+                const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d').drawImage(img, 0, 0);
+                const t0 = performance.now(); const r = await e.findBox(c); return { r, ms: performance.now() - t0 }; }""", base64.b64encode(buf.getvalue()).decode())
             r = t['r']
             view = im.copy(); view.thumbnail((420, 420)); d = ImageDraw.Draw(view); vw, vh = view.size
             if r:
                 pts = [(x * vw, y * vh) for x, y in r['quad']]
                 d.line(pts + [pts[0]], fill=(255, 0, 255), width=4)
                 for (x, y) in pts: d.ellipse((x - 6, y - 6, x + 6, y + 6), outline=(255, 255, 0), width=3)
-            label = f"{n}  {'score ' + str(r['score']) if r else 'NO OUTLINE'}"
-            d.rectangle((0, 0, 170, 22), fill=(0, 0, 0)); d.text((4, 4), label, fill=(255, 255, 255))
+            label = f"{n}  {'fill ' + str(r['fill']) + ' rect ' + str(r['rectness']) if r else 'NO OUTLINE'}"
+            d.rectangle((0, 0, 230, 22), fill=(0, 0, 0)); d.text((4, 4), label, fill=(255, 255, 255))
             tiles.append(view)
-            results.append({'n': n, 'file': os.path.basename(f), 'found': bool(r), 'score': r and r['score'], 'corners': r and r['quad'], 'ms': round(t['ms'])})
+            results.append({'n': n, 'file': os.path.basename(f), 'found': bool(r), 'fill': r and r['fill'], 'rectness': r and r['rectness'], 'corners': r and r['quad'], 'ms': round(t['ms'])})
         b.close()
     httpd.shutdown()
     cols = 4; rows = (len(tiles) + cols - 1) // cols
