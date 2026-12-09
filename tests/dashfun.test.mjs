@@ -1,6 +1,6 @@
 // s1-0.61.0: Dashboard direction A helpers — this week, best week, next milestone + pace, quests, shelf dots.
 import assert from 'node:assert/strict';
-import { weekStats, nextMilestone, questList, shelfDots, nextActions } from '../js/dashfun.js';
+import { weekStats, nextMilestone, questList, shelfDots, nextActions, needsCheck } from '../js/dashfun.js';
 const now = new Date('2026-11-29T12:00:00Z');
 const ago = (d) => new Date(now.getTime() - d * 86400000).toISOString();
 // this week vs earlier blocks
@@ -37,4 +37,11 @@ na = nextActions({ unnamed: 0, review: 0, nextBox: null, gaps: [{ key: 'nocode',
 assert.deepEqual(na.map(a => a.key), ['gap:nocolour', 'sync'], 'the biggest gap only, then sync');
 assert.equal(na[0].title, 'No colour: 7');
 assert.equal(nextActions({ unnamed: 1 })[0].title, 'Name 1 car with Gemini', 'singular');
+// "To check" (cv-03 R14, Medium rule): no name, or no barcode (unless marked none), or no colour
+const full = { display_name: 'Porsche 911', colour_family: 'red' };
+assert.equal(needsCheck(full, true), false, 'complete car → nothing to check');
+assert.equal(needsCheck({ ...full, display_name: '  ' }, true), true, 'blank name');
+assert.equal(needsCheck(full, false), true, 'no barcode');
+assert.equal(needsCheck({ ...full, barcode_absent: 'yes' }, false), false, 'marked "no barcode" is fine');
+assert.equal(needsCheck({ display_name: 'X', colour_family: '' }, true), true, 'no colour');
 console.log('dashfun: all checks passed');

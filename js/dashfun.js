@@ -29,6 +29,12 @@ export function nextMilestone(n, milestones, dates = [], now = new Date()) {
   return { target, toGo, weeks: pace > 0 ? Math.max(1, Math.ceil(toGo / pace)) : null };
 }
 
+/** cv-03 R14, "Medium" rule (B, 9 Dec 2026): a car needs a check when it has no name, or no barcode (unless marked "no barcode"), or no colour.
+ *  Same three things as the daily quests, so the two numbers never disagree. m = a model record; hasBarcode = it has a barcode on file. */
+export function needsCheck(m, hasBarcode) {
+  return !String(m.display_name || '').trim() || (!hasBarcode && m.barcode_absent !== 'yes') || !m.colour_family;
+}
+
 /** Up to three quests from real counts, in this order of usefulness. Each: { key, title, sub, n, done }.
  *  c = { unnamed, noBarcode, noColour, nextBox: { label, cars } | null } */
 export function questList(c) {
