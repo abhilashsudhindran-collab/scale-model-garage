@@ -39,7 +39,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.98.0';
+export const APP_VERSION = 's1-0.99.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -196,6 +196,11 @@ async function refData() {
   scales.sort((a, b) => Number(a.sort_order) - Number(b.sort_order));
   brands.sort((a, b) => a.name.localeCompare(b.name));
   return { brands, lines, scales, categories };
+}
+// R12 (cv-03): a row of quick choices always has a way out. Scales shown as buttons are the common ones; this lists every other scale.
+function otherScaleSelect(scales, shownLabels, current, onPick, label = 'Other scale…') {
+  return h('select', { 'aria-label': 'Other scale', style: 'flex:1;min-width:140px', onchange: (e) => { if (e.target.value) onPick(e.target.value); } },
+    h('option', { value: '' }, label), scales.filter(x => !shownLabels.includes(x.label)).map(x => h('option', { value: x.scale_id, selected: x.scale_id === current ? true : undefined }, x.label)));
 }
 const recentBrands = () => JSON.parse(localStorage.getItem('smg.recentBrands') || '[]');
 const pushRecentBrand = (id) => localStorage.setItem('smg.recentBrands', JSON.stringify([id, ...recentBrands().filter(x => x !== id)].slice(0, 5)));
@@ -2146,7 +2151,8 @@ async function renderGarage(v) {
           const setS = async (v2) => { await saveBox(label, { box_scale: cur === v2 ? '' : v2 }); autoSyncSoon(); route(); };
           return h('div', { class: 'chips' },
             h('button', { type: 'button', class: `chip ${cur === 'mixed' ? 'on' : ''}`, 'aria-pressed': cur === 'mixed' ? 'true' : 'false', onclick: () => setS('mixed') }, 'Mixed scales'),
-            ref.scales.filter(x => ['1:64', '1:43', '1:24', '1:18', '1:12'].includes(x.label)).map(x => h('button', { type: 'button', class: `chip ${cur === x.scale_id ? 'on' : ''}`, 'aria-pressed': cur === x.scale_id ? 'true' : 'false', onclick: () => setS(x.scale_id) }, `Only ${x.label}`)));
+            ref.scales.filter(x => ['1:64', '1:43', '1:24', '1:18', '1:12'].includes(x.label)).map(x => h('button', { type: 'button', class: `chip ${cur === x.scale_id ? 'on' : ''}`, 'aria-pressed': cur === x.scale_id ? 'true' : 'false', onclick: () => setS(x.scale_id) }, `Only ${x.label}`)),
+            otherScaleSelect(ref.scales, ['1:64', '1:43', '1:24', '1:18', '1:12'], cur, setS, 'Only another scale…'));
         })(),
         h('label', { class: 'f' }, 'Box size'),
         h('div', { class: 'chips sizes' }, BOX_SIZES.map(sz => h('button', { type: 'button', class: `chip ${rec?.box_size === sz ? 'on' : ''}`, 'aria-pressed': rec?.box_size === sz ? 'true' : 'false', onclick: async () => { await saveBox(label, { box_size: rec?.box_size === sz ? '' : sz }); autoSyncSoon(); route(); } }, sz))),
@@ -2600,7 +2606,11 @@ async function renderRun(v) {
   set.append(h('div', { class: 'chips', style: 'margin-bottom:var(--sp-8)' },
     h('button', { type: 'button', class: `chip ${scalePer ? '' : 'on'}`, 'aria-pressed': scalePer ? 'false' : 'true', onclick: () => setScalePer(false) }, 'Same scale for all'),
     h('button', { type: 'button', class: `chip ${scalePer ? 'on' : ''}`, 'aria-pressed': scalePer ? 'true' : 'false', onclick: () => setScalePer(true) }, 'Pick per car (mixed)')));
-  if (!scalePer) set.append(h('div', { class: 'chips' }, ref.scales.filter(x => ['1:64', '1:43', '1:18', '1:12'].includes(x.label)).map(x => h('button', { type: 'button', class: `chip ${cap.scaleId === x.scale_id ? 'on' : ''}`, onclick: () => { cap.scaleId = x.scale_id; localStorage.setItem('smg.lastScale', x.scale_id); saveDraftSoon(); route(); } }, x.label))));
+  if (!scalePer) {
+    const common = ['1:64', '1:43', '1:18', '1:12'], pickScaleId = (id) => { cap.scaleId = id; localStorage.setItem('smg.lastScale', id); saveDraftSoon(); route(); };
+    set.append(h('div', { class: 'chips' }, ref.scales.filter(x => common.includes(x.label)).map(x => h('button', { type: 'button', class: `chip ${cap.scaleId === x.scale_id ? 'on' : ''}`, onclick: () => pickScaleId(x.scale_id) }, x.label)),
+      otherScaleSelect(ref.scales, common, cap.scaleId, pickScaleId)));
+  }
   set.append(h('label', { class: 'f' }, 'Storage box'));
   const setBox = (b) => { cap.box = String(b).trim(); localStorage.setItem('smg.lastBox', cap.box); saveDraftSoon(); };
   const boxRow = h('div', { class: 'row' }, h('input', { class: 'boxin', placeholder: 'Box number, e.g. 12', value: cap.box, 'aria-label': 'Storage box number', oninput: (e) => setBox(e.target.value) }));
@@ -3801,7 +3811,8 @@ async function renderImport(v) {
       h('option', { value: 'later', selected: !brandId ? true : undefined }, 'Different brands: set them later'), ...brandOptions(ref.brands, brandId, 'Pick one brand…').slice(1)),
     h('label', { class: 'f' }, 'Scale'),
     h('div', { class: 'chips' }, ref.scales.slice(0, 8).map(sc => h('button', { type: 'button', class: `chip ${scaleId === sc.scale_id ? 'on' : ''}`, onclick: () => { importSave({ scaleId: sc.scale_id }); route(); } }, sc.label)),
-      h('button', { type: 'button', class: `chip ${!scaleId ? 'on' : ''}`, onclick: () => { importSave({ scaleId: '' }); route(); } }, 'Mixed: later')),
+      h('button', { type: 'button', class: `chip ${!scaleId ? 'on' : ''}`, onclick: () => { importSave({ scaleId: '' }); route(); } }, 'Mixed: later'),
+      otherScaleSelect(ref.scales, ref.scales.slice(0, 8).map(x => x.label), scaleId, (id) => { importSave({ scaleId: id }); route(); })),
     h('div', { class: 'chips', style: 'margin-top:var(--sp-12)' },
       h('button', { type: 'button', class: `chip ${!sealed ? 'on' : ''}`, onclick: () => { importSave({ sealed: false }); route(); } }, '2 photos per car (front, barcode close-up)'),
       h('button', { type: 'button', class: `chip ${sealed ? 'on' : ''}`, onclick: () => { importSave({ sealed: true }); route(); } }, '3 photos (+ box art)')));

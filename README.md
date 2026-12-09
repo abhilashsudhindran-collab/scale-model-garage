@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.98.0
+## Status: Stage 1 (quick-capture slice), version s1-0.99.0
+
+**s1-0.99.0 (9 Dec 2026): every row of scale buttons now has an "Other scale" way out (cv-03 R12).** The Photo run set-up only offered 1:64, 1:43, 1:18 and 1:12, the per-box setting offered five "Only 1:xx" buttons, and the gallery import offered the first eight. A box of 1:24 or 1:32 cars could not be set once for the whole run. Each row now ends with a list holding every other scale. The brand rows already had their own list and "Type a new brand". Not phone-tested.
 
 **s1-0.98.0 (9 Dec 2026): "Do I have it?" no longer opens blank (cv-03 R11).** Before you type, it shows your last 5 searches (tap one to run it again) and the 5 cars added most recently. Searches are remembered on this phone only, when you finish typing or scan a barcode. Brand shortcuts were left out on purpose: this search matches a car's own name or code, so a brand chip would find nothing. The Garage search already shows every car when empty. Not phone-tested.
 
