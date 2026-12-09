@@ -336,7 +336,12 @@ a { color: var(--accent); text-underline-offset: 3px; }
 a.tile, nav.bottom a, a.btn { text-decoration: none; }
 /* Icons inside buttons and titles */
 .ico-in { display: inline-flex; vertical-align: -4px; margin-right: var(--sp-8); }
-.auditres .hd .ico-in { color: var(--ok); } .auditbad .ico-in { color: var(--bad); }
+/* Status chips (cv-03 §2 Icon colour): colour only where an icon carries a status; the shape still says it without colour. */
+.ico-in.st-ok { color: var(--ok); } .ico-in.st-bad { color: var(--bad); } .ico-in.st-warn { color: var(--warn); } .ico-in.st-info { color: var(--info); }
+.ico-in.stchip { display: inline-flex; flex: none; box-sizing: border-box; padding: 0; width: 1.7em; min-width: 1.7em; height: 1.7em; aspect-ratio: 1; align-items: center; justify-content: center; border-radius: 50%; vertical-align: -.45em; background: color-mix(in srgb, currentColor 16%, transparent); }
+.ico-in.stchip svg.ic { width: 1em; height: 1em; flex: none; }
+.auditbad, .auditres .hd { display: flex; align-items: flex-start; gap: var(--sp-8); margin-top: var(--sp-4); }
+.auditbad .ico-in, .auditres .hd .ico-in { margin-right: 0; }
 .ico-in svg.ic { width: 1.15em; height: 1.15em; }
 h2 .ico-in svg.ic { width: .95em; height: .95em; }
 .tile .ph .ico-in { margin: 0; color: #b5ad9f; } .tile .ph .ico-in svg.ic { width: 40px; height: 40px; stroke-width: 1.4; }
