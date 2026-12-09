@@ -336,6 +336,7 @@ a { color: var(--accent); text-underline-offset: 3px; }
 a.tile, nav.bottom a, a.btn { text-decoration: none; }
 /* Icons inside buttons and titles */
 .ico-in { display: inline-flex; vertical-align: -4px; margin-right: var(--sp-8); }
+.auditres .hd .ico-in { color: var(--ok); } .auditbad .ico-in { color: var(--bad); }
 .ico-in svg.ic { width: 1.15em; height: 1.15em; }
 h2 .ico-in svg.ic { width: .95em; height: .95em; }
 .tile .ph .ico-in { margin: 0; color: #b5ad9f; } .tile .ph .ico-in svg.ic { width: 40px; height: 40px; stroke-width: 1.4; }

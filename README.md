@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.96.0
+## Status: Stage 1 (quick-capture slice), version s1-0.96.1
+
+**s1-0.96.1 (9 Dec 2026): emoji I missed in s1-0.94.0 (B spotted two on a car page: the 🎉 on the note card and the 🔑 on the keywords row).** Now line icons: the note card header (4 note kinds), the keywords key, the Garage Photos/List switch, the Needs review link, the Enhance toggle, the brand icon in Needs review, and the pencil on "cars need a name". Emoji in headings and help text were simply removed ("You have it", "Not in your garage", "Find sold prices with Gemini", and the quoted button names). **Still text on purpose:** ✓ ⚠ ✕ ★ ＋1 and arrows inside messages, and the (nothing else). Not phone-tested.
 
 **s1-0.96.0 (8 Dec 2026): the saved car says what and where (cv-03 R13).** On the Photo run, the card for the car just saved (its photo tiles) now has a clear line under "Car N · saved ✓": brand · scale · box and how full the box is, e.g. "Hot Wheels · 1:64 · Box 3 (4 cars)". The car's name is added in front once it is known (names usually come later from Gemini). Not phone-tested.
 

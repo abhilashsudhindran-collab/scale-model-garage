@@ -51,7 +51,7 @@ def main():
         check(tog.is_visible() and tog.inner_text() == 'Show original', 'before/after button shown')
         page.screenshot(path='/tmp/enh-on.png')
         tog.click(); page.wait_for_timeout(300)
-        check(page.evaluate("document.querySelector('.pdp-hero img').style.filter") == '' and tog.inner_text() == '✨ Enhance', 'Show original: this photo plain')
+        check(page.evaluate("document.querySelector('.pdp-hero img').style.filter") == '' and tog.inner_text() == 'Enhance', 'Show original: this photo plain')
         page.screenshot(path='/tmp/enh-off.png')
         tog.click(); page.wait_for_timeout(300)
         check(page.evaluate("document.querySelector('.pdp-hero img').style.filter") != '', 'Enhance again')
