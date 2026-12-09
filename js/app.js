@@ -15,6 +15,7 @@ import { COLOUR_FAMILIES, familyFrom, familyLabel, familySwatch } from './colour
 import { weekStats, nextMilestone, questList, shelfDots, nextActions, needsCheck } from './dashfun.js';
 import * as ev from './evidence.js';
 import { RULE as VALUE_RULE, estimateFor, valueTotals, paperGain } from './valuation.js';
+import { GLOSSARY, searchGlossary } from './glossary.js';
 import { typicalKey, typicalMap, ownedGroups, replacementTotals, typicalNum, shopPriceMap } from './replacement.js';
 import { PRICE_PROMPT_VERSION, PRICE_BATCH, buildPricePrompt, parsePriceAnswer, sourceOf, SHOP_PROMPT_VERSION, buildShopPrompt } from './priceround.js';
 import { MRP_PROMPT_VERSION, MRP_BATCH, STICKER_ROLES, buildMrpPrompt, parseMrpAnswer, normaliseMrp, mrpTotals, paidTotals } from './mrp.js';
@@ -40,7 +41,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.102.0';
+export const APP_VERSION = 's1-0.103.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -398,6 +399,7 @@ async function route() {
     else if (hash.startsWith('#/mrp')) await renderMrp(v);
     else if (hash.startsWith('#/value')) await renderValue(v);
     else if (hash.startsWith('#/typical')) await renderTypical(v);
+    else if (hash.startsWith('#/words')) await renderWords(v);
     else if (hash.startsWith('#/item/') && helperInfo && (await store.getRecord('models', decodeURIComponent(hash.slice(7))))?.lookup) await renderLookupItem(v, decodeURIComponent(hash.slice(7)));
     else if (hash.startsWith('#/item/')) await renderItem(v, decodeURIComponent(hash.slice(7)));
     else if (hash.startsWith('#/crop/')) await renderCrop(v, decodeURIComponent(hash.slice(7)));
@@ -5105,6 +5107,22 @@ async function auditCard() {
   return card;
 }
 
+// What do these words mean? (s1-0.103.0): the glossary from js/glossary.js, searchable; no search match ends in a button (R10).
+async function renderWords(v) {
+  v.append(h('a', { href: '#/settings', class: 'back' }, '← Settings'), h('h2', {}, 'What do these words mean?'));
+  const q = h('input', { type: 'search', placeholder: 'Search a word', 'aria-label': 'Search the words' });
+  const list = h('div', { class: 'wordlist' });
+  const draw = () => {
+    const hits = searchGlossary(q.value);
+    list.replaceChildren(...(hits.length
+      ? hits.map(e => h('div', { class: 'card wordrow' }, h('b', {}, e.term), h('p', { style: 'margin:var(--sp-4) 0 0' }, e.means)))
+      : [h('div', { class: 'card' }, h('p', { style: 'margin:0 0 var(--sp-12)' }, 'No word matches that.'), h('button', { type: 'button', class: 'wide', onclick: () => { q.value = ''; draw(); q.focus(); } }, 'Show all words'))]));
+  };
+  q.addEventListener('input', draw);
+  v.append(h('div', { style: 'margin-bottom:var(--sp-12)' }, q), list);
+  draw();
+}
+
 async function renderSettings(v) {
   v.append(h('h2', {}, 'Settings'));
   const config = await getConfig();
@@ -5134,6 +5152,7 @@ async function renderSettings(v) {
   v.append(await auditCard());
 
   v.append(await helperCard());
+  v.append(h('a', { href: '#/words', class: 'card linkcard' }, h('span', {}, h('b', {}, 'What do these words mean?'), h('span', { class: 'muted' }, ' · short plain explanations')), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')));
   v.append(h('a', { href: '#/brands', class: 'card linkcard' }, h('span', {}, h('b', {}, 'Brands'), h('span', { class: 'muted' }, ' · rename, merge look-alikes')), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')));
   const where = h('div', { class: 'card' }, h('h3', {}, 'Your data'),
     config?.workbookId ? h('p', {}, h('a', { href: `https://docs.google.com/spreadsheets/d/${config.workbookId}`, target: '_blank', rel: 'noopener noreferrer' }, 'Open SCALE_GARAGE_MASTER sheet ↗')) : h('p', { class: 'muted' }, 'Not set up yet — sign in above.'),

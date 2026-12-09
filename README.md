@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.102.0
+## Status: Stage 1 (quick-capture slice), version s1-0.103.0
+
+**s1-0.103.0 (9 Dec 2026): a glossary (B chose "One screen in Settings").** **Settings → What do these words mean?** lists 19 terms in plain language (Car, Copy, Storage box, Possible match, Needs review, To check, Data health, Box journey, Remove, Removed, Discard, MRP, Market value, Collection value, Replacement value, Coverage and more), with a search. A search with no match offers a "Show all words" button. Each definition was written from what the app does in code and on screen, not from memory. `tests/glossary.test.mjs` also fails if a term disappears from the app. New `tests/e2e_words.py`. The audit also listed "Delete" in a Remove / Delete / Discard / Undo table; the app has no Delete button, so it is not in the glossary. Not phone-tested.
 
 **s1-0.102.0 (9 Dec 2026): motion polish (B chose "Small motion polish").** (1) The Photo run's "You may already own this. Same model?" question now fades in once when it first appears, not on each redraw; it appears at once under Motion Off or reduce-motion. (2) The Dashboard "Next milestone" line is now the same size as the grey lines above it (it was one step larger). New test `tests/e2e_motion_run.py`. Not phone-tested.
 
