@@ -39,7 +39,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.99.1';
+export const APP_VERSION = 's1-0.99.2';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -1854,7 +1854,7 @@ async function renderHave(v) {
   const names = { brand: Object.fromEntries(ref.brands.map(b => [b.brand_id, b.name])), line: Object.fromEntries(ref.lines.map(l => [l.line_id, l.name])) };
   const scaleLabel = Object.fromEntries(ref.scales.map(x => [x.scale_id, x.label]));
   const ctx = { models: live, ids, ownedBy, names, shared: sharedBarcodes(models, ids) };
-  const photoOf = new Map(); photos.forEach(p => { if (p.model_id && !p.deleted_at && (!photoOf.has(p.model_id) || p.shot_role === 'box_front')) photoOf.set(p.model_id, p); });
+  const photoOf = new Map(live.map(m => [m.model_id, frontPhoto(m, photos)]).filter(([, p]) => p)); // the cover B chose first, as on every other screen (s1-0.99.2)
   const unfindable = live.filter(m => !String(m.display_name || '').trim() && !String(m.product_code || '').trim()).length;
 
   v.append(h('a', { href: '#/', class: 'back' }, '← Garage'), h('h2', {}, 'Do I have it?'),
@@ -2003,7 +2003,7 @@ async function renderGarage(v) {
   const quickCtx = (() => {
     const live = active.map(r => r.data), ownedBy = new Map(), photoOf = new Map();
     copies.forEach(i => (ownedBy.get(i.model_id) || ownedBy.set(i.model_id, []).get(i.model_id)).push(i));
-    photos.forEach(p => { if (p.model_id && !p.deleted_at && (!photoOf.has(p.model_id) || p.shot_role === 'box_front')) photoOf.set(p.model_id, p); });
+    live.forEach(m => { const p = frontPhoto(m, photos); if (p) photoOf.set(m.model_id, p); }); // the cover B chose first (s1-0.99.2)
     return { look: { models: live, ids, ownedBy, names: { brand: brandName, line: lineName }, shared: sharedBarcodes(live, ids) }, ownedBy, photoOf };
   })();
   const drawQuick = () => {
@@ -3766,7 +3766,7 @@ async function renderBoxSheet(v, id) {
   if (missing) sheet.append(h('div', { class: 'banner warn noprint' }, `${plural(missing, 'car has', 'cars have')} no name yet. Name them first for a complete list, or print as is.`));
   const list = h('ol', { class: 'bs-list' });
   for (const r of rows) {
-    const ph = photos.filter(p => p.model_id === r.m.model_id).sort((a, b) => (a.shot_role === 'box_front' ? -1 : 0) - (b.shot_role === 'box_front' ? -1 : 0))[0];
+    const ph = frontPhoto(r.m, photos); // the cover B chose (s1-0.99.2)
     const img = h('img', { alt: '', class: ph?.crop_corners ? 'fit' : '' });
     if (ph) photoUrl(ph).then(u => { if (u) img.src = u; }).catch(() => {});
     list.append(h('li', {},
