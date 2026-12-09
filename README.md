@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.99.3
+## Status: Stage 1 (quick-capture slice), version s1-0.99.4
+
+**s1-0.99.4 (9 Dec 2026): empty screens now end in a button (cv-03 R10).** Collection insights with no cars, the Garage with no cars, and the Send screen with nothing to send were text only. Insights and the empty Garage now offer **Start a photo run**; Send offers **Go to Garage**; a Garage search or filter that finds nothing offers **Clear search and filters**. A box with no cars already had **Fill Box N** in its header card, so it is unchanged. Left as text on purpose: "Shared with Garage" (items arrive from outside) and "No backups yet" (information). New test `tests/e2e_emptystates.py` (fails on the old code). Not phone-tested.
 
 **s1-0.99.3 (9 Dec 2026): search results now say where the match was found.** B typed "Koenig" in the Garage search and the Mercedes 190E came up, with nothing on screen saying why (its visible name, keywords, variant and series do not contain it). Each result in the Garage quick search and in "Do I have it?" now has a line such as "Found in series: koenigsegg" or "Found in keywords: hypercar", naming the field and the word. The matching itself is unchanged. The cause of the Mercedes match is **not yet known**; this line will show it. Not phone-tested.
 

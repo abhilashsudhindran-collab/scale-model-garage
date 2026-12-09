@@ -39,7 +39,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.99.3';
+export const APP_VERSION = 's1-0.99.4';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -811,7 +811,7 @@ async function renderInsights(v) {
   const copies = inventory.filter(i => i.ownership_status === 'Owned' && byId.has(i.model_id));
   const goGarage = (filter, search = '') => { garageFilter = filter; garageSearch = search; location.hash = '#/'; };
   v.append(h('a', { href: '#/dash', class: 'back' }, '← Dashboard'));
-  if (!copies.length) { v.append(h('h2', {}, 'Collection insights'), h('p', { class: 'muted' }, 'Nothing catalogued yet.')); return; }
+  if (!copies.length) { v.append(h('h2', {}, 'Collection insights'), h('div', { class: 'card' }, h('p', {}, 'Nothing catalogued yet.'), h('a', { href: '#/run', class: 'btn wide' }, icon('camera'), 'Start a photo run'))); return; }
   await insightCards(v, { active, copies, byId, photos, brandName, goGarage });
 }
 
@@ -2161,7 +2161,14 @@ async function renderGarage(v) {
         h('label', { class: 'f' }, rec?.box_name ? 'Box name' : 'Name this box? (optional)'), nameIn, h('button', { type: 'button', class: 'small', style: 'margin-top:var(--sp-8)', onclick: save }, 'Save name'),
         h('button', { type: 'button', class: 'ghost small removebox', onclick: async () => { if (await removeBox(label)) { toast(`${label} removed. Restore it from Dashboard → Removed boxes.`, 4000); garageSearch = ''; route(); } } }, `Remove ${label}`))));
     }
-    if (!list.length) { grid.append(h('p', { class: 'muted' }, oneBox ? 'No cars in this box yet.' : active.length || archived.length ? 'Nothing matches.' : 'No models yet. Tap ＋ Add to catalogue your first box.')); return; }
+    if (!list.length) {
+      // R10 (cv-03): an empty list ends in an action. A box's own header card already has "Fill Box N" just above.
+      const none = !active.length && !archived.length;
+      grid.append(h('p', { class: 'muted' }, oneBox ? 'No cars in this box yet.' : none ? 'No cars yet.' : 'Nothing matches.'),
+        oneBox ? null : none ? h('a', { href: '#/run', class: 'btn wide' }, icon('camera'), 'Start a photo run')
+          : h('button', { type: 'button', class: 'quiet', id: 'clearFilters', onclick: () => { garageSearch = ''; garageFilter = 'all'; route(); } }, 'Clear search and filters'));
+      return;
+    }
     // Grouped views: by storage box (number order, no box last), by brand (A–Z), by scale (smallest scale number first).
     const scaleOrder = Object.fromEntries(ref.scales.map(sc => [sc.scale_id, Number(sc.sort_order) || 0]));
     const grouping = { box: true, brand: true, scale: true, colour: true, line: true }[garageFilter] ? garageFilter : null;
@@ -5362,7 +5369,7 @@ async function renderHelperHome(v) {
   const boxes = await helperToSend();
   const todo = boxes.filter(b => b.state !== 'sent');
   const when = (iso) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  if (!boxes.length) v.append(h('div', { class: 'card' }, h('p', {}, 'Nothing to send yet.'), h('p', { class: 'muted' }, 'Fill a box first: Garage → tap a box → Fill box.')));
+  if (!boxes.length) v.append(h('div', { class: 'card' }, h('p', {}, 'Nothing to send yet.'), h('p', { class: 'muted' }, 'Fill a box first: Garage → tap a box → Fill box.'), h('a', { href: '#/', class: 'btn wide' }, icon('box'), 'Go to Garage')));
   else {
     v.append(h('p', { class: 'muted' }, todo.length ? `${plural(todo.length, 'box', 'boxes')} to send. Send each box when it's done.` : 'Everything you made has been sent ✓'));
     for (const b of boxes) {
