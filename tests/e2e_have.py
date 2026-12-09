@@ -43,6 +43,16 @@ def main():
         })()""")
         page.goto(base + '#/'); page.wait_for_selector('.havebtn'); page.click('.havebtn'); page.wait_for_selector('.haveq')
         check(page.evaluate("document.activeElement?.classList.contains('haveq')"), 'opens with the search box ready to type')
+        # R11 (cv-03): never opens blank: recently added cars show before anything is typed; searches are remembered
+        start = page.inner_text('.haveres')
+        n_rows = page.locator('.haveres .haverow').count()
+        check('Recently added' in start and 1 <= n_rows <= 5, f'empty box shows the recently added cars ({n_rows} rows)')
+        check('Recent searches' not in start, 'no recent searches the first time')
+        page.fill('.haveq', 'Range Rover'); page.press('.haveq', 'Enter'); page.wait_for_timeout(250); page.fill('.haveq', ''); page.wait_for_timeout(250)
+        check(page.locator('.haveres .chip', has_text='Range Rover').count() == 1, 'the search just made is offered as a recent search')
+        page.click('.haveres .chip'); page.wait_for_timeout(250)
+        check(page.input_value('.haveq') == 'Range Rover' and page.locator('.haveres .haverow').count() >= 1, 'tapping a recent search fills the box and searches')
+        page.fill('.haveq', ''); page.wait_for_timeout(250)
         def q(text):
             page.fill('.haveq', text); page.wait_for_timeout(250)
             return page.inner_text('.haveres') if page.locator('.haveres .card').count() else ''

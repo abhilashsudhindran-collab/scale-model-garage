@@ -39,7 +39,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.97.0';
+export const APP_VERSION = 's1-0.98.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -1854,7 +1854,7 @@ async function renderHave(v) {
 
   v.append(h('a', { href: '#/', class: 'back' }, '← Garage'), h('h2', {}, 'Do I have it?'),
     h('p', { class: 'muted', style: 'margin-top:0' }, 'Type a name or code, scan the barcode, or use a photo or screenshot. Checks the cars on this phone, so it works offline.'));
-  const input = h('input', { type: 'search', class: 'haveq', placeholder: 'Car name, code or barcode', 'aria-label': 'Car name, code or barcode', value: haveQuery, oninput: (e) => { haveQuery = e.target.value; haveSays = null; show(); } });
+  const input = h('input', { type: 'search', class: 'haveq', placeholder: 'Car name, code or barcode', 'aria-label': 'Car name, code or barcode', value: haveQuery, onchange: (e) => pushRecentSearch(e.target.value), oninput: (e) => { haveQuery = e.target.value; haveSays = null; show(); } });
   const video = h('video', { class: 'scan hide', playsinline: true, muted: true });
   const msg = h('p', { class: 'muted small havemsg', style: 'margin:var(--sp-8) 0 0' }, haveMsg);
   const say = (t, tone = 'muted') => { haveMsg = t; msg.textContent = t; msg.style.color = `var(--${tone === 'muted' ? 'muted' : tone})`; };
@@ -1864,7 +1864,7 @@ async function renderHave(v) {
     scanBtn.disabled = true; video.classList.remove('hide');
     try {
       const r = await liveScan(video, { timeoutMs: 8000, onTick: (ms) => say(`Point at the barcode… ${Math.ceil((8000 - ms) / 1000)} s`) });
-      if (r) { haveQuery = String(r.value).trim(); input.value = haveQuery; haveSays = null; say(`✓ Barcode read: ${haveQuery}`, 'ok'); show(); }
+      if (r) { haveQuery = String(r.value).trim(); input.value = haveQuery; haveSays = null; say(`✓ Barcode read: ${haveQuery}`, 'ok'); pushRecentSearch(haveQuery); show(); }
       else say('Not read. Tilt to avoid glare and try again, or use a photo.', 'warn');
     } catch (e) { say(`Camera problem: ${e.message}`, 'bad'); }
     video.classList.add('hide'); scanBtn.disabled = false;
@@ -1880,21 +1880,33 @@ async function renderHave(v) {
   v.append(h('div', { class: 'card' }, input, h('div', { class: 'row', style: 'margin-top:var(--sp-8);flex-wrap:wrap' }, scanBtn, photoBtn), video, msg), res, gem);
   setTimeout(() => { if (!haveQuery && !haveFile) input.focus(); }, 0);
 
+  const rowOf = ({ model: m, why, exact }) => {
+    const cs = ownedBy.get(m.model_id) || [];
+    const boxes = [...new Set(cs.map(c => c.storage_location).filter(Boolean))];
+    const img = h('img', { class: 'havethumb', alt: '' });
+    const p = photoOf.get(m.model_id); if (p) photoUrl(p, 'thumb').then(u => { if (u) img.src = u; });
+    return h('a', { class: `haverow${exact ? ' exact' : ''}`, href: `#/item/${encodeURIComponent(m.model_id)}` }, img,
+      h('span', { class: 'havetxt' }, h('b', {}, m.display_name || m.product_code || 'Car with no name yet'),
+        h('span', { class: 'small muted' }, [names.brand[m.brand_id], scaleLabel[m.scale_id], m.product_code].filter(Boolean).join(' · ')),
+        h('span', { class: 'small' }, cs.length ? `${plural(cs.length, 'copy', 'copies')} owned${boxes.length ? ` · ${boxes.join(', ')}` : ' · no storage box yet'}` : 'Not owned now (sold, given away or removed copy)'),
+        h('span', { class: 'small muted' }, why)), h('span', { class: 'chev' }, '›'));
+  };
+  // R11 (cv-03): the screen never opens blank. Before anything is typed: the last searches, then the cars added most recently.
+  const recentSearches = () => { try { return JSON.parse(localStorage.getItem('smg.recentSearches') || '[]'); } catch { return []; } };
+  const pushRecentSearch = (q) => { q = String(q || '').trim(); if (q.length < 2) return; localStorage.setItem('smg.recentSearches', JSON.stringify([q, ...recentSearches().filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 5))); };
+  const startBlock = () => {
+    const out = [];
+    const rs = recentSearches();
+    if (rs.length) out.push(h('div', { class: 'havestart' }, h('div', { class: 'small muted' }, 'Recent searches'),
+      h('div', { class: 'chips', style: 'margin-top:var(--sp-8)' }, rs.map(q => h('button', { type: 'button', class: 'chip', onclick: () => { haveQuery = q; haveSays = null; input.value = q; show(); } }, q)))));
+    const recent = [...live].sort((x, y) => String(y.created_at).localeCompare(String(x.created_at))).slice(0, 5);
+    if (recent.length) out.push(h('div', { class: 'havestart' }, h('div', { class: 'small muted', style: 'margin-bottom:var(--sp-4)' }, 'Recently added'), ...recent.map(m => rowOf({ model: m, why: '', exact: false }))));
+    return out.length ? out : [h('p', { class: 'muted small' }, 'Cars you add will show up here.')];
+  };
   function show() {
     const r = haveLookup(haveQuery, ctx);
-    if (r.verdict === 'empty') { res.replaceChildren(); return; }
+    if (r.verdict === 'empty') { res.replaceChildren(...(haveFile ? [] : startBlock())); return; }
     const head = r.verdict === 'yes' ? 'You have it' : r.verdict === 'maybe' ? `Maybe: ${plural(r.hits.length, 'car', 'cars')} to check` : 'Not in your garage';
-    const rowOf = ({ model: m, why, exact }) => {
-      const cs = ownedBy.get(m.model_id) || [];
-      const boxes = [...new Set(cs.map(c => c.storage_location).filter(Boolean))];
-      const img = h('img', { class: 'havethumb', alt: '' });
-      const p = photoOf.get(m.model_id); if (p) photoUrl(p, 'thumb').then(u => { if (u) img.src = u; });
-      return h('a', { class: `haverow${exact ? ' exact' : ''}`, href: `#/item/${encodeURIComponent(m.model_id)}` }, img,
-        h('span', { class: 'havetxt' }, h('b', {}, m.display_name || m.product_code || 'Car with no name yet'),
-          h('span', { class: 'small muted' }, [names.brand[m.brand_id], scaleLabel[m.scale_id], m.product_code].filter(Boolean).join(' · ')),
-          h('span', { class: 'small' }, cs.length ? `${plural(cs.length, 'copy', 'copies')} owned${boxes.length ? ` · ${boxes.join(', ')}` : ' · no storage box yet'}` : 'Not owned now (sold, given away or removed copy)'),
-          h('span', { class: 'small muted' }, why)), h('span', { class: 'chev' }, '›'));
-    };
     const rows = r.hits.map(rowOf);
     // Nothing matched: the closest cars, to look through (s1-0.75.1, B: "the closest options")
     if (!r.hits.length && r.closest?.length) rows.push(h('p', { class: 'small', style: 'margin:var(--sp-12) 0 var(--sp-4)' }, h('b', {}, 'Closest in your garage'), h('span', { class: 'muted' }, ' · not the same name, just similar')), ...r.closest.map(c => rowOf({ ...c, exact: false })));
