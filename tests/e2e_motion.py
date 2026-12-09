@@ -1,4 +1,4 @@
-"""Developer test for s1-0.100.0: Motion v1 steps 3-5 (docs/motion-system-v1.md §3). With motion on: tile press, chip
+"""Developer test for s1-0.100.0 and s1-0.101.0 (duplicate banner fade): Motion v1 steps 3-5 (docs/motion-system-v1.md §3). With motion on: tile press, chip
 colour fade, toast fade + 4 px rise, photo viewer fade in and quick fade out (the page underneath works at once), one
 shutter flash on the photo just taken. With the in-app Motion Off switch, or the phone's reduce-motion setting: none
 of it, and the viewer closes at once. Fake Google; NOT a phone test.
@@ -35,7 +35,8 @@ def main():
             page.evaluate("""(async () => {
               const idb = await import('./js/idb.js'); const st = await import('./js/store.js');
               const ms = (await idb.records.byEntity('models')).sort((a, b) => a.data.created_at.localeCompare(b.data.created_at));
-              ms[0].data.display_name = ''; ms[0].data.product_code = ''; ms[0].data.product_code_cmp = ''; await idb.records.putMany([ms[0]]);
+              ms[0].data.display_name = ''; ms[0].data.product_code = ''; ms[0].data.product_code_cmp = '';
+              ms[1].data.product_code = 'MGT00001-L'; ms[1].data.product_code_cmp = 'MGT00001-L'; await idb.records.putMany([ms[0], ms[1]]);
               await st.create('ai_log', { ai_log_id: 'ai_mo', prompt_version: 'names-v8' });
               await idb.meta.set('aiSuggest', { [ms[0].id]: { name: 'Motion car', code: 'MGT00777-L', notes: [], logId: 'ai_mo', pv: 5 } });
             })()""")
@@ -67,6 +68,19 @@ def main():
             check((fl == 1) == on, f'shutter flash on the photo just taken: {fl} tile(s) flashing ({mode})')
             page.wait_for_timeout(500); page.evaluate("document.querySelector('.shot.done').click()"); page.wait_for_timeout(300)
             check(page.locator('.shot.flash').count() == 0, f'no second flash when the page redraws ({mode})')
+            # duplicate banner: fades in once when it first appears, not again while the same kind is redrawn
+            bname = page.evaluate("(async () => { const st = await import('./js/store.js'); const ms = (await st.list('models')).sort((a, b) => a.created_at.localeCompare(b.created_at)); return (await st.list('brands')).find(b => b.brand_id === ms[1].brand_id).name; })()")
+            page.select_option('select >> nth=0', label=bname); page.wait_for_timeout(200)
+            code = page.locator('input[autocapitalize=characters]'); code.fill('MGT00001-L'); page.wait_for_timeout(500)
+            check(page.locator('.banner.warn').count() == 1, f'possible-match banner shown ({mode})')
+            fade1 = page.locator('.banner.warn.fadein').count()
+            check((fade1 == 1) == on, f'banner fades in when first shown: {fade1} ({mode})')
+            code.fill('mgt00001-l'); page.wait_for_timeout(500)
+            fade2 = page.locator('.banner.warn.fadein').count()
+            check(page.locator('.banner.warn').count() == 1 and fade2 == 0, f'same kind redrawn: no second fade ({mode})')
+            code.fill('ZZZ99999'); page.wait_for_timeout(500)
+            fade3 = page.locator('.banner.new.fadein').count()
+            check(page.locator('.banner.new').count() == 1 and (fade3 == 1) == on, f'a different kind (not in garage) fades in: {fade3} ({mode})')
             # photo viewer: fade in, quick fade out, page works at once
             page.goto(base + '#/name'); page.wait_for_selector('.nl-pair img'); page.wait_for_timeout(300)
             page.locator('.nl-pair img').first.click(); page.wait_for_selector('.pviewer .pv-img[src]', timeout=5000)

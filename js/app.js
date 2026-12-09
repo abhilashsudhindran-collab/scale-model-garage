@@ -40,7 +40,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.100.0';
+export const APP_VERSION = 's1-0.101.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -368,6 +368,7 @@ let itemDirty = () => false;
 // Scroll (audit I3): a new page opens at the top; coming back to the Garage restores where you were.
 let lastHash = null, garageScroll = 0;
 const isGarage = (hh) => hh === '#/' || hh === '' || hh === '#';
+let dupKindShown = ''; // which Quick capture banner is on screen (see updateDup)
 async function route() {
   syncMotionAttr();
   const prevHash = lastHash;
@@ -376,6 +377,7 @@ async function route() {
     try { await fn(); } catch (e) { console.error(e); toast(`Could not save your changes: ${e.message}`, 4000, 'bad'); }
   }
   const hash = location.hash || '#/';
+  if (!hash.startsWith('#/add')) dupKindShown = ''; // the next visit fades its banner in again
   if (prevHash !== null && prevHash !== hash && isGarage(prevHash)) garageScroll = window.scrollY;
   lastHash = hash;
   document.querySelectorAll('nav.bottom a').forEach(a => a.classList.toggle('on', hash.startsWith(a.getAttribute('href')) && (a.getAttribute('href') !== '#/' || hash === '#/')));
@@ -2466,6 +2468,12 @@ async function renderAdd(v) {
     } else if (cap.code.trim() || cap.barcode) {
       dupBox.append(h('div', { class: 'muted', style: 'margin-top:var(--sp-8)' }, r.status === 'needs_review' ? 'Brand needs review, so this can\'t be confirmed as a duplicate.' : 'Not checkable yet (needs a brand and product code).'));
     }
+    // Fade the banner in only when a different kind appears (none → match, match → not in garage), not on every
+    // keystroke that redraws the same kind (motion v1: a warning that fades again on each redraw looks like flicker).
+    const first = dupBox.firstElementChild;
+    const kind = first?.classList.contains('banner') ? ['have', 'warn', 'new'].find(k => first.classList.contains(k)) || '' : '';
+    if (kind && kind !== dupKindShown && motionOn()) first.classList.add('fadein');
+    dupKindShown = kind;
   }
   updateDup();
 
