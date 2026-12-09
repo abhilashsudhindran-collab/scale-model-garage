@@ -40,7 +40,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.101.0';
+export const APP_VERSION = 's1-0.102.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -369,6 +369,7 @@ let itemDirty = () => false;
 let lastHash = null, garageScroll = 0;
 const isGarage = (hh) => hh === '#/' || hh === '' || hh === '#';
 let dupKindShown = ''; // which Quick capture banner is on screen (see updateDup)
+let runDupFaded = false; // the Photo run's "you may already own this" question has already faded in
 async function route() {
   syncMotionAttr();
   const prevHash = lastHash;
@@ -2779,11 +2780,14 @@ async function renderRun(v) {
   if (cap.barcode) v.append(h('p', { class: 'muted' }, `Barcode ${cap.barcode.raw} (read from the barcode photo)`));
   v.append(say);
 
+  if (!cap.runDecision) runDupFaded = false; // the next question fades in again
   if (cap.runDecision) {
     // A barcode/name match with something already owned: B decides (never merged automatically, D10.1 rule 5).
     const allPhotos = await store.list('photos');
     const inv = await store.list('inventory');
     const box = h('div', { class: 'banner warn' }, h('div', { class: 'hd' }, icon('dot'), 'You may already own this. Same model?'));
+    if (!runDupFaded && motionOn()) box.classList.add('fadein'); // fades in once, not on each redraw
+    runDupFaded = true;
     for (const pm of cap.runDecision.slice(0, 3)) {
       const m = pm.model; const label = m.display_name || m.product_code || '(no name yet)';
       const ph = allPhotos.filter(x => x.model_id === m.model_id);

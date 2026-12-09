@@ -1058,7 +1058,7 @@ details.dsec > summary::after { content: '›'; margin-left: auto; color: var(--
 details.dsec[open] > summary::after { transform: rotate(90deg); }
 details.dsec > .card { box-shadow: none; border: 0; margin: 0; border-top: 1px solid var(--line); border-radius: 0; }
 .card.todo .reviewlink { display: flex; align-items: center; gap: var(--sp-12); margin-top: var(--sp-12); padding-top: var(--sp-12); border-top: 1px solid var(--line); text-decoration: none; color: inherit; }
-.heroms { margin-top: var(--sp-8); color: var(--muted); display: flex; align-items: center; gap: var(--sp-4); }
+.heroms { font-size: var(--fs-2); margin-top: var(--sp-8); color: var(--muted); display: flex; align-items: center; gap: var(--sp-4); }
 .heroms svg.ic { width: 16px; height: 16px; }
 .shelfgrid.onerow { display: flex; overflow-x: auto; scrollbar-width: none; gap: var(--sp-8); padding-bottom: var(--sp-4); scroll-snap-type: x proximity; }
 .shelfgrid.onerow::-webkit-scrollbar { display: none; }
