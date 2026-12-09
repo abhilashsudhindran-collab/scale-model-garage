@@ -41,7 +41,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.103.0';
+export const APP_VERSION = 's1-0.104.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -1631,7 +1631,7 @@ async function renderWish(v) {
         st === 'wanted' ? h('button', { type: 'button', class: 'small', onclick: () => setStatus(w, 'got', `${w.object_name}: got it ✓ Add it in Quick capture when it arrives.`) }, '✓ Got it') : h('button', { type: 'button', class: 'small quiet', onclick: () => setStatus(w, 'wanted', 'Back on your wishlist') }, 'Want again'),
         h('button', { type: 'button', class: 'small quiet', onclick: () => { wishEdit = w.wishlist_id; route(); } }, 'Edit'),
         st === 'wanted' ? h('button', { type: 'button', class: 'small quiet', onclick: () => setStatus(w, 'dropped', 'Moved to Got / dropped') }, 'Not any more') :
-          h('button', { type: 'button', class: 'small quiet', onclick: async () => { if (!confirm(`Remove "${w.object_name}" from the wishlist?`)) return; await store.archive('wishlist', w.wishlist_id); toast('Removed'); autoSyncSoon(); route(); } }, 'Remove')));
+          h('button', { type: 'button', class: 'small quiet', onclick: async () => { if (!confirm(`Remove "${w.object_name}" from the wishlist?\n\nYou can restore it from Removed at the bottom of this page.`)) return; await store.archive('wishlist', w.wishlist_id); toast('Removed'); autoSyncSoon(); route(); } }, 'Remove')));
   };
   if (!all.length && wishEdit !== 'new') v.append(h('p', { class: 'muted', style: 'margin-top:var(--sp-16)' }, 'Nothing here yet. Add a car you\'re hunting for: if you already own one like it, the app tells you.'));
   for (const g of [['high', 'High priority'], ['medium', 'Medium'], ['low', 'Low']]) {
@@ -1639,6 +1639,16 @@ async function renderWish(v) {
     if (items.length) v.append(h('div', { class: 'ghead' }, h('span', { class: 'g-name' }, g[1]), h('span', { class: 'g-count' }, String(items.length))), ...items.map(card));
   }
   if (done.length) v.append(h('details', { class: 'more', style: 'margin-top:var(--sp-16)' }, h('summary', {}, `Got / dropped · ${done.length}`), ...done.map(card)));
+  // Removed (s1-0.104.0): wishlist items removed by mistake come back
+  const goneWish = (await store.list('wishlist', { includeDeleted: true })).filter(w => w.deleted_at).sort((a, b) => String(b.deleted_at).localeCompare(String(a.deleted_at)));
+  if (goneWish.length) v.append(h('details', { class: 'more removedwish', style: 'margin-top:var(--sp-16)' }, h('summary', {}, `Removed · ${goneWish.length}`),
+    ...goneWish.map(w => h('div', { class: 'row', style: 'margin-top:var(--sp-8)' },
+      h('span', { class: 'small', style: 'flex:1' }, w.object_name || '(no name)'),
+      h('button', { type: 'button', class: 'small quiet', onclick: async () => {
+        await store.update('wishlist', w.wishlist_id, { deleted_at: '' });
+        await store.logChange('wishlist', w.wishlist_id, 'deleted_at', w.deleted_at, '', 'wishlist item restored');
+        toast(`${w.object_name || 'Item'} restored ✓`); autoSyncSoon(); route();
+      } }, 'Restore')))));
   if (wishEdit && wishEdit !== 'new') setTimeout(() => v.querySelector('.wishform')?.scrollIntoView({ block: 'center' }), 0);
 }
 
@@ -4158,7 +4168,7 @@ async function renderItem(v, modelId) {
       h('div', { class: 'row', style: 'margin-top:var(--sp-12)' },
         h('button', { type: 'button', class: 'quiet', disabled: isMain ? true : undefined, onclick: async () => { await store.update('models', modelId, { primary_photo_id: sp.photo_id }); await store.logChange('models', modelId, 'primary_photo_id', m.primary_photo_id, sp.photo_id, 'main photo changed in app'); toast('Main photo set ✓'); route(); autoSyncSoon(); } }, isMain ? '★ Main photo' : 'Make main photo'),
         h('button', { type: 'button', class: 'ghost', onclick: async () => {
-          if (!confirm('Remove this photo from the model? (It is hidden; a copy already in Drive stays there.)')) return;
+          if (!confirm(sp.original_file_id ? 'Remove this photo from the car?\n\nIt is hidden, and the copy in Drive stays there. You can restore it from Removed photos at the bottom of this page.' : 'Remove this photo from the car? (It is hidden; a photo that has not reached Drive yet cannot be brought back.)')) return;
           await store.archive('photos', sp.photo_id);
           if (!sp.original_file_id) for (const vv of ['original', 'display', 'thumb']) await blobs.remove(`${sp.photo_id}:${vv}`);
           if (isMain) { const next = photos.find(p => p.photo_id !== sp.photo_id && p.shot_role === 'box_front') || photos.find(p => p.photo_id !== sp.photo_id); await store.update('models', modelId, { primary_photo_id: next?.photo_id || '' }); }
@@ -4377,6 +4387,22 @@ async function renderItem(v, modelId) {
       } }, 'Remove this copy') : null));
     card.append(moneyBlock(c, allTx.filter(t => t.inventory_id === c.inventory_id)));
     v.append(card);
+  }
+  // Removed photos (s1-0.104.0, audit 7 Dec P1 #5): photos removed here or in the Photo run come back. A retaken photo is not listed
+  // (its replacement is the photo now), and a photo that never reached Drive cannot come back (its local copy is deleted on removal).
+  const goneShots = (await store.list('photos', { includeDeleted: true })).filter(p => p.model_id === modelId && p.deleted_at && p.original_file_id);
+  if (goneShots.length && !m.deleted_at) {
+    const log = (await store.list('change_log')).filter(c => c.entity === 'photos' && c.field === 'deleted_at' && /^photo removed in/.test(c.reason || ''));
+    const byPhoto = new Map(log.map(c => [c.record_id, c]));
+    const back = goneShots.filter(p => byPhoto.has(p.photo_id));
+    if (back.length) v.append(h('details', { class: 'card more removedphotos' }, h('summary', {}, `Removed photos (${back.length})`),
+      ...back.map(p => h('div', { class: 'row', style: 'margin-top:var(--sp-8)' },
+        h('span', { class: 'small', style: 'flex:1' }, `${SHOT_ROLES[p.shot_role]?.label || 'Photo'} · removed ${fmtDay(p.deleted_at)}`),
+        h('button', { type: 'button', class: 'small quiet', onclick: async () => {
+          await store.update('photos', p.photo_id, { deleted_at: '' });
+          await store.logChange('photos', p.photo_id, 'deleted_at', p.deleted_at, '', 'photo restored');
+          toast('Photo restored ✓'); route(); autoSyncSoon();
+        } }, 'Restore')))));
   }
   // Removed copies (s1-0.82.0, audit 7 Dec P1 #5: every reversible action has a way back)
   const gone = (await store.list('inventory', { includeDeleted: true })).filter(i => i.model_id === modelId && i.deleted_at);
@@ -4640,6 +4666,22 @@ async function renderBrands(v) {
     list.append(row);
   }
   v.append(list);
+  // Removed brands (s1-0.104.0): brands removed because no car used them come back here. A brand merged into another is not
+  // listed: its cars moved, so bringing it back would leave two brands for one maker.
+  const goneBrands = (await store.list('brands', { includeDeleted: true })).filter(b => b.deleted_at);
+  if (goneBrands.length) {
+    const merged = new Set((await store.list('change_log')).filter(c => c.entity === 'brands' && c.field === 'merged_into').map(c => c.record_id));
+    const back = goneBrands.filter(b => !merged.has(b.brand_id)).sort((a, b) => a.name.localeCompare(b.name));
+    if (back.length) v.append(h('details', { class: 'card more removedbrands', style: 'margin-top:var(--sp-16)' }, h('summary', {}, `Removed brands (${back.length})`),
+      ...back.map(b => h('div', { class: 'row', style: 'margin-top:var(--sp-8)' },
+        h('span', { class: 'small', style: 'flex:1' }, b.name),
+        h('button', { type: 'button', class: 'small quiet', onclick: async () => {
+          if (brands.some(x => x.name.toLowerCase() === b.name.toLowerCase()) && !confirm(`A brand called "${b.name}" exists already. Restore this one as well?`)) return;
+          await store.update('brands', b.brand_id, { deleted_at: '' });
+          await store.logChange('brands', b.brand_id, 'deleted_at', b.deleted_at, '', 'brand restored');
+          toast(`${b.name} restored ✓`); autoSyncSoon(); route();
+        } }, 'Restore')))));
+  }
 }
 
 // ---------- Merge two entries (B, 24 Nov) ----------
@@ -5107,7 +5149,7 @@ async function auditCard() {
   return card;
 }
 
-// What do these words mean? (s1-0.103.0): the glossary from js/glossary.js, searchable; no search match ends in a button (R10).
+// What do these words mean? (s1-0.104.0): the glossary from js/glossary.js, searchable; no search match ends in a button (R10).
 async function renderWords(v) {
   v.append(h('a', { href: '#/settings', class: 'back' }, '← Settings'), h('h2', {}, 'What do these words mean?'));
   const q = h('input', { type: 'search', placeholder: 'Search a word', 'aria-label': 'Search the words' });
