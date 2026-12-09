@@ -8,6 +8,7 @@
 // - Scope drive.file only: the app sees only files it created.
 // - Every request has a time limit (Part E #18).
 
+import { plainError } from './plainerr.js';
 export const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const CLIENT_ID_KEY = 'smg.clientId';
 const R0_CLIENT_ID_KEY = 'sgr0.clientId';
@@ -28,7 +29,7 @@ function loadGis() {
     const s = document.createElement('script');
     s.src = GIS_SRC; s.async = true; s.defer = true;
     s.onload = () => resolve();
-    s.onerror = () => reject(new Error('Could not load Google sign-in (no internet?)'));
+    s.onerror = () => reject(new Error('Could not load Google sign-in. Check your connection and try again.'));
     document.head.append(s);
   });
 }
@@ -45,14 +46,14 @@ export async function signIn({ prompt = '' } = {}) {
       callback: (resp) => {
         if (!pending) return;
         const { resolve, reject } = pending; pending = null;
-        if (resp.error) return reject(new Error(`${resp.error}: ${resp.error_description || ''}`));
+        if (resp.error) return reject(Object.assign(new Error(plainError({ message: `${resp.error} ${resp.error_description || ''}` }).text), { detail: `${resp.error}: ${resp.error_description || ''}` }));
         token = { access_token: resp.access_token, expires_at: Date.now() + Number(resp.expires_in) * 1000 };
         resolve(true);
       },
       error_callback: (err) => {
         if (!pending) return;
         const { reject } = pending; pending = null;
-        reject(new Error(`Sign-in window problem: ${err.type || JSON.stringify(err)}`));
+        reject(Object.assign(new Error(plainError({ message: `Sign-in window problem: ${err.type || JSON.stringify(err)}` }).text), { detail: `Sign-in window problem: ${err.type || JSON.stringify(err)}` }));
       },
     });
   }
@@ -68,7 +69,8 @@ export function signOut() {
 }
 
 export class ApiError extends Error {
-  constructor(message, status, retryable) { super(message); this.status = status; this.retryable = retryable; }
+  // message is plain English (what happened, what to do); detail keeps the technical text for the small grey line and the console (s1-0.99.5)
+  constructor(message, status, retryable) { const raw = message; super(plainError({ message: raw, status }).text); this.detail = raw; this.status = status; this.retryable = retryable; }
 }
 
 async function api(url, { method = 'GET', headers = {}, body, raw = false, timeoutMs = 30_000 } = {}) {
