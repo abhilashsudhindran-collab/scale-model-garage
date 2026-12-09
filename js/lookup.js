@@ -56,6 +56,25 @@ function wordScore(q, hay) {
   for (const alt of synonyms(q)) { best = Math.max(best, wordScore1(alt, hay)); if (best === 3) break; }
   return best;
 }
+// Where in a car each typed word was found, for the "why" line: ["name: koenigsegg", "keywords: koenigsegg"] (s1-0.99.3)
+const FIELD_LABELS = [['display_name', 'name'], ['product_code', 'code'], ['colour_name', 'colour'], ['variant', 'variant'], ['series', 'series'], ['release_year', 'year'], ['keywords', 'keywords']];
+export function matchedIn(qs, m, brandLine = '') {
+  const out = [];
+  const fields = [...FIELD_LABELS.map(([k, label]) => [label, m[k]]), ['brand', brandLine]];
+  for (const q of qs) {
+    let best = null;
+    for (const [label, val] of fields) {
+      if (!val) continue;
+      const ws = carWords(val);
+      const sc = wordScore(q, ws);
+      if (!sc || (best && best.sc >= sc)) continue;
+      const w = ws.find(x => x === q) || ws.find(x => x.startsWith(q)) || ws.find(x => oneEdit(q, x.length > q.length + 1 ? x.slice(0, q.length) : x)) || ws.find(x => synonyms(q).includes(x)) || ws[0];
+      best = { sc, text: `${label}: ${w}` };
+    }
+    if (best) out.push(best.text);
+  }
+  return [...new Set(out)];
+}
 function wordScore1(q, hay) {
   let best = 0;
   for (const w of hay) {
@@ -102,7 +121,7 @@ export function haveLookup(query, { models, ids = [], ownedBy = new Map(), names
   const q = String(query || '').trim();
   if (q.length < 2) return { verdict: 'empty', kind: 'empty', hits: [] };
   const hits = new Map(); // model_id → hit
-  const add = (m, why, exact, score) => { const h = hits.get(m.model_id); if (!h || score > h.score) hits.set(m.model_id, { model: m, why, exact: exact || h?.exact || false, score }); };
+  const add = (m, why, exact, score, found) => { const h = hits.get(m.model_id); if (!h || score > h.score) hits.set(m.model_id, { model: m, why, exact: exact || h?.exact || false, score, found: found || [] }); };
   const byId = new Map(models.map(m => [m.model_id, m]));
   const live = (i) => !i.deleted_at && byId.has(i.model_id);
   let kind = 'words';
@@ -144,7 +163,7 @@ export function haveLookup(query, { models, ids = [], ownedBy = new Map(), names
         continue;
       }
       const score = 10 + sc.reduce((a, b) => a + b, 0) * 5 / qs.length + (sc.some(x => x === 1) ? -5 : 0);
-      add(m, sc.some(x => x === 1) ? 'similar name (one letter different)' : 'name matches', false, Math.min(55, score));
+      add(m, sc.some(x => x === 1) ? 'similar name (one letter different)' : 'name matches', false, Math.min(55, score), matchedIn(qs, m, [names.brand[m.brand_id], names.line[m.line_id]].filter(Boolean).join(' ')));
     }
     if (!hits.size) for (const x of partial) add(x.m, x.why, false, x.score);
     // Nothing found: the closest cars by likeness, for B to look through (never a "maybe" on their own)

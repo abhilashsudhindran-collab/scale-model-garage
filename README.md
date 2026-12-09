@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.99.2
+## Status: Stage 1 (quick-capture slice), version s1-0.99.3
+
+**s1-0.99.3 (9 Dec 2026): search results now say where the match was found.** B typed "Koenig" in the Garage search and the Mercedes 190E came up, with nothing on screen saying why (its visible name, keywords, variant and series do not contain it). Each result in the Garage quick search and in "Do I have it?" now has a line such as "Found in series: koenigsegg" or "Found in keywords: hypercar", naming the field and the word. The matching itself is unchanged. The cause of the Mercedes match is **not yet known**; this line will show it. Not phone-tested.
 
 **s1-0.99.2 (9 Dec 2026): "Do I have it?", the Garage quick search and the box contents sheet now show the cover photo you chose.** B spotted the Koenigsegg in the recent list showing a different photo from its cover. Those two places picked the box-front photo (or the first photo) and ignored the cover set on the car page; every other screen already used the chosen cover first. The box contents sheet (the printed packed list) had the same fault. All three now use the same rule. Bug found by B on the phone, in a screen I added in s1-0.98.0 (the older result rows had the same fault). Not phone-tested.
 
