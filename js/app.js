@@ -4981,14 +4981,14 @@ function auditSummary(a) {
   const lines = [];
   for (const [tab, t] of Object.entries(a.tabs)) {
     const [one, many] = TAB_WORDS[tab] || [`${tab.toLowerCase()} row`, `${tab.toLowerCase()} rows`];
-    if (t.missing.length) lines.push(`❌ ${plural(t.missing.length, `${one} is`, `${many} are`)} on this phone but not in the sheet`);
-    if (t.dupes.length) lines.push(`❌ ${plural(t.dupes.length, `${one} appears`, `${many} appear`)} twice in the sheet`);
+    if (t.missing.length) lines.push(`${plural(t.missing.length, `${one} is`, `${many} are`)} on this phone but not in the sheet`);
+    if (t.dupes.length) lines.push(`${plural(t.dupes.length, `${one} appears`, `${many} appear`)} twice in the sheet`);
   }
-  for (const [k, txt] of [['missing', 'missing from Drive'], ['trashed', 'in the Drive bin'], ['changed', 'different from what was uploaded']]) if (a.photos[k].length) lines.push(`❌ ${plural(a.photos[k].length, 'photo file is', 'photo files are')} ${txt}`);
+  for (const [k, txt] of [['missing', 'missing from Drive'], ['trashed', 'in the Drive bin'], ['changed', 'different from what was uploaded']]) if (a.photos[k].length) lines.push(`${plural(a.photos[k].length, 'photo file is', 'photo files are')} ${txt}`);
   const extra = Object.values(a.tabs).reduce((n, t) => n + t.extra.length, 0);
   return h('div', { class: `banner ${a.ok ? 'ok' : 'warn'} auditres`, style: 'margin-top:var(--sp-8)' },
-    h('div', { class: 'hd' }, a.ok ? `✅ All good: ${plural(cars, 'car', 'cars')} in the sheet once${a.photos.checked ? `, ${a.photos.ok} photo files intact` : ''}` : `${plural(a.problems, 'problem', 'problems')} found`),
-    ...lines.map(t => h('div', {}, t)),
+    h('div', { class: 'hd' }, a.ok ? [icon('checkcircle'), `All good: ${plural(cars, 'car', 'cars')} in the sheet once${a.photos.checked ? `, ${a.photos.ok} photo files intact` : ''}`] : `${plural(a.problems, 'problem', 'problems')} found`),
+    ...lines.map(t => h('div', { class: 'auditbad' }, icon('xcircle'), t)),
     a.pending ? h('div', { class: 'muted' }, `${plural(a.pending, 'change is', 'changes are')} still waiting to sync, so they weren't checked. Sync, then check again.`) : null,
     a.photos.notUploaded ? h('div', { class: 'muted' }, `${plural(a.photos.notUploaded, 'photo is', 'photos are')} not uploaded yet.`) : null,
     extra ? h('div', { class: 'muted' }, `${plural(extra, 'row', 'rows')} in the sheet ${extra === 1 ? 'is' : 'are'} not on this phone (normal if you also use another device).`) : null,
