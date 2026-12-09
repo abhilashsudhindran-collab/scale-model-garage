@@ -37,11 +37,12 @@ import { EVENT_TYPES, DISPOSALS, eventLabel, copyMoney, splitByPrice, totals as 
 import { driveIn, packed as packedMoment, checkMilestone, lightsHtml, motionOn, syncMotionAttr, MILESTONES } from './moments.js';
 import { backupIfDue, backupNow, lastBackup, listBackups, restoreBackup, photoBackupLocal, photoBackupFromSheet, recordPhotoBackup } from './backup.js';
 import { plainError } from './plainerr.js';
+import { canonBox, boxKey, sameBox, twoWayBoxes } from './boxlabel.js';
 import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.js';
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.104.0';
+export const APP_VERSION = 's1-0.105.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -112,7 +113,7 @@ function toast(msg, ms = 1800, kind = 'ok') {
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 // Numbered storage boxes (B, 24 Nov: models go into numbered see-through boxes). Stored on the
 // physical copy as storage_location "Box 12"; B types only "12".
-const boxLoc = (b) => (String(b || '').trim() ? `Box ${String(b).trim()}` : '');
+const boxLoc = (b) => (String(b || '').trim() ? canonBox(`Box ${String(b).trim()}`) : '');
 const collectionEstimate = () => Number(localStorage.getItem('smg.collectionEstimate')) || 1000;
 
 // ---------- thumbnails ----------
@@ -467,12 +468,12 @@ async function updateNameBadge() {
 // Storage-box names (B, 24 Nov: "I should be able to name the box"). Keyed by lower-case label, e.g. "box 3".
 async function boxNames() {
   const m = new Map();
-  for (const r of await store.list('storage_boxes')) if (!r.deleted_at && r.box_label) m.set(String(r.box_label).toLowerCase(), r);
+  for (const r of await store.list('storage_boxes')) if (!r.deleted_at && r.box_label && !m.has(boxKey(r.box_label))) m.set(boxKey(r.box_label), r);
   return m;
 }
 async function saveBox(label, patch) {
   const names = await boxNames();
-  const rec = names.get(label.toLowerCase());
+  const rec = names.get(boxKey(label));
   const clean = {};
   if ('box_name' in patch) clean.box_name = String(patch.box_name || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60);
   if ('box_size' in patch) clean.box_size = BOX_SIZES.includes(patch.box_size) ? patch.box_size : '';
@@ -486,7 +487,7 @@ async function saveBox(label, patch) {
     await store.update('storage_boxes', rec.storage_box_id, clean);
     for (const k of changed) await store.logChange('storage_boxes', rec.storage_box_id, k, rec[k], clean[k], 'edited in app');
   } else if (Object.values(clean).some(Boolean)) {
-    const nr = await store.create('storage_boxes', { box_label: label, ...clean });
+    const nr = await store.create('storage_boxes', { box_label: canonBox(label), ...clean });
     for (const [k, val] of Object.entries(clean)) if (val) await store.logChange('storage_boxes', nr.storage_box_id, k, '', val, 'edited in app');
   }
 }
@@ -523,7 +524,7 @@ async function boxCarColours() {
   const [models, inventory] = await Promise.all([store.list('models'), store.list('inventory')]);
   const col = new Map(models.filter(m => !m.deleted_at).map(m => [m.model_id, m.colour_family || '']));
   const out = new Map();
-  for (const i of inventory) { if (i.ownership_status !== 'Owned' || !i.storage_location || !col.has(i.model_id)) continue; const k = i.storage_location; (out.get(k) || out.set(k, []).get(k)).push(col.get(i.model_id)); }
+  for (const i of inventory) { if (i.ownership_status !== 'Owned' || !i.storage_location || !col.has(i.model_id)) continue; const k = canonBox(i.storage_location); (out.get(k) || out.set(k, []).get(k)).push(col.get(i.model_id)); }
   return out;
 }
 
@@ -533,9 +534,46 @@ async function boxesInUse() {
   const [models, inventory] = await Promise.all([store.listRecords('models'), store.list('inventory')]);
   const live = new Set(models.filter(r => !r.data.deleted_at).map(r => r.id));
   const counts = new Map();
-  for (const i of inventory) if (i.ownership_status === 'Owned' && live.has(i.model_id) && i.storage_location) counts.set(i.storage_location, (counts.get(i.storage_location) || 0) + 1);
-  for (const r of await store.list('storage_boxes')) if (!r.deleted_at && r.box_label && !counts.has(r.box_label)) counts.set(r.box_label, 0); // new, still empty
+  for (const i of inventory) if (i.ownership_status === 'Owned' && live.has(i.model_id) && i.storage_location) { const k = canonBox(i.storage_location); counts.set(k, (counts.get(k) || 0) + 1); }
+  for (const r of await store.list('storage_boxes')) if (!r.deleted_at && r.box_label && !counts.has(canonBox(r.box_label))) counts.set(canonBox(r.box_label), 0); // new, still empty
   return [...counts.entries()].sort((a, b) => boxNum(a[0]) - boxNum(b[0]) || a[0].localeCompare(b[0]));
+}
+// Box labels written more than one way (s1-0.105.0): "Box 3" and "box 3" are one box. Only imports, Helper files and
+// hand-edits of the Sheet can produce this (the app always writes "Box N"), so it is shown as a Data health row with a one-tap tidy.
+async function boxLabelGroups() {
+  const [models, inventory, boxes] = await Promise.all([store.list('models'), store.list('inventory'), store.list('storage_boxes')]);
+  const live = new Set(models.filter(m => !m.deleted_at).map(m => m.model_id));
+  const labels = inventory.filter(i => !i.deleted_at && i.ownership_status === 'Owned' && live.has(i.model_id) && i.storage_location).map(i => i.storage_location);
+  boxes.forEach(r => { if (!r.deleted_at && r.box_label) labels.push(r.box_label); });
+  return twoWayBoxes(labels);
+}
+async function tidyBoxLabels(groups) {
+  const canon = new Map(groups.map(g => [g.key, g.canon]));
+  let cars = 0, records = 0;
+  for (const i of await store.list('inventory')) {
+    const want = i.storage_location && canon.get(boxKey(i.storage_location));
+    if (!want || want === i.storage_location) continue;
+    await store.update('inventory', i.inventory_id, { storage_location: want });
+    await store.logChange('inventory', i.inventory_id, 'storage_location', i.storage_location, want, 'box label tidied');
+    cars++;
+  }
+  for (const r of await store.list('storage_boxes')) {
+    const want = r.box_label && canon.get(boxKey(r.box_label));
+    if (!want || want === r.box_label) continue;
+    await store.update('storage_boxes', r.storage_box_id, { box_label: want });
+    await store.logChange('storage_boxes', r.storage_box_id, 'box_label', r.box_label, want, 'box label tidied');
+    records++;
+  }
+  return { cars, records };
+}
+async function tidyBoxesAsk() {
+  const groups = await boxLabelGroups();
+  if (!groups.length) { toast('Every box is written one way already ✓'); return false; }
+  const lines = groups.slice(0, 4).map(g => `• ${g.canon}: ${g.spellings.map(sp => `"${sp.label}" × ${sp.n}`).join(', ')}`).join('\n');
+  if (!confirm(`${plural(groups.length, 'box is', 'boxes are')} written more than one way:\n\n${lines}${groups.length > 4 ? `\n• and ${groups.length - 4} more` : ''}\n\nWrite each one a single way? No car moves, only the label's spelling changes.`)) return false;
+  const r = await tidyBoxLabels(groups);
+  toast(`Tidied ${plural(groups.length, 'box', 'boxes')} · ${plural(r.cars, 'car', 'cars')} updated ✓`); autoSyncSoon();
+  return true;
 }
 // "＋ New box": the next number after the highest box in use, created empty, then opened.
 async function newBox() {
@@ -648,7 +686,7 @@ async function journeyData() {
   return { live, inventory, withBc, withFront };
 }
 function boxJourneyFrom(d, label, rec) {
-  const ids = [...new Set(d.inventory.filter(i => !i.deleted_at && i.ownership_status === 'Owned' && d.live.has(i.model_id) && String(i.storage_location || '').toLowerCase() === label.toLowerCase()).map(i => i.model_id))];
+  const ids = [...new Set(d.inventory.filter(i => !i.deleted_at && i.ownership_status === 'Owned' && d.live.has(i.model_id) && sameBox(i.storage_location, label)).map(i => i.model_id))];
   const cars = ids.map(x => d.live.get(x)); const n = cars.length;
   const noPhoto = cars.filter(m => !d.withFront.has(m.model_id)).length;
   const noName = cars.filter(m => !String(m.display_name || '').trim()).length;
@@ -682,7 +720,7 @@ function journeyNext(j, label) {
 async function carsInBox(label) {
   const [models, inventory] = await Promise.all([store.listRecords('models'), store.list('inventory')]);
   const live = new Set(models.filter(r => !r.data.deleted_at).map(r => r.id));
-  return inventory.filter(i => i.ownership_status === 'Owned' && live.has(i.model_id) && String(i.storage_location || '').toLowerCase() === label.toLowerCase());
+  return inventory.filter(i => i.ownership_status === 'Owned' && live.has(i.model_id) && sameBox(i.storage_location, label));
 }
 async function removeBox(label) {
   if (helperInfo) { const own = (await store.listRecords('storage_boxes')).find(r => String(r.data.box_label).trim().toLowerCase() === label.replace(/^box\s*/i, '').trim().toLowerCase()); if (!own || own.lookup) { toast(`${label} is in the owner's garage: it can't be removed here.`, 3500, 'warn'); return false; } }
@@ -711,7 +749,7 @@ async function removedBoxes() {
 }
 async function restoreBox(entry) {
   const { box, cars } = entry;
-  const label = box.box_label;
+  const label = canonBox(box.box_label);
   const active = (await boxNames()).get(label.toLowerCase());
   if (active && !confirm(`${label} is in use again. Put the restored cars into it as well?`)) return false;
   const inv = await store.list('inventory');
@@ -757,8 +795,8 @@ function fillRing(ring, to) {
 async function heroShelf(copies, byId, goGarage, animate) {
   const names = await boxNames();
   const byBox = new Map();
-  for (const i of copies) { const k = i.storage_location; if (!k) continue; (byBox.get(k) || byBox.set(k, []).get(k)).push(byId.get(i.model_id)?.colour_family || ''); }
-  for (const r of await store.list('storage_boxes')) if (!r.deleted_at && r.box_label && !byBox.has(r.box_label)) byBox.set(r.box_label, []);
+  for (const i of copies) { const k = canonBox(i.storage_location); if (!k) continue; (byBox.get(k) || byBox.set(k, []).get(k)).push(byId.get(i.model_id)?.colour_family || ''); }
+  for (const r of await store.list('storage_boxes')) if (!r.deleted_at && r.box_label && !byBox.has(canonBox(r.box_label))) byBox.set(canonBox(r.box_label), []);
   const keys = [...byBox.keys()].sort((a, b) => (parseInt(a.replace(/\D/g, ''), 10) || 0) - (parseInt(b.replace(/\D/g, ''), 10) || 0));
   if (!keys.length) return null;
   const sw = (c) => familySwatch(c) || 'var(--line)';
@@ -790,7 +828,7 @@ async function questsAndMilestone(v, { active, copies, goGarage, named }) {
   const noBarcode = active.filter(r => !withBc.has(r.id) && r.data.barcode_absent !== 'yes').length;
   const noColour = active.filter(r => !r.data.colour_family).length;
   const names = await boxNames();
-  const perBox = new Map(); copies.forEach(i => { if (i.storage_location) perBox.set(i.storage_location, (perBox.get(i.storage_location) || 0) + 1); });
+  const perBox = new Map(); copies.forEach(i => { const k = canonBox(i.storage_location); if (k) perBox.set(k, (perBox.get(k) || 0) + 1); });
   const open = [...perBox.entries()].filter(([k]) => !names.get(k.toLowerCase())?.box_packed_at).sort((a, b) => b[1] - a[1]);
   const quests = questList({ unnamed: active.length - named, noBarcode, noColour, nextBox: open[0] ? { label: open[0][0], cars: open[0][1] } : null });
   const go = { name: () => { location.hash = '#/name'; }, barcode: () => goGarage('nobarcode'), colour: () => goGarage('nocolour'), pack: () => (open[0] ? goGarage('all', open[0][0]) : goGarage('all')) };
@@ -931,7 +969,7 @@ async function renderValue(v) {
     h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, `Rule: a car is valued only with at least ${VALUE_RULE.minSold} sold prices for the exact same product from the last ${VALUE_RULE.months} months, recorded on its page. Asking prices never count. Condition differences are not adjusted.`)));
   v.append(await priceRoundCard(live, est, ref));
   // Per storage box
-  const byBox = new Map(); copies.forEach(c => { const k = c.storage_location || ''; if (k) (byBox.get(k) || byBox.set(k, []).get(k)).push(c); });
+  const byBox = new Map(); copies.forEach(c => { const k = canonBox(c.storage_location); if (k) (byBox.get(k) || byBox.set(k, []).get(k)).push(c); });
   const boxRows = [...byBox.entries()].sort((a, b) => (parseInt(a[0].replace(/\D/g, ''), 10) || 0) - (parseInt(b[0].replace(/\D/g, ''), 10) || 0));
   if (boxRows.length) v.append(h('div', { class: 'card' }, h('h3', {}, 'By storage box'), h('div', { class: 'checklist' }, boxRows.map(([k, cs]) => { const t = valueTotals(cs, est);
     return h('a', { href: '#/', class: 'checkrow valbox', onclick: (e) => { e.preventDefault(); garageFilter = 'all'; garageSearch = k; location.hash = '#/'; } }, h('span', {}, k), h('b', {}, t.valued ? rupees(t.sum) : '—'), h('span', { class: 'muted small' }, `${t.valued} of ${cs.length}`)); }))));
@@ -1104,7 +1142,7 @@ async function renderTypical(v) {
       toast(n ? `${plural(n, 'price', 'prices')} saved ✓` : 'Nothing changed', 2500); autoSyncSoon(); route();
     } }, 'Save prices')));
   // Per storage box
-  const byBox = new Map(); st.copies.forEach(c => { const k = c.storage_location || ''; if (k) (byBox.get(k) || byBox.set(k, []).get(k)).push(c); });
+  const byBox = new Map(); st.copies.forEach(c => { const k = canonBox(c.storage_location); if (k) (byBox.get(k) || byBox.set(k, []).get(k)).push(c); });
   const boxRows = [...byBox.entries()].sort((a, b) => (parseInt(a[0].replace(/\D/g, ''), 10) || 0) - (parseInt(b[0].replace(/\D/g, ''), 10) || 0));
   if (boxRows.length && T.covered) v.append(h('div', { class: 'card' }, h('h3', {}, 'By storage box'), h('div', { class: 'checklist' }, boxRows.map(([k, cs]) => { const t = replacementTotals(cs, st.modelById, st.map, st.shop);
     return h('div', { class: 'checkrow repbox' }, h('span', {}, k), h('b', {}, t.covered ? rupees(t.sum) : '—'), h('span', { class: 'muted small' }, `${t.covered} of ${cs.length}`)); }))));
@@ -1155,7 +1193,7 @@ async function renderMrp(v) {
   v.append(h('a', { href: '#/dash', class: 'back' }, '← Dashboard'), h('h2', {}, icon('tag'), 'MRP (retail reference)'));
   // Totals: collection and per storage box, with coverage
   const mt = mrpTotals(st.copies);
-  const byBox = new Map(); st.copies.forEach(c => { const k = c.storage_location || ''; (byBox.get(k) || byBox.set(k, []).get(k)).push(c); });
+  const byBox = new Map(); st.copies.forEach(c => { const k = canonBox(c.storage_location); (byBox.get(k) || byBox.set(k, []).get(k)).push(c); });
   const boxRows = [...byBox.entries()].filter(([k]) => k).sort((a, b) => (parseInt(a[0].replace(/\D/g, ''), 10) || 0) - (parseInt(b[0].replace(/\D/g, ''), 10) || 0));
   v.append(h('div', { class: 'card mrptotal' },
     h('div', { class: 'big' }, mt.known ? rupees(mt.sum) : '—'),
@@ -1275,7 +1313,7 @@ async function renderDash(v) {
     return;
   }
   // Headline: direction A "Living shelf" (s1-0.61.0, B 29 Nov): count-up, this week, storage boxes as a shelf
-  const storage = copies.map(i => i.storage_location).filter(Boolean);
+  const storage = copies.map(i => canonBox(i.storage_location)).filter(Boolean);
   const animate = motionOn() && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   if (!animate) v.classList.add('still'); // Moments off or reduced motion: no count-up, fills or bar growth
   const wk = weekStats(copies.map(i => i.created_at));
@@ -1301,7 +1339,8 @@ async function renderDash(v) {
   const { items: reviewList } = await reviewItems();
   const pb = await photoBackupState();
   const boxNm = await boxNames();
-  const perBox = new Map(); copies.forEach(i => { if (i.storage_location) perBox.set(i.storage_location, (perBox.get(i.storage_location) || 0) + 1); });
+  const twoWay = await boxLabelGroups();
+  const perBox = new Map(); copies.forEach(i => { const k = canonBox(i.storage_location); if (k) perBox.set(k, (perBox.get(k) || 0) + 1); });
   const openBox = [...perBox.entries()].filter(([k]) => !boxNm.get(k.toLowerCase())?.box_packed_at).sort((x, y) => y[1] - x[1])[0];
   const gaps = CHECKS.map(([k, label, test]) => ({ key: k, label, n: active.filter(r => test(r.data, ctx)).length }));
   const ms = nextMilestone(copies.length, MILESTONES, copies.map(i => i.created_at));
@@ -1344,6 +1383,7 @@ async function renderDash(v) {
       ['noname', 'No name', active.length - named, () => { location.hash = '#/name'; }],
       ...gaps.map(x => [x.key, x.label, x.n]),
       ['pending', 'Waiting to sync', pending],
+      ['boxtwoways', 'Box labelled two ways', twoWay.length, async () => { if (await tidyBoxesAsk()) route(); }],
     ].filter(r => r[2] > 0).sort((x, y) => y[2] - x[2]);
     const ring = h('div', { class: 'hl-ring', style: `--p:${hs.score}`, role: 'img', 'aria-label': `Data health ${hs.score}%` }, h('b', {}, `${hs.score}%`));
     if (animate) fillRing(ring, hs.score);
@@ -1428,8 +1468,8 @@ async function renderDash(v) {
   // Collection insights (s1-0.41.0) moved to their own page, #/insights (s1-0.83.0)
 
   // Storage boxes: one tile per numbered box, in number order
-  const boxes0 = tally(copies, i => i.storage_location || '').filter(([k]) => k);
-  for (const r of await store.list('storage_boxes')) if (!r.deleted_at && r.box_label && !boxes0.some(([k]) => k === r.box_label)) boxes0.push([r.box_label, 0]);
+  const boxes0 = tally(copies, i => canonBox(i.storage_location)).filter(([k]) => k);
+  for (const r of await store.list('storage_boxes')) if (!r.deleted_at && r.box_label && !boxes0.some(([k]) => k === canonBox(r.box_label))) boxes0.push([canonBox(r.box_label), 0]);
   const boxes = boxes0.sort((a, b) => (parseInt(a[0].replace(/\D/g, ''), 10) || 0) - (parseInt(b[0].replace(/\D/g, ''), 10) || 0));
   const names = await boxNames();
   const noBox = copies.filter(i => !i.storage_location).length;
@@ -1501,7 +1541,7 @@ async function insightCards(v, { active, copies, byId, photos, brandName, goGara
   const modelOf = (i) => byId.get(i.model_id);
   // At a glance: three facts
   const brands = tallyBy(copies, i => brandName[modelOf(i).brand_id] || '');
-  const boxesT = tallyBy(copies, i => i.storage_location || '');
+  const boxesT = tallyBy(copies, i => canonBox(i.storage_location));
   const perModel = tallyBy(copies, i => i.model_id);
   const twins = perModel.filter(([, n]) => n > 1);
   const fact = (big, label, sub, onclick) => h(onclick ? 'button' : 'div', { type: onclick ? 'button' : undefined, class: 'fact', onclick }, h('b', {}, big), h('span', {}, label), sub ? h('span', { class: 'muted small' }, sub) : null);
@@ -1913,7 +1953,7 @@ async function renderHave(v) {
 
   const rowOf = ({ model: m, why, exact, found }) => {
     const cs = ownedBy.get(m.model_id) || [];
-    const boxes = [...new Set(cs.map(c => c.storage_location).filter(Boolean))];
+    const boxes = [...new Set(cs.map(c => canonBox(c.storage_location)).filter(Boolean))];
     const img = h('img', { class: 'havethumb', alt: '' });
     const p = photoOf.get(m.model_id); if (p) photoUrl(p, 'thumb').then(u => { if (u) img.src = u; });
     return h('a', { class: `haverow${exact ? ' exact' : ''}`, href: `#/item/${encodeURIComponent(m.model_id)}` }, img,
@@ -2017,7 +2057,7 @@ async function renderGarage(v) {
   v.append(h('div', { class: 'row' }, h('h2', {}, 'My Garage'), h('div', { class: 'muted', style: 'text-align:right' }, `${plural(active.length, 'model', 'models')} · ${plural(copies.length, 'copy', 'copies')}`)));
   // Overview (B, 24 Nov): how far the backlog has got, and how many storage boxes are in use.
   const est = collectionEstimate();
-  const boxesUsed = new Set(copies.map(i => i.storage_location).filter(Boolean)).size;
+  const boxesUsed = new Set(copies.map(i => canonBox(i.storage_location)).filter(Boolean)).size;
   const emptyN = (await emptyBoxLabels()).length;
   const pct = Math.min(100, Math.round((copies.length / est) * 100));
   v.append(h('div', { class: 'overview' },
@@ -2040,7 +2080,7 @@ async function renderGarage(v) {
     const list = r.hits.length ? r.hits : (r.closest || []);
     const row = ({ model: m, exact, found }) => {
       const cs = quickCtx.ownedBy.get(m.model_id) || [];
-      const boxes = [...new Set(cs.map(c => c.storage_location).filter(Boolean))];
+      const boxes = [...new Set(cs.map(c => canonBox(c.storage_location)).filter(Boolean))];
       const img = h('img', { class: 'havethumb', alt: '' });
       const ph = quickCtx.photoOf.get(m.model_id); if (ph) photoUrl(ph, 'thumb').then(u => { if (u) img.src = u; });
       return h('a', { class: `haverow${exact ? ' exact' : ''}`, href: `#/item/${encodeURIComponent(m.model_id)}` }, img,
@@ -2094,7 +2134,7 @@ async function renderGarage(v) {
   const grid = h('div', { class: `grid${garageView === 'list' ? ' list' : ''}` });
   v.append(boxHead, grid);
   const storageByModel = new Map();
-  inventory.forEach(i => { if (i.storage_location) storageByModel.set(i.model_id, `${storageByModel.get(i.model_id) || ''} ${i.storage_location}`); });
+  inventory.forEach(i => { if (i.storage_location) storageByModel.set(i.model_id, `${storageByModel.get(i.model_id) || ''} ${canonBox(i.storage_location)}`); });
   const barcodesByModel = new Map();
   ids.forEach(i => { if (!i.deleted_at && (i.identifier_type === 'barcode' || i.identifier_type === 'second_code')) (barcodesByModel.get(i.model_id) || barcodesByModel.set(i.model_id, []).get(i.model_id)).push(i.value_raw, i.value_cmp); });
   // Owned copies per model, built once (perf: the list used to scan every copy for every car).
@@ -2109,7 +2149,7 @@ async function renderGarage(v) {
     const q = garageSearch.trim().toLowerCase();
     if (q !== lastQuery) { shown = PAGE; lastQuery = q; } // a new search starts at the top again
     const boxesMemo = new Map();
-    const boxesOf = (mid) => { let b = boxesMemo.get(mid); if (!b) { b = [...new Set((ownedByModel.get(mid) || []).map(i => i.storage_location).filter(Boolean))].sort(new Intl.Collator(undefined, { numeric: true }).compare); boxesMemo.set(mid, b); } return b; };
+    const boxesOf = (mid) => { let b = boxesMemo.get(mid); if (!b) { b = [...new Set((ownedByModel.get(mid) || []).map(i => canonBox(i.storage_location)).filter(Boolean))].sort(new Intl.Collator(undefined, { numeric: true }).compare); boxesMemo.set(mid, b); } return b; };
     const cmp = sortCompare(garageSort, { brandOf: (m) => brandName[m.brand_id] || m.printed_brand_text || '', boxOf: (m) => boxesOf(m.model_id)[0] || '' });
     let list = (garageFilter === 'archived' ? archived : active).slice().sort((a, b) => cmp(a.data, b.data));
     // One matcher (s1-0.81.0, audit 7 Dec P1 #4): every car the quick results and "Do I have it?" find (short forms like
@@ -2138,7 +2178,7 @@ async function renderGarage(v) {
     if (oneBox && garageFilter !== 'archived') {
       const label = `Box ${oneBox[1].toUpperCase()}`;
       const rec = names.get(label.toLowerCase());
-      const inBox = inventory.filter(i => i.ownership_status === 'Owned' && activeIds.has(i.model_id) && String(i.storage_location || '').toLowerCase() === label.toLowerCase());
+      const inBox = inventory.filter(i => i.ownership_status === 'Owned' && activeIds.has(i.model_id) && sameBox(i.storage_location, label));
       const byBrand = tally(inBox, i => brandName[modelById.get(i.model_id)?.brand_id] || 'Brand not set').map(([k, c]) => `${k} ${c}`).join(' · ');
       const boxEst = inBox.length ? valueTotals(inBox, await estimateMap()) : null;
       const nameIn = h('input', { value: rec?.box_name || '', placeholder: 'e.g. Mixed, HW Box, Le Mans racers', 'aria-label': 'Box name', maxlength: '60' });
@@ -3657,14 +3697,14 @@ async function todaySummary() {
   const withBc = new Set(ids.filter(i => !i.deleted_at && i.identifier_type === 'barcode' && String(i.value_raw || '').trim()).map(i => i.model_id));
   const todayModels = new Set(mine.map(i => i.model_id));
   const toCheck = models.filter(m => todayModels.has(m.model_id) && needsCheck(m, withBc.has(m.model_id))).length; // R14, "Medium" rule
-  return { cars: mine.length, boxes: new Set(mine.map(i => i.storage_location).filter(Boolean)).size, toCheck };
+  return { cars: mine.length, boxes: new Set(mine.map(i => canonBox(i.storage_location)).filter(Boolean)).size, toCheck };
 }
 
 // Cars owned and not removed in a storage box (for the "saved" confirmation, cv-03 R13).
 async function boxCarCount(box) {
   const [models, inv] = await Promise.all([store.list('models'), store.list('inventory')]);
   const live = new Set(models.filter(m => !m.deleted_at).map(m => m.model_id)); const label = boxLoc(box);
-  return inv.filter(i => !i.deleted_at && i.ownership_status === 'Owned' && live.has(i.model_id) && i.storage_location === label).length;
+  return inv.filter(i => !i.deleted_at && i.ownership_status === 'Owned' && live.has(i.model_id) && sameBox(i.storage_location, label)).length;
 }
 
 // Moments after cars are added: drive into the box (with its new count), then any milestone flag.
@@ -3673,7 +3713,7 @@ async function celebrateSave(box) {
     const [models, inv] = await Promise.all([store.list('models'), store.list('inventory')]);
     const live = new Set(models.filter(m => !m.deleted_at).map(m => m.model_id));
     const label = boxLoc(box);
-    if (label) driveIn(inv.filter(i => !i.deleted_at && i.ownership_status === 'Owned' && live.has(i.model_id) && i.storage_location === label).length);
+    if (label) driveIn(inv.filter(i => !i.deleted_at && i.ownership_status === 'Owned' && live.has(i.model_id) && sameBox(i.storage_location, label)).length);
     setTimeout(() => checkMilestone(live.size), label ? 1500 : 0);
   } catch (e) { console.warn('moment', e); }
 }
@@ -3728,7 +3768,7 @@ async function renderShowroom(v, id) {
   const ref = await refData();
   const [models, inv, photos] = await Promise.all([store.list('models'), store.list('inventory'), store.list('photos')]);
   const live = new Map(models.filter(m => !m.deleted_at).map(m => [m.model_id, m]));
-  const ids = [...new Set(inv.filter(i => !i.deleted_at && i.ownership_status === 'Owned' && live.has(i.model_id) && String(i.storage_location || '').toLowerCase() === label.toLowerCase()).map(i => i.model_id))];
+  const ids = [...new Set(inv.filter(i => !i.deleted_at && i.ownership_status === 'Owned' && live.has(i.model_id) && sameBox(i.storage_location, label)).map(i => i.model_id))];
   const brandName = (m) => ref.brands.find(b => b.brand_id === m.brand_id)?.name || m.printed_brand_text || '';
   const cars = ids.map(x => live.get(x)).sort((a, b) => brandName(a).localeCompare(brandName(b)) || String(a.display_name || '~').localeCompare(String(b.display_name || '~')));
   const back = `#/box/${encodeURIComponent(label.replace(/^Box\s*/i, ''))}`;
@@ -3777,7 +3817,7 @@ async function renderBoxSheet(v, id) {
   const rec = (await boxNames()).get(label.toLowerCase());
   const models = (await store.list('models')).filter(m => !m.deleted_at);
   const modelById = new Map(models.map(m => [m.model_id, m]));
-  const inv = (await store.list('inventory')).filter(i => !i.deleted_at && i.ownership_status === 'Owned' && modelById.has(i.model_id) && String(i.storage_location || '').toLowerCase() === label.toLowerCase());
+  const inv = (await store.list('inventory')).filter(i => !i.deleted_at && i.ownership_status === 'Owned' && modelById.has(i.model_id) && sameBox(i.storage_location, label));
   const photos = (await store.list('photos')).filter(p => !p.deleted_at);
   const brandName = Object.fromEntries(ref.brands.map(b => [b.brand_id, b.name]));
   const scaleLabel = Object.fromEntries(ref.scales.map(sc => [sc.scale_id, sc.label]));
@@ -4116,7 +4156,7 @@ async function renderItem(v, modelId) {
     owned.forEach((c, i) => {
       if (owned.length > 1) moveCard.append(h('p', { class: 'muted small', style: 'margin:var(--sp-12) 0 0' }, `Copy ${i + 1} · now ${c.storage_location || 'no box'}`));
       moveCard.append(h('div', { class: 'chips', style: 'margin:var(--sp-8) 0' },
-        used.map(([label, n]) => { const nm = names.get(label.toLowerCase())?.box_name; const on = label === c.storage_location;
+        used.map(([label, n]) => { const nm = names.get(label.toLowerCase())?.box_name; const on = sameBox(label, c.storage_location);
           return h('button', { type: 'button', class: `chip ${on ? 'on' : ''}`, 'aria-pressed': on ? 'true' : 'false', onclick: () => moveCopy(c, label) }, [label, nm].filter(Boolean).join(' · ') + ` (${n})`); }),
         h('button', { type: 'button', class: 'chip', onclick: async () => moveCopy(c, await newBox()) }, icon('plus'), 'New box'),
         c.storage_location ? h('button', { type: 'button', class: 'chip', onclick: () => moveCopy(c, '') }, 'No box') : null));
@@ -4372,7 +4412,7 @@ async function renderItem(v, modelId) {
       let mrp = String(cf.mrp_reference_amount || '').trim();
       if (mrp) { const n = normaliseMrp(mrp); if (n == null) { toast('MRP must be an amount like 799 (or empty) — MRP not saved', 3500, 'warn'); if (!quiet) return false; mrp = c.mrp_reference_amount || ''; } else mrp = String(n); }
       if (mrp !== String(c.mrp_reference_amount || '')) await store.logChange('inventory', c.inventory_id, 'mrp_reference_amount', c.mrp_reference_amount || '', mrp, 'MRP edited in app');
-      await store.update('inventory', c.inventory_id, { ...cf, purchase_price: price, mrp_reference_amount: mrp, mrp_reference_currency: mrp ? 'INR' : '', purchase_date_precision: cf.purchase_date ? 'day' : 'unknown', acquisition_type: price ? 'Purchase' : c.acquisition_type });
+      await store.update('inventory', c.inventory_id, { ...cf, storage_location: canonBox(cf.storage_location), purchase_price: price, mrp_reference_amount: mrp, mrp_reference_currency: mrp ? 'INR' : '', purchase_date_precision: cf.purchase_date ? 'day' : 'unknown', acquisition_type: price ? 'Purchase' : c.acquisition_type });
       cc.dirty = false;
       return true;
     };
