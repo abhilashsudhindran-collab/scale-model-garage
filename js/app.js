@@ -39,7 +39,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.96.0';
+export const APP_VERSION = 's1-0.96.1';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -64,6 +64,7 @@ const ICON = {
   download: '<path d="M12 4v10M8 10.5l4 4 4-4M5 19h14"/>',
   tag: '<path d="M3.5 12.5 12 4h7.5v7.5L11 20z"/><circle cx="15.5" cy="8.5" r="1"/>',
   search: '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',
+  list: '<path d="M5 7h14M5 12h14M5 17h14"/>',
   grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/>',
   key: '<circle cx="8" cy="15" r="3.5"/><path d="M10.5 12.5 19 4M16 7l2.5 2.5"/>',
   bag: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
@@ -938,14 +939,14 @@ async function renderValue(v) {
 // same product are saved. 'sold' (s1-0.87.0): sold prices that count under rule C18. 'shop' (s1-0.89.0): the price new
 // in a shop today, found by product code + barcode, saved as a retail reference (never counted as market value).
 const ROUNDS = {
-  sold: { title: '🔎 Find sold prices with Gemini', key: 'price', word: ['sold price', 'sold prices'], open: 'Open the sale ›', type: 'completed_sale', listing: 'auction',
+  sold: { title: 'Find sold prices with Gemini', key: 'price', word: ['sold price', 'sold prices'], open: 'Open the sale ›', type: 'completed_sale', listing: 'auction',
     intro: 'Open each sale. Tick it only if it is the exact same product (same maker, code and version) and it really sold. Unticked prices are not saved.',
     none: 'Gemini found no sold price with a link.', reason: 'sold price from Gemini, confirmed by B', version: () => PRICE_PROMPT_VERSION,
     line: (r) => ` · sold ${r.date}${r.condition ? ` · ${r.condition}` : ''} · ${sourceOf(r.url)}`, tickLabel: (r) => `Exact same product, sold: ${r.currency} ${r.price} on ${r.date}`,
     waitingText: (n) => `${plural(n, 'named car has', 'named cars have')} no estimate yet. Send the list to Gemini (pick Gemini in your share list; it searches the web), copy its reply, then paste it here. You check every sale before it counts.`,
     emptyText: 'No named car waiting: every car is valued or was already asked.', againText: (n) => `Ask again for ${plural(n, 'car', 'cars')} still without an estimate`,
     prompt: (cars) => buildPricePrompt(cars), example: '| 1 | 1499 | INR | 2026-10-12 | sealed | https://… |' },
-  shop: { title: '🛒 Find shop prices with Gemini', key: 'shop', word: ['shop price', 'shop prices'], open: 'Open the shop page ›', type: 'retail', listing: 'retail',
+  shop: { title: 'Find shop prices with Gemini', key: 'shop', word: ['shop price', 'shop prices'], open: 'Open the shop page ›', type: 'retail', listing: 'retail',
     intro: 'Open each shop page. Tick it only if it is the exact same product (same maker, code or barcode, same version), sold new. Unticked prices are not saved.',
     none: 'Gemini found no shop selling it, with a link.', reason: 'shop price from Gemini, confirmed by B', version: () => SHOP_PROMPT_VERSION,
     line: (r) => ` · new · seen ${r.date}${r.condition ? ` · ${r.condition}` : ''} · ${sourceOf(r.url)}`, tickLabel: (r) => `Exact same product, new in a shop: ${r.currency} ${r.price}`,
@@ -1331,7 +1332,7 @@ async function renderDash(v) {
       rows.length ? h('div', { class: 'checklist' }, rows.map(([k, label, n, go]) => h('button', { type: 'button', class: 'checkrow', 'data-todo': k, onclick: go || (() => goGarage(k)) },
         h('span', {}, label), h('b', {}, n.toLocaleString('en-IN')), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))))
         : h('p', { class: 'muted', style: 'margin:var(--sp-8) 0 0' }, 'Nothing to do ✓ Every car has everything.'),
-      h('a', { href: '#/review', class: `navlink reviewlink${reviewList.length ? ' has' : ''}` }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, reviewList.length ? '🔎' : '✓'),
+      h('a', { href: '#/review', class: `navlink reviewlink${reviewList.length ? ' has' : ''}` }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, reviewList.length ? icon('search') : '✓'),
         h('span', { class: 'wl-tx' }, h('b', {}, 'Needs review'), h('span', { class: 'muted small' }, reviewList.length ? `${plural(reviewList.length, 'decision', 'decisions')} only you can make` : 'No decisions waiting for you')),
         reviewList.length ? h('span', { class: 'g-count' }, String(reviewList.length)) : null, h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))));
   }
@@ -1364,7 +1365,7 @@ async function renderDash(v) {
   // Nothing money-related recorded yet → one line instead of six blanks (UR-0.1 S3, B 27 Nov: "123")
   if (!priced.length && !T.costKnown && !T.soldN && !T.repairs && !T.gifted) sec('money', 'Purchases', h('div', { class: 'card purchases' },
     h('div', { class: 'row', style: 'align-items:baseline' }, h('h3', { style: 'margin:0' }, 'Purchases'), h('span', { class: 'muted small' }, `no prices yet · ${plural(copies.length, 'car', 'cars')}`)),
-    h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, 'Tap "🛍 Just bought?" when you photograph a new car, or add a price on a car page under its copy. Unknown prices are never counted as ₹0.'),
+    h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, 'Tap "Just bought?" when you photograph a new car, or add a price on a car page under its copy. Unknown prices are never counted as ₹0.'),
     h('div', { class: 'row', style: 'gap:var(--sp-8);justify-content:flex-start;margin-top:var(--sp-8)' }, h('a', { href: '#/order', class: 'btnlink small' }, icon('box'), 'Split an order\'s shipping'))));
   else sec('money', 'Purchases', h('div', { class: 'card purchases' }, h('h3', {}, 'Purchases'),
     h('div', { class: 'pgrid' },
@@ -1380,7 +1381,7 @@ async function renderDash(v) {
         T.gifted ? h('div', {}, h('div', { class: 'muted small' }, 'Given away'), h('b', {}, String(T.gifted)), h('div', { class: 'muted small' }, 'no proceeds')) : null);
     })(),
     h('div', { class: 'row', style: 'gap:var(--sp-8);justify-content:flex-start;flex-wrap:wrap;margin-top:var(--sp-12)' }, h('a', { href: '#/order', class: 'btnlink small' }, icon('box'), 'Split an order\'s shipping')),
-    h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, 'Add a purchase: tap "🛍 Just bought?" when you photograph a new car. Sold, gifts, refunds and repairs: on the car page, under each copy. Unknown prices are left out, never counted as ₹0.')));
+    h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, 'Add a purchase: tap "Just bought?" when you photograph a new car. Sold, gifts, refunds and repairs: on the car page, under each copy. Unknown prices are left out, never counted as ₹0.')));
 
   // Replacement value (s1-0.88.0): B's typical shop prices per brand + scale
   { const rs = await replacementState(); const rt = replacementTotals(rs.copies, rs.modelById, rs.map, rs.shop);
@@ -1575,7 +1576,7 @@ async function renderWish(v) {
         priority: prio, purchase_url: f.url.value.trim() ? safeUrl(f.url.value) : '', notes: f.notes.value.trim() };
       if (w) await store.update('wishlist', w.wishlist_id, fields);
       else await store.create('wishlist', { ...fields, status: 'wanted' });
-      wishEdit = null; toast(w ? 'Saved ✓' : `${name} added to your wishlist ⭐`); autoSyncSoon(); route();
+      wishEdit = null; toast(w ? 'Saved ✓' : `${name} added to your wishlist`); autoSyncSoon(); route();
     };
     return h('div', { class: 'card wishform' }, h('h3', {}, w ? 'Edit' : 'Add a car you want'), f.name,
       h('div', { class: 'grid2' }, f.brand, f.scale), h('div', { class: 'grid2' }, f.code, f.price), prioRow, f.url, f.notes,
@@ -1652,7 +1653,7 @@ async function renderReview(v) {
   if (!items.length) { v.append(h('div', { class: 'card' }, h('p', { style: 'margin:0' }, 'Nothing needs review ✓'), Object.keys(dismissed).length ? h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, `${plural(Object.keys(dismissed).length, 'item', 'items')} marked "Not a problem".`) : null)); return; }
   const dismiss = async (key) => { const d = { ...(await meta.get('reviewDismissed', {})) }; d[key] = new Date().toISOString(); await meta.set('reviewDismissed', d); toast('Marked "Not a problem"'); route(); };
   const openCar = (mid) => { location.hash = `#/item/${encodeURIComponent(mid)}`; };
-  const ICON = { brand: '🏷', dupe: '⧉', alike: '≈', unsure: '?', shape: '⚠' };
+  const ICON = { brand: '', dupe: '⧉', alike: '≈', unsure: '?', shape: '⚠' };
   const HEAD = { brand: 'Brands to confirm', dupe: 'Same car twice?', alike: 'Look-alike brands', unsure: 'Codes Gemini wasn\'t sure of', shape: 'Unusual codes' };
   let last = null;
   for (const it of items) {
@@ -1673,7 +1674,7 @@ async function renderReview(v) {
         h('button', { type: 'button', class: 'small quiet', onclick: () => dismiss(it.key) }, it.kind === 'shape' ? 'The code is right' : 'Not a problem'));
     }
     v.append(h('div', { class: `card review r-${it.kind}` },
-      h('div', { class: 'row', style: 'align-items:flex-start;gap:var(--sp-12);justify-content:flex-start' }, h('span', { class: 'rv-ic', 'aria-hidden': 'true' }, ICON[it.kind]),
+      h('div', { class: 'row', style: 'align-items:flex-start;gap:var(--sp-12);justify-content:flex-start' }, h('span', { class: 'rv-ic', 'aria-hidden': 'true' }, it.kind === 'brand' ? icon('tag') : ICON[it.kind]),
         h('div', { style: 'flex:1;min-width:0' }, h('b', {}, it.title), h('div', { class: 'muted small' }, it.detail))),
       h('div', { class: 'row', style: 'gap:var(--sp-8);justify-content:flex-start;flex-wrap:wrap;margin-top:var(--sp-12)' }, acts)));
   }
@@ -1807,7 +1808,7 @@ async function renderShare(v) {
       for (const m of live) if (m.product_code && codes.some(c => codeCmp(c) === codeCmp(m.product_code))) found.set(m.model_id, found.has(m.model_id) ? 'same barcode and code' : 'same code');
       const hits = [...found].map(([id, why]) => ({ m: live.find(x => x.model_id === id), why })).filter(x => x.m);
       res.replaceChildren(h('div', { class: `card ${hits.length ? 'own-yes' : 'own-no'}` },
-        h('h3', {}, hits.length ? `✅ You have ${hits.length === 1 ? 'this' : `${hits.length} matches`}` : '❓ Not found by barcode or code'),
+        h('h3', {}, hits.length ? `You have ${hits.length === 1 ? 'this' : `${hits.length} matches`}` : 'Not found by barcode or code'),
         ...hits.map(({ m, why }) => { const cs = owned.get(m.model_id) || []; return h('a', { class: 'txrow', href: `#/item/${encodeURIComponent(m.model_id)}` },
           h('span', {}, h('b', {}, m.display_name || m.product_code || 'Car with no name yet'), h('span', { class: 'muted small' }, ` · ${why} · ${cs.length ? `${plural(cs.length, 'copy', 'copies')} owned${cs[0].storage_location ? ` · ${cs[0].storage_location}` : ''}` : 'not owned now'}`)), h('span', { class: 'chev' }, '›')); }),
         h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, [
@@ -1881,7 +1882,7 @@ async function renderHave(v) {
   function show() {
     const r = haveLookup(haveQuery, ctx);
     if (r.verdict === 'empty') { res.replaceChildren(); return; }
-    const head = r.verdict === 'yes' ? '✅ You have it' : r.verdict === 'maybe' ? `🟡 Maybe: ${plural(r.hits.length, 'car', 'cars')} to check` : '❌ Not in your garage';
+    const head = r.verdict === 'yes' ? 'You have it' : r.verdict === 'maybe' ? `Maybe: ${plural(r.hits.length, 'car', 'cars')} to check` : 'Not in your garage';
     const rowOf = ({ model: m, why, exact }) => {
       const cs = ownedBy.get(m.model_id) || [];
       const boxes = [...new Set(cs.map(c => c.storage_location).filter(Boolean))];
@@ -2001,7 +2002,7 @@ async function renderGarage(v) {
         h('span', { class: 'havetxt' }, h('b', {}, m.display_name || m.product_code || 'Car with no name yet'),
           h('span', { class: 'small muted' }, [brandName[m.brand_id], scaleLabel[m.scale_id], boxes.join(', ')].filter(Boolean).join(' · '))), h('span', { class: 'chev' }, '›'));
     };
-    const head = r.hits.length ? (r.verdict === 'yes' ? '✅ You have it' : plural(r.hits.length, 'match', 'matches')) : list.length ? 'No match · closest in your garage' : 'No match';
+    const head = r.hits.length ? (r.verdict === 'yes' ? 'You have it' : plural(r.hits.length, 'match', 'matches')) : list.length ? 'No match · closest in your garage' : 'No match';
     quick.replaceChildren(h('div', { class: 'card quickcard' }, h('div', { class: 'quickhead small' }, h('b', {}, head)), ...list.slice(0, 5).map(row),
       list.length > 5 ? h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, `${list.length - 5} more: open Do I have it? to see them all`) : null));
   };
@@ -2022,7 +2023,7 @@ async function renderGarage(v) {
     if (sel) setTimeout(() => document.querySelector('.shelfhome .boxtile.sel')?.scrollIntoView({ inline: 'center', block: 'nearest' }), 0);
   }
   if (!garageSearch.trim() && garageFilter === 'all') { const cd = await carOfTheDay(active.map(r => r.data), photos, names); if (cd) v.append(cd); }
-  if (nameless) v.append(h('a', { href: '#/name', class: 'namelink' }, `✎ ${plural(nameless, 'car needs', 'cars need')} a name: name them`, h('span', { 'aria-hidden': 'true' }, ' ›')));
+  if (nameless) v.append(h('a', { href: '#/name', class: 'namelink' }, icon('edit'), ` ${plural(nameless, 'car needs', 'cars need')} a name: name them`, h('span', { 'aria-hidden': 'true' }, ' ›')));
   const photosByModel = new Map();
   photos.forEach(p => { if (p.model_id) (photosByModel.get(p.model_id) || photosByModel.set(p.model_id, []).get(p.model_id)).push(p); });
   const isPending = (r) => r.dirty || (photosByModel.get(r.data.model_id) || []).some(p => !p.original_file_id);
@@ -2041,7 +2042,7 @@ async function renderGarage(v) {
     SORTS.map(([k, label]) => h('option', { value: k, selected: k === garageSort ? true : undefined }, label)));
   const viewBtn = (k, label, ico) => h('button', { type: 'button', class: `seg ${garageView === k ? 'on' : ''}`, 'aria-pressed': String(garageView === k), 'aria-label': label, title: label,
     onclick: (e) => { garageView = k; lsSet('smg.garageView', k); grid.classList.toggle('list', k === 'list'); viewBar.querySelectorAll('.seg').forEach(b => { const on = b === e.currentTarget; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); } }, ico, h('span', {}, label));
-  const viewBar = h('div', { class: 'viewbar' }, h('div', { class: 'segs', role: 'group', 'aria-label': 'Show as' }, viewBtn('grid', 'Photos', '▦'), viewBtn('list', 'List', '☰')), sortSel);
+  const viewBar = h('div', { class: 'viewbar' }, h('div', { class: 'segs', role: 'group', 'aria-label': 'Show as' }, viewBtn('grid', 'Photos', icon('grid')), viewBtn('list', 'List', icon('list'))), sortSel);
   v.append(viewBar);
   const boxHead = h('div');
   const grid = h('div', { class: `grid${garageView === 'list' ? ' list' : ''}` });
@@ -3056,7 +3057,7 @@ async function geminiScoreCard(ref) {
       h('span', { class: 'ok', style: `width:${pct(sc.right)}%` }), h('span', { class: 'fix', style: `width:${pct(sc.fix)}%` }), h('span', { class: 'bad', style: `width:${pct(sc.wrong)}%` })),
     h('div', { class: 'scorelegend' },
       h('div', {}, h('b', {}, icon('checkcircle'), `${sc.right}`), ' right as suggested'),
-      h('div', {}, h('b', {}, `✏️ ${sc.fix}`), ' small fixes'),
+      h('div', {}, h('b', {}, `${sc.fix}`), ' small fixes'),
       h('div', {}, h('b', {}, icon('xcircle'), `${sc.wrong}`), ' rewritten')),
     h('p', {}, h('b', {}, `Codes right: ${sc.codesRight} of ${sc.codes}`), h('span', { class: 'muted' }, ' (cars where you saved a code)')),
     sc.comb.n ? h('div', { class: 'scoresplit' }, h('b', {}, 'Separate vs combined photos'),
@@ -3495,7 +3496,7 @@ async function renderName(v) {
       aiPreparing ? h('button', { type: 'button', class: 'wide aiprepping', disabled: true, 'aria-busy': 'true' }, `Getting the next ${plural(nNext, 'car', 'cars')} ready…`)
         : h('button', { type: 'button', class: nSugg ? 'quiet wide' : 'wide', onclick: () => { prepareInBackground(left, ref); route(); } }, `Do the next ${plural(nNext, 'car', 'cars')} with Gemini`));
   }
-  if (batch?.mode === 'extras' || aiPrep?.mode === 'extras') aiCard.querySelector('h3').textContent = '🎉 Notes & colours from Gemini';
+  if (batch?.mode === 'extras' || aiPrep?.mode === 'extras') aiCard.querySelector('h3').textContent = 'Notes & colours from Gemini';
   v.append(aiCard);
   if (batch && pasteJump) { pasteJump = false; setTimeout(showPasteBox, 120); }
   // The keyword round stays out of the way while photo-round suggestions wait to be checked
@@ -3606,7 +3607,7 @@ async function celebrateSave(box) {
 }
 
 // ---------- Car of the day + Showroom (B's picks from the Garage delight kit, 25 Nov) ----------
-const NOTE_ICON = { fun: '🎉', history: '🏛', pop: '🎬', casting: '🧩' };
+const noteIcon = (k) => icon({ fun: 'sparkle', history: 'building', pop: 'film', casting: 'puzzle' }[k] || 'sparkle');
 const noteOf = (m, readings) => (m.car_note_source === 'hidden' ? '' : (m.car_note || readings?.get(m.model_id)?.note || ''));
 // Photos grouped by car once per photo list (s1-0.50.0: was a full scan of every photo for every car).
 const photosByCar = new WeakMap();
@@ -3640,7 +3641,7 @@ async function carOfTheDay(models, photos, names) {
     h('div', { class: 'cd-fr' }, img, h('div', { class: 'cd-txt' }, h('span', { class: 'cd-k' }, 'Car of the day'),
       h('b', {}, m.display_name), h('span', { class: 'cd-sub' }, [brand, scale, inv?.storage_location].filter(Boolean).join(' · ')), h('span', { class: 'cd-tap' }, note ? 'Tap for the story ↻' : 'Tap to flip ↻'))),
     h('div', { class: 'cd-bk' },
-      np ? h('div', { class: 'cd-tag' }, NOTE_ICON[np.kind], ' ', np.label) : h('div', { class: 'cd-tag' }, 'No note yet'),
+      np ? h('div', { class: 'cd-tag' }, noteIcon(np.kind), ' ', np.label) : h('div', { class: 'cd-tag' }, 'No note yet'),
       h('p', {}, np ? np.body : 'Name tab → Notes & colours asks Gemini for a fun fact, history or casting note.'),
       h('div', { class: 'row', style: 'margin-top:auto' }, np && m.car_note_source !== 'you' && !m.car_note ? h('span', { class: 'muted small' }, 'from Gemini, not checked') : null,
         h('a', { href: `#/item/${encodeURIComponent(m.model_id)}`, class: 'btn ghost small' }, 'Open car')))),
@@ -3681,7 +3682,7 @@ async function renderShowroom(v, id) {
     info.replaceChildren(
       h('div', { class: 'sr-k' }, [brandName(m), ref.scales.find(x => x.scale_id === m.scale_id)?.label, m.product_code].filter(Boolean).join(' · ')),
       h('h2', { class: 'sr-name' }, fam ? h('span', { class: 'cdot', style: `background:${familySwatch(fam)}` }) : null, m.display_name || 'Name not set', n > 1 ? h('span', { class: 'sr-n' }, ` ×${n}`) : null),
-      np ? h('p', { class: 'sr-note' }, h('b', {}, `${NOTE_ICON[np.kind]} ${np.label} · `), np.body) : '', // '' not null: replaceChildren prints null as text
+      np ? h('p', { class: 'sr-note' }, h('b', {}, noteIcon(np.kind), ` ${np.label} · `), np.body) : '', // '' not null: replaceChildren prints null as text
       h('div', { class: 'row', style: 'justify-content:space-between;align-items:center' }, h('span', { class: 'muted small' }, `${i + 1} of ${cars.length}`),
         h('a', { href: `#/item/${encodeURIComponent(m.model_id)}`, class: 'btn ghost small', onclick: () => clearTimeout(showroomTimer) }, 'Open car')));
     if (motionOn()) showroomTimer = setTimeout(() => { if (location.hash.startsWith('#/showroom/')) show(i + 1); }, 5000);
@@ -3981,7 +3982,7 @@ async function renderItem(v, modelId) {
     if (shown) {
       const np = noteParts(shown);
       v.append(h('div', { class: `carnote ${np.kind}` },
-        h('div', { class: 'cn-tag' }, { fun: '🎉', history: '🏛', pop: '🎬', casting: '🧩' }[np.kind], ' ', np.label),
+        h('div', { class: 'cn-tag' }, noteIcon(np.kind), ' ', np.label),
         h('div', { class: 'cn-body' }, np.body),
         h('div', { class: 'cn-foot' }, fromAi ? h('span', { class: 'muted small' }, 'from Gemini, not checked') : null,
           !kept ? h('button', { type: 'button', class: 'ghost small', onclick: () => saveNote(shown, 'gemini', 'note from Gemini, kept') }, 'Keep') : null,
@@ -3996,7 +3997,7 @@ async function renderItem(v, modelId) {
       await store.update('models', modelId, { keywords: kw }); await store.logChange('models', modelId, 'keywords', m.keywords || '', kw, 'keywords edited in app'); autoSyncSoon(); route();
     };
     v.append(m.keywords
-      ? h('div', { class: 'kwline' }, h('span', { class: 'kwtag' }, '🔑'), ...m.keywords.split(', ').map(w => h('span', { class: 'kwchip' }, w)), h('button', { type: 'button', class: 'ghost small', onclick: editKw }, 'Edit'))
+      ? h('div', { class: 'kwline' }, h('span', { class: 'kwtag' }, icon('key')), ...m.keywords.split(', ').map(w => h('span', { class: 'kwchip' }, w)), h('button', { type: 'button', class: 'ghost small', onclick: editKw }, 'Edit'))
       : h('button', { type: 'button', class: 'ghost small addkw', onclick: editKw }, icon('plus'), 'Add keywords'));
   }
   // Edit and Remove at the top (B, 24 Nov: "no options to delete or modify this entry" - they were below the fold).
@@ -4065,7 +4066,7 @@ async function renderItem(v, modelId) {
     // Before / after (s1-0.71.0): only when enhancing is on and the photo was actually changed
     if (enhanceOn() || lookFor(heroP.photo_id)) {
       const tog = h('button', { type: 'button', class: 'enhtog small', hidden: true });
-      const paint = () => { const off = enhanceOffSet().has(heroP.photo_id); tog.textContent = off ? '✨ Enhance' : 'Show original'; tog.setAttribute('aria-pressed', off ? 'false' : 'true'); };
+      const paint = () => { const off = enhanceOffSet().has(heroP.photo_id); tog.replaceChildren(...(off ? [icon('sparkle'), 'Enhance'] : ['Show original'])); tog.setAttribute('aria-pressed', off ? 'false' : 'true'); };
       tog.onclick = () => { setPhotoEnhance(heroP.photo_id, enhanceOffSet().has(heroP.photo_id)); paint(); reEnhanceAll(); };
       const reveal = () => setTimeout(() => { if (himg.classList.contains('enh') || enhanceOffSet().has(heroP.photo_id)) { tog.hidden = false; paint(); } }, 0);
       himg.addEventListener('load', reveal); himg.addEventListener('smg-enh', reveal);
@@ -5147,7 +5148,7 @@ async function renderSettings(v) {
     h('div', { class: 'chips', id: 'enhChips' }, ['On', 'Off'].map(t => h('button', { type: 'button', class: `chip ${(t === 'On') === enhanceOn() ? 'on' : ''}`, onclick: () => { try { localStorage.setItem('smg.enhance', t === 'On' ? '1' : '0'); } catch {} reEnhanceAll(); route(); } }, t))),
     enhanceOn() ? h('label', { class: 'f' }, 'Also fix colour tint from room lighting (mild)') : null,
     enhanceOn() ? h('div', { class: 'chips', id: 'tintChips' }, ['On', 'Off'].map(t => h('button', { type: 'button', class: `chip ${(t === 'On') === enhanceTint() ? 'on' : ''}`, onclick: () => { try { localStorage.setItem('smg.enhanceTint', t === 'On' ? '1' : '0'); } catch {} reEnhanceAll(); route(); } }, t))) : null,
-    h('p', { class: 'muted small' }, 'Works on every photo as it appears, old and new. Nothing is re-saved: your photos and originals stay as taken. Photos sent to Gemini are enhanced and lightly sharpened. Each car page has "Show original", and a photo\'s options have 🎚 Adjust look for your own settings (saved with the photo). Remembered on this phone.')));
+    h('p', { class: 'muted small' }, 'Works on every photo as it appears, old and new. Nothing is re-saved: your photos and originals stay as taken. Photos sent to Gemini are enhanced and lightly sharpened. Each car page has "Show original", and a photo\'s options have Adjust look for your own settings (saved with the photo). Remembered on this phone.')));
   const estIn = h('input', { inputmode: 'numeric', value: String(collectionEstimate()), 'aria-label': 'About how many boxes in your collection' });
   v.append(h('div', { class: 'card' }, h('h3', {}, 'Your collection'),
     h('label', { class: 'f' }, 'Rough guess: how many boxes in total?'), estIn,
