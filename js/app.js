@@ -28,6 +28,7 @@ import { runAudit } from './audit.js';
 import { growthSeries, decadeOf, tallyBy, share } from './insights.js';
 import { PRIORITIES, priorityRank, ownedMatches, safeUrl, priceNum } from './wishlist.js';
 import { healthScore, healthWord } from './health.js';
+import { todoLists } from './todo.js';
 import { SORTS, sortCompare } from './sort.js';
 import { buildReview } from './review.js';
 import { suggestLine, cleanLineName } from './lines.js';
@@ -42,7 +43,7 @@ import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.105.0';
+export const APP_VERSION = 's1-0.107.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -413,6 +414,7 @@ async function route() {
     else if (hash.startsWith('#/brands')) await renderBrands(v);
     else if (hash.startsWith('#/wish')) await renderWish(v);
     else if (hash.startsWith('#/review')) await renderReview(v);
+    else if (hash.startsWith('#/todo')) await renderTodo(v);
     else if (hash.startsWith('#/order')) await renderOrder(v);
     else if (hash.startsWith('#/share')) await renderShare(v);
     else if (hash.startsWith('#/have')) await renderHave(v);
@@ -1396,7 +1398,8 @@ async function renderDash(v) {
         : h('p', { class: 'muted', style: 'margin:var(--sp-8) 0 0' }, 'Nothing to do ✓ Every car has everything.'),
       h('a', { href: '#/review', class: `navlink reviewlink${reviewList.length ? ' has' : ''}` }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, reviewList.length ? icon('search', 'warn') : icon('checkcircle', 'ok')),
         h('span', { class: 'wl-tx' }, h('b', {}, 'Needs review'), h('span', { class: 'muted small' }, reviewList.length ? `${plural(reviewList.length, 'decision', 'decisions')} only you can make` : 'No decisions waiting for you')),
-        reviewList.length ? h('span', { class: 'g-count' }, String(reviewList.length)) : null, h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))));
+        reviewList.length ? h('span', { class: 'g-count' }, String(reviewList.length)) : null, h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
+      h('a', { href: '#/todo', class: 'navlink', 'data-act': 'todo-all' }, h('span', { class: 'wl-tx' }, h('b', {}, 'All To do lists')), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))));
   }
   if (pb.due) v.append(h('a', { href: '#/settings', class: 'card navlink photodue has' }, h('span', { class: 'wl-ic', 'aria-hidden': 'true' }, icon('camera')),
     h('span', { class: 'wl-tx' }, h('b', {}, 'Photo backup due'), h('span', { class: 'muted small' }, pb.lastAt ? `Last downloaded ${fmtDay(pb.lastAt)} · Settings → Backups` : 'Download your photos to a computer · Settings → Backups')),
@@ -1717,6 +1720,41 @@ async function reviewItems() {
   const live = models.filter(m => !m.deleted_at);
   return { items: buildReview({ models: live, brands: ref.brands, ids, sugg, dismissed }), live, ref, dismissed };
 }
+// ---------- To do page (audit 7 Dec P1 #2; s1-0.107.0): one list per kind of problem ----------
+// Same checks as the Garage filters, so each count is the length of the list under it. Needs review stays its own
+// page (only decisions for you). Box labels written two ways are boxes, not cars: a separate row with the one-tap tidy.
+async function renderTodo(v) {
+  const [models, inventory, photos, ref, ids] = await Promise.all([store.listRecords('models'), store.list('inventory'), store.list('photos'), refData(), store.list('product_identifiers')]);
+  const active = models.filter(r => !r.data.deleted_at);
+  const ctx = checkContext(active.map(r => r.data), inventory, ids, photos);
+  const photosByModel = new Map(); for (const p of photos) if (!p.deleted_at && p.model_id) (photosByModel.get(p.model_id) || photosByModel.set(p.model_id, []).get(p.model_id)).push(p);
+  const tests = Object.fromEntries(CHECKS.map(([k, , t]) => [k, (r) => t(r.data, ctx)]));
+  tests.noname = (r) => !String(r.data.display_name || '').trim();
+  tests.pending = (r) => r.dirty || (photosByModel.get(r.data.model_id) || []).some(p => !p.original_file_id);
+  const lists = todoLists(active, tests);
+  const twoWay = await boxLabelGroups();
+  const { items: reviewList } = await reviewItems();
+  const total = lists.reduce((n, l) => n + l.items.length, 0);
+
+  v.append(h('a', { href: '#/dash', class: 'back' }, '← Dashboard'));
+  v.append(h('div', { class: 'row' }, h('h2', {}, 'To do'), h('div', { class: 'muted' }, total ? plural(total, 'problem', 'problems') : 'Nothing to do')));
+  v.append(h('p', { class: 'muted small', style: 'margin:0 var(--sp-4) var(--sp-12)' }, 'One list per kind of problem. Open a car to fix it there.'));
+  for (const L of lists) {
+    const body = L.items.length
+      ? L.items.map(r => h('a', { href: `#/item/${encodeURIComponent(r.id)}`, class: 'haverow' },
+          h('span', { class: 'havetxt' }, h('b', {}, r.data.display_name || r.data.product_code || 'Car with no name yet'))))
+      : h('p', { class: 'muted small', style: 'margin:var(--sp-8) 0 0' }, 'Nothing here ✓');
+    const extra = L.key === 'storage' && twoWay.length
+      ? h('div', { class: 'row', style: 'margin-top:var(--sp-8)' }, h('span', { class: 'small' }, `${plural(twoWay.length, 'box label', 'box labels')} written two ways`),
+          h('button', { type: 'button', class: 'small', onclick: async () => { if (await tidyBoxesAsk()) route(); } }, 'Tidy')) : null;
+    v.append(h('div', { class: 'card' }, h('details', { class: 'more todolist' },
+      h('summary', { 'data-todo': L.key }, `${L.label} · ${L.items.length.toLocaleString('en-IN')}`), body, extra)));
+  }
+  v.append(h('a', { href: '#/review', class: `card navlink reviewlink${reviewList.length ? ' has' : ''}` },
+    h('span', { class: 'wl-tx' }, h('b', {}, 'Needs review'), h('span', { class: 'muted small' }, reviewList.length ? `${plural(reviewList.length, 'decision', 'decisions')} only you can make` : 'No decisions waiting for you')),
+    h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')));
+}
+
 async function renderReview(v) {
   const { items, live, ref, dismissed } = await reviewItems();
   v.append(h('a', { href: '#/dash', class: 'back' }, '← Dashboard'));
