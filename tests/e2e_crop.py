@@ -112,6 +112,13 @@ def main():
         got = lap.evaluate(f"(async () => !!(await (await import('./js/idb.js')).blobs.get('{pid}:cropped')))()")
         check(got, 'second device has the straightened copy')
 
+        # Before / after (pilot): the saved copy can be compared with the original on the crop screen
+        page.goto(base + f'#/crop/{pid}'); page.wait_for_selector('.cmp', timeout=10000)
+        before = page.evaluate("document.querySelector('.cmp-after').style.clipPath")
+        page.locator('.cmp-range').fill('20'); page.wait_for_timeout(200)
+        after_clip = page.evaluate("document.querySelector('.cmp-after').style.clipPath")
+        check('50%' in before and '80%' in after_clip and 'inset' in after_clip, f'crop compare: slider moves the split ({before} -> {after_clip})')
+
         # Undo returns to the original
         page.goto(base + f'#/item/{mid}'); page.wait_for_selector('.gallery .fig')
         if not page.is_visible('text=Back to original'): page.locator('.gallery .fig', has_text='Box front').click(); page.wait_for_selector('text=Undo straightening')

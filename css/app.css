@@ -380,6 +380,10 @@ header.top h1 img.logo { width: 26px; height: 26px; border-radius: 7px; flex: 0 
 .cropsvg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .cropq { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: var(--accent); stroke-width: .006; vector-effect: non-scaling-stroke; }
 .cropstage.bad .cropq { stroke: var(--bad); fill: rgba(179,38,30,.12); }
+.cmp { position: relative; aspect-ratio: 4 / 3; border-radius: 16px; overflow: hidden; background: var(--surface); margin-top: var(--sp-12); }
+.cmp img, .cmp-after { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cmp img { object-fit: contain; pointer-events: none; }
+.cmp-range { width: 100%; margin-top: var(--sp-8); accent-color: var(--accent); min-height: 44px; }
 .croph { position: absolute; width: 44px; height: 44px; min-height: 0; margin: -22px 0 0 -22px; padding: 0; border-radius: 999px; background: transparent; border: 0; touch-action: none; }
 .croph::after { content: ""; position: absolute; inset: 11px; border-radius: 999px; background: #fff; box-shadow: 0 0 0 3px var(--accent), 0 2px 6px rgba(0,0,0,.3); }
 .croph.drag::after { inset: 8px; }
