@@ -4892,6 +4892,20 @@ async function rotatePhoto(p, dir) {
   autoSyncSoon();
   return true;
 }
+// Before / after on the crop screen (pilot, s1-0.80.0): once a straightened copy is saved, drag the slider to compare
+// it with the original. Left of the slider: straightened copy. Right: original. Native range input, so touch,
+// mouse and arrow keys all work. Hidden when there is no saved copy.
+async function addCropCompare(v, p, originalUrl) {
+  const saved = p.crop_corners ? await blobs.get(`${p.photo_id}:cropped`) : null;
+  if (!saved) return;
+  const after = h('div', { class: 'cmp-after' }, h('img', { src: URL.createObjectURL(saved), alt: 'Straightened copy', draggable: 'false' }));
+  const range = h('input', { type: 'range', min: '0', max: '100', value: '50', class: 'cmp-range', 'aria-label': 'Compare straightened copy with original, drag to change how much of the straightened copy shows' });
+  const paint = () => { after.style.clipPath = `inset(0 ${100 - Number(range.value)}% 0 0)`; };
+  range.addEventListener('input', paint); paint();
+  v.append(h('div', { class: 'cmp' }, h('img', { src: originalUrl, alt: 'Original photo', draggable: 'false' }), after),
+    h('div', { class: 'row small muted', style: 'justify-content:space-between;margin-top:var(--sp-4)' }, h('span', {}, '← Straightened'), h('span', {}, 'Original →')), range);
+}
+
 async function renderCrop(v, photoId) {
   const p = (await store.list('photos')).find(x => x.photo_id === photoId);
   if (!p) { v.append(h('p', {}, 'Photo not found.'), h('a', { href: '#/' }, '← Garage')); return; }
@@ -4953,6 +4967,7 @@ async function renderCrop(v, photoId) {
   });
   img.addEventListener('load', draw);
   v.append(stage);
+  await addCropCompare(v, p, url);
   const saveBtn = h('button', { class: 'wide', style: 'margin-top:var(--sp-16)', onclick: async () => {
     const W = img.naturalWidth, H = img.naturalHeight, quad = q.map(([x, y]) => [x * W, y * H]);
     if (!validQuad(quad)) { toast('The corners cross over. Put them in order: top-left, top-right, bottom-right, bottom-left.', 4500, 'warn'); return; }

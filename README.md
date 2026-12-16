@@ -79,6 +79,8 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 
 **s1-0.80.0 (8 Dec 2026): Photo run bottom bar (audit 7 Dec, P1 #1).** The next photo button (Box front, Barcode close-up, Box art, or the remembered extra photo such as "Back of car 2"), its Skip and Save this car now sit in a bar pinned just above the bottom menu, so they are always on screen. The app no longer scrolls the page during a run; only a question that stops the run (brand for this car, "you may already own this") is brought into view, and only when it is off screen. The "saving car N" line no longer shows while the brand is still being asked. New test tests/e2e_runbar.py (400 x 860 and 360 x 640). Not phone-tested.
 
+**s1-0.80.0 (16 Dec 2026): crop before/after (pilot).** Once a car's photo has a straightened copy, the Straighten screen shows a slider that compares it with the original. Left: straightened. Right: original. Hidden when there is no straightened copy. Original photos and crop saving are unchanged.
+
 **s1-0.79.0 (7 Dec 2026): car wording.** A catalogued car is now "car" everywhere (counts, pending-sync pill, timing, Name tab, Gemini round buttons, Discard and Undo labels). "Box" now means only a storage box. Packaging terms such as "Sealed box" and "Box front" are unchanged.
 
 **s1-0.78.0 (7 Dec 2026): storage shelf and Photo run.** Empty boxes show "Empty" and the overview counts them. "New box" offers "Fill Box N" for each empty box, or the next number. The Photo run no longer re-centres the page after every photo, only when the next control is off screen.
