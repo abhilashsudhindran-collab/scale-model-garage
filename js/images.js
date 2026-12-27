@@ -42,6 +42,13 @@ function toBlob(bitmap, maxSide, type, quality) {
   return new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('Could not make photo copy'))), type, quality));
 }
 
+// One smaller copy ('display' or 'thumb') made again from the original or a larger copy (s1-0.108.0: photo repair).
+export async function smallerCopy(blob, variant) {
+  const bmp = await decode(blob);
+  try { return variant === 'display' ? await toBlob(bmp, 1600, 'image/jpeg', 0.8) : await toBlob(bmp, 400, 'image/jpeg', 0.7); }
+  finally { bmp.close?.(); }
+}
+
 // Returns everything needed for a PHOTOS row plus the three files.
 export async function preparePhoto(file) {
   const bmp = await decode(file);

@@ -52,22 +52,16 @@ export async function createMany(items) { // [{entity, fields}] in one local tra
 }
 
 export async function update(entity, id, patch, { local = {} } = {}) {
-  const rec = await records.get(entity, id);
+  const [rec] = await records.modify([{ key: `${entity}:${id}`, fn: (r) => (r ? { ...r, data: { ...r.data, ...patch, updated_at: nowIso(), device_id: deviceId() }, ...local, dirty: 1 } : null) }]);
   if (!rec) throw new Error(`Record not found: ${entity} ${id}`);
-  rec.data = { ...rec.data, ...patch, updated_at: nowIso(), device_id: deviceId() };
-  Object.assign(rec, local);
-  rec.dirty = 1;
-  await records.put(rec);
   emit();
   return rec.data;
 }
 
 // Local-only fields (upload progress, conflicts) without marking the row as changed.
 export async function setLocal(entity, id, local) {
-  const rec = await records.get(entity, id);
+  const [rec] = await records.modify([{ key: `${entity}:${id}`, fn: (r) => (r ? { ...r, ...local } : null) }]);
   if (!rec) return;
-  Object.assign(rec, local);
-  await records.put(rec);
   emit();
 }
 

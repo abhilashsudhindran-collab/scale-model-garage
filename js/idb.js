@@ -78,6 +78,18 @@ export const records = {
   get: (entity, id) => run(['records'], 'readonly', t => reqP(t.objectStore('records').get(`${entity}:${id}`))),
   put: async (rec) => { drop([rec.entity]); try { return await run(['records'], 'readwrite', t => reqP(t.objectStore('records').put(rec))); } finally { drop([rec.entity]); } },
   putMany: async (recs) => { if (!recs.length) return; const es = entitiesOf(recs); drop(es); try { return await run(['records'], 'readwrite', t => { const s = t.objectStore('records'); recs.forEach(r => s.put(r)); }); } finally { drop(es); } },
+  // Change records in ONE transaction (s1-0.108.0): each fn gets the record as it is right now and returns what to store
+  // (nothing returned = leave it). No other change can slip in between the read and the write and be overwritten.
+  modify: async (list) => {
+    if (!list.length) return [];
+    const es = new Set(list.map(x => x.key.slice(0, x.key.indexOf(':')))); drop(es);
+    try {
+      return await run(['records'], 'readwrite', async t => {
+        const s = t.objectStore('records');
+        return Promise.all(list.map(async ({ key, fn }) => { const next = fn(await reqP(s.get(key))); if (next) s.put(next); return next || null; }));
+      });
+    } finally { drop(es); }
+  },
   byEntity: async (entity) => {
     const hit = cache.get(entity);
     if (hit) return clone(hit);

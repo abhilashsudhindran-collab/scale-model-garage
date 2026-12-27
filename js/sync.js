@@ -10,6 +10,7 @@ import { records, blobs, meta } from './idb.js';
 import { ensureSetup, colLetter } from './setup.js';
 import { TABS, headersFor, SYNCED_ENTITIES, tabOfEntity, idColOfEntity, SHOT_ROLES } from './schema.js';
 import { md5Blob } from './md5.js';
+import { smallerCopy } from './images.js';
 import { nowIso, notifyChange, logChange } from './store.js';
 import { backupNow } from './backup.js';
 import { getConfig } from './setup.js';
@@ -21,6 +22,8 @@ const str = (v) => (v === null || v === undefined ? '' : String(v));
 const rowToObj = (headers, row) => { const o = {}; headers.forEach((h, i) => { o[h] = str(row[i]); }); return o; };
 
 export const PHOTO_POOL = 3;
+// The files of one photo and the column that holds each one's Drive ID. cropped = the straightened copy (D14), when there is one.
+const VARIANTS = [['original', 'original_file_id'], ['display', 'display_file_id'], ['thumb', 'thumb_file_id'], ['cropped', 'cropped_file_id']];
 
 // One sync at a time across every window of the app on this phone (s1-0.73.0, B 29 Nov: Check sync found rows written
 // twice in the sheet). Two windows syncing at once could each find a car "not in the sheet yet" and both add it.
@@ -89,9 +92,9 @@ export function tidyDuplicateRows({ progress = () => {} } = {}) {
   return running;
 }
 
-async function doSync({ interactive = false, progress = () => {} } = {}) {
+async function doSync({ interactive = false, progress = () => {}, repair = true } = {}) {
   const t0 = Date.now();
-  const summary = { startedAt: nowIso(), photosUploaded: 0, filesReused: 0, rowsAppended: 0, rowsUpdated: 0, pulled: 0, conflicts: 0, errors: [] };
+  const summary = { startedAt: nowIso(), photosUploaded: 0, filesReused: 0, rowsAppended: 0, rowsUpdated: 0, pulled: 0, conflicts: 0, photosRepaired: 0, errors: [] };
   if (!navigator.onLine) throw new ApiError('No internet connection — items stay safely on the phone', 0, true);
   if (!hasToken()) {
     if (!interactive) throw new ApiError('Sign-in needed — tap Sync now', 401, false);
@@ -109,9 +112,10 @@ async function doSync({ interactive = false, progress = () => {} } = {}) {
     while (queue.length && !fatal) {
       const rec = queue.shift();
       progress(`Uploading photo ${++started} of ${photoRecs.length}…`);
-      try { await uploadPhoto(rec, config, summary); }
+      try { await uploadPhoto(rec.id, config, summary); }
       catch (e) {
-        rec.lastError = e.message; await records.put(rec);
+        const now = await patchPhoto(rec.id, (r) => { if (!r.data.deleted_at) r.lastError = e.message; });
+        if (!now || now.data.deleted_at) continue; // removed meanwhile: nothing to retry
         summary.errors.push(`Photo ${rec.id}: ${e.message}`);
         if (!e.retryable && e.status === 401) fatal = e;
       }
@@ -157,7 +161,7 @@ async function doSync({ interactive = false, progress = () => {} } = {}) {
   for (const rec of dirty) {
     if (rec.entity === 'photos' && !rec.data.original_file_id) {
       // Removed before it was ever uploaded: nothing to write to the Sheet; stop counting it as waiting.
-      if (rec.data.deleted_at) await records.put({ ...rec, dirty: 0 });
+      if (rec.data.deleted_at) await patchPhoto(rec.id, (r) => { if (r.data.deleted_at && !r.data.original_file_id) r.dirty = 0; });
       continue; // otherwise its files are not up yet
     }
     const tab = tabOfEntity(rec.entity);
@@ -183,7 +187,9 @@ async function doSync({ interactive = false, progress = () => {} } = {}) {
     } else {
       // Remote changed since our last sync: field-by-field merge (D23).
       const fields = headersFor(tab).filter(h => !['version', 'updated_at', 'device_id'].includes(h));
-      const localChanged = fields.filter(f => str(rec.data[f]) !== str(base[f]));
+      // Both devices completed the same photo: either smaller copy will do, so the Sheet's is kept (never a clash for B).
+      const eitherCopy = (f) => rec.entity === 'photos' && ['display_file_id', 'thumb_file_id', 'uploaded_at'].includes(f) && remoteObj[f];
+      const localChanged = fields.filter(f => str(rec.data[f]) !== str(base[f]) && !eitherCopy(f));
       const conflicts = localChanged.filter(f => str(remoteObj[f]) !== str(base[f]) && str(remoteObj[f]) !== str(rec.data[f]));
       if (conflicts.length) {
         rec.conflict = { fields: conflicts, local: Object.fromEntries(conflicts.map(f => [f, str(rec.data[f])])), remote: Object.fromEntries(conflicts.map(f => [f, str(remoteObj[f])])), remoteVersion: rv, at: nowIso() };
@@ -210,16 +216,15 @@ async function doSync({ interactive = false, progress = () => {} } = {}) {
   }
   // Mark written rows as synced in ONE database transaction (perf: one per row took ~1 min for 1,500 cars).
   if (done.length) {
-    const current = new Map();
-    for (const ent of new Set(done.map(d => d.rec.entity))) for (const r of await records.byEntity(ent)) current.set(r.key, r);
-    const puts = done.map(({ rec, obj }) => {
-      const fresh = current.get(rec.key);
+    const here = new Set(await blobs.keys());
+    await records.modify(done.map(({ rec, obj }) => ({ key: rec.key, fn: (fresh) => {
       // If B edited it again while we were syncing, keep it dirty; the base still moves forward.
       const editedMeanwhile = fresh && fresh.data.updated_at !== rec.data.updated_at;
       const data = editedMeanwhile ? { ...fresh.data, version: obj.version } : { ...obj };
-      return { ...(fresh || rec), data, dirty: editedMeanwhile ? 1 : 0, sync: { base: { ...obj } }, lastError: undefined, conflict: undefined };
-    });
-    await records.putMany(puts);
+      // A photo with a file still missing in Drive stays "waiting", so the next sync sends the rest (s1-0.108.0).
+      const unfinished = rec.entity === 'photos' && !data.deleted_at && missingFiles(data, here).length > 0;
+      return { ...(fresh || rec), data, dirty: editedMeanwhile || unfinished ? 1 : 0, sync: { base: { ...obj } }, lastError: unfinished ? fresh?.lastError : undefined, conflict: undefined };
+    } })));
   }
 
   // 5. Pull rows changed elsewhere (e.g. laptop) into the phone's copy.
@@ -267,42 +272,103 @@ async function doSync({ interactive = false, progress = () => {} } = {}) {
     if (r.data.shot_role !== 'box_front' && stillHere.has(`${r.id}:display`)) await blobs.remove(`${r.id}:display`);
   }
 
+  // 7. Complete photos left half uploaded by an older version, then write their rows with one more pass.
+  if (repair) {
+    summary.photosRepaired = await repairPhotos(config, summary, progress);
+    if (summary.photosRepaired) {
+      const more = await doSync({ interactive, progress, repair: false });
+      for (const k of ['photosUploaded', 'filesReused', 'rowsAppended', 'rowsUpdated', 'pulled', 'conflicts', 'thumbsFetched']) summary[k] += more[k];
+      summary.errors.push(...more.errors);
+    }
+  }
+
   summary.ms = Date.now() - t0;
   summary.finishedAt = nowIso();
   await meta.set('lastSync', summary);
   return summary;
 }
 
-async function uploadPhoto(rec, config, summary) {
-  const d = rec.data;
-  const up = rec.upload || {};
-  const folderId = config.folders[SHOT_ROLES[d.shot_role]?.folder || '01_MODEL_IMAGES'];
-  const variants = [['original', 'original_file_id'], ['display', 'display_file_id'], ['thumb', 'thumb_file_id']];
-  if (d.crop_corners) variants.push(['cropped', 'cropped_file_id']); // straightened copy (D14), when there is one
-  for (const [variant, col] of variants) {
-    if (d[col]) continue;
-    const blob = await blobs.get(`${rec.id}:${variant}`);
+// Which files of a photo are not in Drive yet. A straightened copy counts only when its file is on this phone
+// (made on another device, that device sends it). localKeys = the photo files stored here.
+export function missingFiles(d, localKeys) {
+  const out = VARIANTS.filter(([v, col]) => v !== 'cropped' && !d[col]).map(([v]) => v);
+  if (d.crop_corners && !d.cropped_file_id && localKeys.has(`${d.photo_id}:cropped`)) out.push('cropped');
+  return out;
+}
+
+const patchPhoto = async (id, fn) => (await records.modify([{ key: `photos:${id}`, fn: (r) => { if (!r) return null; fn(r); return r; } }]))[0];
+
+// A smaller copy whose file is no longer on this phone: made again from a larger copy here, else from Drive.
+async function rebuildCopy(d, variant) {
+  const src = await blobs.get(`${d.photo_id}:original`)
+    || (variant === 'thumb' ? await blobs.get(`${d.photo_id}:display`) : null)
+    || await drive.download((variant === 'thumb' && d.display_file_id) || d.original_file_id);
+  const blob = await smallerCopy(src, variant);
+  await blobs.put(`${d.photo_id}:${variant}`, blob); // kept, so a retry sends the same file
+  return blob;
+}
+
+// Uploads whatever is missing for one photo. B can relabel, straighten, move or remove the photo meanwhile (s1-0.108.0),
+// so the record is read again before every file, and only this function's own columns are ever written back.
+async function uploadPhoto(id, config, summary) {
+  const live = async () => { const r = await records.get('photos', id); return r && !r.data.deleted_at ? r : null; };
+  for (const [variant, col] of VARIANTS) {
+    const rec = await live();
+    if (!rec) return; // removed meanwhile: nothing more to send
+    const d = rec.data;
+    if (d[col] || (variant === 'cropped' && !d.crop_corners)) continue;
+    let blob = await blobs.get(`${id}:${variant}`);
     if (!blob && variant === 'cropped') continue; // made on another device and not here: nothing to upload
-    if (!blob) throw new ApiError(`Photo file missing on phone (${variant})`, 0, false);
+    if (!blob && variant !== 'original' && d.original_file_id) blob = await rebuildCopy(d, variant);
+    if (!blob) {
+      if (!(await live())) return; // its files went with the removal
+      throw new ApiError(`Photo file missing on phone (${variant})`, 0, false);
+    }
     const localMd5 = variant === 'original' ? d.original_md5 : await md5Blob(blob);
     let fileId = null;
-    if (up[variant]?.attempted) {
+    if (rec.upload?.[variant]?.attempted) {
       // An earlier attempt may have uploaded it but lost the reply (F1 case): look before uploading again.
-      const found = await drive.list(`appProperties has { key='smgPhotoId' and value='${rec.id}' } and appProperties has { key='smgVariant' and value='${variant}' } and trashed=false`);
+      const found = await drive.list(`appProperties has { key='smgPhotoId' and value='${id}' } and appProperties has { key='smgVariant' and value='${variant}' } and trashed=false`);
       const f = found.files?.find(x => x.md5Checksum === localMd5);
       if (f) { fileId = f.id; summary.filesReused++; }
     }
     if (!fileId) {
-      up[variant] = { attempted: nowIso() }; rec.upload = up; await records.put(rec);
-      const name = `${d.shot_role || 'photo'}_${rec.id}${variant === 'original' ? '' : '_' + variant}.jpg`;
-      const r = await drive.upload(blob, { name, parents: [folderId], mimeType: blob.type || 'image/jpeg', appProperties: { smgPhotoId: rec.id, smgVariant: variant } });
+      await patchPhoto(id, (r) => { r.upload = { ...r.upload, [variant]: { attempted: nowIso() } }; });
+      const folderId = config.folders[SHOT_ROLES[d.shot_role]?.folder || '01_MODEL_IMAGES'];
+      const name = `${d.shot_role || 'photo'}_${id}${variant === 'original' ? '' : '_' + variant}.jpg`;
+      const r = await drive.upload(blob, { name, parents: [folderId], mimeType: blob.type || 'image/jpeg', appProperties: { smgPhotoId: id, smgVariant: variant } });
       if (r.md5Checksum && r.md5Checksum !== localMd5) throw new ApiError(`Checksum mismatch after upload (${variant}) — will retry`, 0, true);
       fileId = r.id;
       if (variant === 'original') summary.photosUploaded++;
     }
-    d[col] = fileId;
-    rec.data = d; await records.put(rec);
+    await patchPhoto(id, (r) => {
+      if (variant === 'cropped' && r.data.crop_corners !== d.crop_corners) return; // straightened again meanwhile: the newer copy goes next time
+      r.data[col] = fileId; r.dirty = 1;
+    });
   }
-  d.uploaded_at = d.uploaded_at || nowIso();
-  rec.data = d; rec.lastError = undefined; await records.put(rec);
+  await patchPhoto(id, (r) => { r.data.uploaded_at = r.data.uploaded_at || nowIso(); r.lastError = undefined; });
+}
+
+// Photos an older version marked as synced although a smaller copy never reached Drive (s1-0.108.0). The original is safe.
+// Completed a few per sync; one that cannot be completed is skipped until the app is opened again and never stops a sync.
+const REPAIR_MAX = 30, REPAIR_DOWNLOADS = 5; // downloads are full-size photos: few at a time, for mobile data
+const cannotRepair = new Set();
+async function repairPhotos(config, summary, progress) {
+  const here = new Set(await blobs.keys());
+  let done = 0, downloads = 0;
+  for (const r of await records.byEntity('photos')) {
+    const d = r.data;
+    if (done >= REPAIR_MAX) break;
+    if (r.dirty || d.deleted_at || !d.original_file_id || cannotRepair.has(r.id)) continue;
+    const missing = missingFiles(d, here);
+    if (!missing.length) continue;
+    if (!here.has(`${r.id}:original`) && missing.some(v => !here.has(`${r.id}:${v}`)) && ++downloads > REPAIR_DOWNLOADS) continue;
+    progress(`Completing earlier photos… ${done + 1}`);
+    try { await uploadPhoto(r.id, config, summary); done++; }
+    catch (e) {
+      if (e.status === 401 || e.retryable) break; // signed out or no connection: the next sync goes on
+      cannotRepair.add(r.id); console.warn('photo repair', r.id, e.message);
+    }
+  }
+  return done;
 }
