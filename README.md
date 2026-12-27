@@ -5,7 +5,9 @@ A personal, mobile-first app for cataloguing a scale model collection. First app
 - Installable web app (PWA) hosted on GitHub Pages: https://abhilashsudhindran-collab.github.io/scale-model-garage/
 - **This repository contains code only.** No collection data, photos, credentials, tokens or personal information are ever stored here. All data lives in the owner's own Google Drive (`SCALE GARAGE/`) and Google Sheet (`SCALE_GARAGE_MASTER`), reached with the `drive.file` scope only.
 
-## Status: Stage 1 (quick-capture slice), version s1-0.107.0
+## Status: Stage 1 (quick-capture slice), version s1-0.108.0
+
+**s1-0.108.0 (28 Dec 2026): photo upload safety (Opus 5.6 review, findings 1 and 2).** (1) **Changes made while a photo uploads are kept.** Removing, relabelling, moving or straightening a photo during a sync used to be undone, because the upload saved its older copy of the record. Uploads now write only their own file IDs, and every local save reads and writes in one step. (2) **Smaller photo copies are always completed.** If the connection dropped after the original, the photo was marked synced and its display copy and preview were never retried. It now stays "waiting" until every file is in Drive. (3) **Repair:** photos an older version left half uploaded are completed by later syncs (up to 30 per sync, at most 5 needing a full-size download); a missing copy is made again from the original. A photo that cannot be repaired never blocks a sync. Two devices completing the same photo is not a clash. New `tests/e2e_photo_safety.py`. Not phone-tested.
 
 **s1-0.107.0 (16 Dec 2026): To do page (audit 7 Dec P1 #2).** One list per kind of problem: Names, Codes, Photos, Storage, Brands, scale and colour, Duplicates, Sync. Counts are the lengths of the lists under them. Dashboard links to it. Needs review stays its own page. Box labels written two ways keep their Tidy button under Storage.
 
