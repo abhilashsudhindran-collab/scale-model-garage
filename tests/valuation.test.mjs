@@ -33,4 +33,6 @@ const est = new Map([['m1', { status: 'valued', value: 1650 }], ['m2', { status:
 const copies = [{ model_id: 'm1', purchase_price: '1000' }, { model_id: 'm1', purchase_price: '' }, { model_id: 'm2', purchase_price: '500' }, { model_id: 'm3' }];
 assert.deepEqual(valueTotals(copies, est), { sum: 3300, valued: 2, total: 4, unvalued: 2 });
 assert.deepEqual(paperGain(copies, est), { gain: 650, n: 1 }, 'only copies with both an estimate and a price paid');
+// s1-0.109.0: "today" is the day on the phone's clock (2:30 am in India is still yesterday in UTC)
+if (new Date().getTimezoneOffset() === -330) assert.equal(countingEvidence([E('t', 'completed_sale', '1', '2026-12-28')], new Date('2026-12-27T21:00:00Z')).length, 1);
 console.log('valuation: all checks passed');

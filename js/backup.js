@@ -4,7 +4,8 @@
 // Photos are NOT copied (D25: quarterly manual download, e.g. Google Takeout).
 // Restore (D25, s1-0.14.0): restoreBackup() makes a chosen copy the main sheet again; nothing is ever deleted.
 import { drive, sheets } from './google.js';
-import { meta, records } from './idb.js';
+import { meta } from './idb.js';
+import { assertCurrent, switchWorkbook } from './setup.js';
 import { SETTINGS_TAB, WORKBOOK_NAME } from './schema.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -83,6 +84,7 @@ async function checkAndCopy(config, now) {
 }
 
 export async function backupNow(config, now = Date.now()) {
+  await assertCurrent(config); // never a backup of a sheet that a restore has replaced
   await makeCopy(config, 'manual', now);
   const at = new Date(now).toISOString();
   await meta.set('lastBackup', { ...(await lastBackup()), manualAt: at });
@@ -103,25 +105,28 @@ export async function listBackups() {
   return out.sort((a, b) => b.at.localeCompare(a.at) || a.kind.localeCompare(b.kind));
 }
 
-// Makes `backup` the main sheet. Steps, safest first:
+// Makes `backup` the main sheet. Called through restoreNow() in sync.js, which holds the sync lock. Safest steps first:
 //   1. refuse unless everything on this phone is synced (nothing unsynced can be lost);
 //   2. a fresh "manual" backup of the current sheet;
 //   3. copy the chosen backup into 00_DATABASE as the new main sheet (tagged as the workbook);
-//   4. the current main sheet is kept, renamed "(replaced …)" and untagged, never deleted;
+//   4. the current main sheet is kept, renamed "(replaced …)", never deleted, with a note saying which sheet took over and
+//      when, so every other device moves to it at its next sync (s1-0.109.0). If this step fails, step 3 is undone;
 //   5. this phone's database is rebuilt from the restored sheet by the next sync (photos stay in Drive).
 export async function restoreBackup(config, backup, { pending, now = Date.now() } = {}) {
   if (pending && (pending.boxes || pending.other)) throw new Error('Sync first: some changes on this phone have not reached your sheet yet.');
   const stamp = new Date(now).toISOString();
   await backupNow(config, now);
-  const fresh = await drive.copy(backup.id, WORKBOOK_NAME, config.folders['00_DATABASE'], { smgRole: 'workbook', [TAG]: null });
-  await drive.update(fresh.id, { appProperties: { smgRole: 'workbook', [TAG]: null } });
+  const mine = { smgRole: 'workbook', [TAG]: null, smgReplacedBy: null, smgReplacedAt: null };
+  const fresh = await drive.copy(backup.id, WORKBOOK_NAME, config.folders['00_DATABASE'], mine);
   const d = new Date(now), pad = (n) => String(n).padStart(2, '0');
   const local = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; // B's own clock
-  await drive.update(config.workbookId, { name: `${WORKBOOK_NAME} (replaced ${local})`, appProperties: { smgRole: 'replaced' } });
-  const lb = await lastBackup();
-  await records.clearAll();
-  const next = { ...config, workbookId: fresh.id, tabsVersion: undefined, restoredAt: stamp, restoredFrom: backup.name, replacedId: config.workbookId };
-  await meta.set('config', next);
-  await meta.set('lastBackup', lb);
-  return next;
+  try {
+    await drive.update(fresh.id, { appProperties: mine });
+    await drive.update(config.workbookId, { name: `${WORKBOOK_NAME} (replaced ${local})`, appProperties: { smgRole: 'replaced', smgReplacedBy: fresh.id, smgReplacedAt: stamp } });
+  } catch (e) {
+    // Never two main sheets. If only the reply was lost, the note on the old sheet still leads every device to the new one.
+    await drive.update(fresh.id, { appProperties: { smgRole: 'unused' } }).catch(() => {});
+    throw e;
+  }
+  return (await switchWorkbook(config, fresh.id, { replacedAt: stamp, extra: { restoredAt: stamp, restoredFrom: backup.name, replacedId: config.workbookId } })).config;
 }

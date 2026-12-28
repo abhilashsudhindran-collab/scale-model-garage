@@ -2,7 +2,7 @@
 // READ-ONLY: it reads the Sheet and asks Drive about each original photo; it never writes, moves or deletes anything.
 import { records } from './idb.js';
 import { sheets, drive } from './google.js';
-import { getConfig } from './setup.js';
+import { getConfig, assertCurrent } from './setup.js';
 import { TABS, SYNCED_ENTITIES, tabOfEntity } from './schema.js';
 
 // Pure: compare the ids this phone has synced with the ids found in one Sheet tab.
@@ -29,6 +29,7 @@ export function photoVerdict(localMd5, driveFile) {
 export async function runAudit({ checkFiles = true, progress = () => {} } = {}) {
   const config = await getConfig();
   if (!config?.workbookId) throw new Error('Not set up yet: sign in and sync once first.');
+  await assertCurrent(config);
   const tabs = SYNCED_ENTITIES.map(tabOfEntity);
   progress('Reading your sheet…');
   const res = await sheets.batchGet(config.workbookId, tabs.map(t => `${t}!A1:ZZ`));

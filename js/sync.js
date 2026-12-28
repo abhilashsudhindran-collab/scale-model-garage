@@ -7,12 +7,12 @@
 // - queued data is never discarded (brief §13.3).
 import { drive, sheets, hasToken, signIn, ApiError } from './google.js';
 import { records, blobs, meta } from './idb.js';
-import { ensureSetup, colLetter } from './setup.js';
+import { ensureSetup, colLetter, seedLocal } from './setup.js';
 import { TABS, headersFor, SYNCED_ENTITIES, tabOfEntity, idColOfEntity, SHOT_ROLES } from './schema.js';
 import { md5Blob } from './md5.js';
 import { smallerCopy } from './images.js';
-import { nowIso, notifyChange, logChange } from './store.js';
-import { backupNow } from './backup.js';
+import { nowIso, notifyChange, logChange, pendingSummary } from './store.js';
+import { backupNow, restoreBackup } from './backup.js';
 import { getConfig } from './setup.js';
 
 let running = null;
@@ -92,6 +92,20 @@ export function tidyDuplicateRows({ progress = () => {} } = {}) {
   return running;
 }
 
+// Restore a backup (D25) with no sync running (s1-0.109.0): waits for one to finish, then holds the sync lock, so a sync
+// can never put cars from the old sheet back. What is waiting is counted again inside the lock.
+export async function restoreNow(backup) {
+  while (running) await running.catch(() => {});
+  running = withSyncLock(async () => {
+    const config = await getConfig();
+    if (!config?.workbookId) throw new Error('Not set up yet: sign in and sync once first.');
+    if (!hasToken()) await signIn();
+    await restoreBackup(config, backup, { pending: await pendingSummary() });
+    await seedLocal();
+  }).finally(() => { running = null; notifyChange(); });
+  return running;
+}
+
 async function doSync({ interactive = false, progress = () => {}, repair = true } = {}) {
   const t0 = Date.now();
   const summary = { startedAt: nowIso(), photosUploaded: 0, filesReused: 0, rowsAppended: 0, rowsUpdated: 0, pulled: 0, conflicts: 0, photosRepaired: 0, errors: [] };
@@ -101,7 +115,7 @@ async function doSync({ interactive = false, progress = () => {}, repair = true 
     progress('Signing in…');
     await signIn();
   }
-  const config = await ensureSetup(progress);
+  const config = await ensureSetup(progress, (s) => { summary.restoredElsewhere = s; });
 
   // 1. Photos: upload files first (rows need the Drive file IDs).
   const photoRecs = (await records.byEntity('photos')).filter(r => r.dirty && !r.data.deleted_at);
@@ -174,10 +188,13 @@ async function doSync({ interactive = false, progress = () => {}, repair = true 
       continue;
     }
     const remoteObj = hit.obj;
-    const base = rec.sync?.base;
+    // A starter row (brand, scale…) made on this device is only a default: the sheet's row may have been renamed or removed
+    // since, so it is compared with the starter values and only what was changed HERE is written (s1-0.109.0).
+    const untouched = rec.seed && !rec.sync?.base && rec.data.updated_at === rec.data.created_at;
+    const base = rec.sync?.base || (rec.seedData ? { ...rec.seedData, version: '0' } : null);
     const rv = Number(remoteObj.version) || 0;
     const META = ['created_at', 'updated_at', 'version', 'device_id'];
-    if (!base && headersFor(tab).every(f => META.includes(f) || str(rec.data[f]) === str(remoteObj[f]))) {
+    if (untouched || !rec.sync?.base && headersFor(tab).every(f => META.includes(f) || str(rec.data[f]) === str(remoteObj[f]))) {
       // Already in the Sheet with the same content (e.g. seed rows, or a write whose reply was lost): just mark synced.
       done.push({ rec, obj: { ...remoteObj } });
       continue;
