@@ -146,7 +146,7 @@ class FakeGoogle:
                 if method == 'GET' and qs.get('alt', [''])[0] == 'media':
                     return route.fulfill(status=200, content_type='image/jpeg', body=self.blobs.get(fid, b''))
                 if method == 'GET':
-                    return ok({'id': fid, 'name': f['name'], 'trashed': f['trashed'], 'parents': f['parents'], 'md5Checksum': f.get('md5')})
+                    return ok({'id': fid, 'name': f['name'], 'trashed': f['trashed'], 'parents': f['parents'], 'md5Checksum': f.get('md5'), 'appProperties': f['appProperties']})
                 if method == 'PATCH':
                     meta = json.loads(body or b'{}')
                     for k, v in (meta.get('appProperties') or {}).items():

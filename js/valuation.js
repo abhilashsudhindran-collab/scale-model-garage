@@ -6,11 +6,13 @@ import { inrValue } from './evidence.js';
 export const RULE = { minSold: 2, months: 12 };
 
 const DAY = 86400000;
+// The date on B's own clock, as the price form writes it (s1-0.109.0: the UTC date is still yesterday until 5:30 am in India)
+const localDay = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 // The evidence that counts under the rule, oldest first
 export function countingEvidence(list, now = new Date()) {
-  const from = new Date(now.getTime() - RULE.months * 30.44 * DAY).toISOString().slice(0, 10);
+  const from = localDay(new Date(now.getTime() - RULE.months * 30.44 * DAY)), today = localDay(now);
   return list.filter(e => !e.deleted_at && e.evidence_type === 'completed_sale' && e.match_confirmed === 'yes'
-    && String(e.observed_date || '') >= from && String(e.observed_date || '') <= now.toISOString().slice(0, 10) && inrValue(e) != null)
+    && String(e.observed_date || '') >= from && String(e.observed_date || '') <= today && inrValue(e) != null)
     .sort((a, b) => String(a.observed_date).localeCompare(String(b.observed_date)));
 }
 

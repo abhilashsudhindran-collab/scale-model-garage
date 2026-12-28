@@ -6,7 +6,7 @@ import { liveScan, scanPhoto } from './barcode.js';
 import { haveLookup, HAVE_PROMPT, parseHaveAnswer } from './lookup.js';
 import { codeCmp, barcodeCmp, gtinCheckOk, assignNamespace, duplicateCheckStatus, checkDuplicate, searchMatch, sharedBarcodes } from './rules.js';
 import { SHOT_ROLES, CONDITIONS, SCHEMA_VERSION, TABS, SYNCED_ENTITIES, headersFor } from './schema.js';
-import { syncNow, isSyncing, tidyDuplicateRows } from './sync.js';
+import { syncNow, isSyncing, tidyDuplicateRows, restoreNow } from './sync.js';
 import { getClientId, setClientId, hasToken, signIn, tokenMinutesLeft, drive } from './google.js';
 import { getConfig, seedLocal } from './setup.js';
 import { newId, isId } from './ids.js';
@@ -36,14 +36,14 @@ import { extractCodes, imagesOnly } from './share.js';
 import { recheckTargets, runRecheck, recheckSummary } from './recheck.js';
 import { EVENT_TYPES, DISPOSALS, eventLabel, copyMoney, splitByPrice, totals as moneyTotals, num as moneyNum } from './money.js';
 import { driveIn, packed as packedMoment, checkMilestone, lightsHtml, motionOn, syncMotionAttr, MILESTONES } from './moments.js';
-import { backupIfDue, backupNow, lastBackup, listBackups, restoreBackup, photoBackupLocal, photoBackupFromSheet, recordPhotoBackup } from './backup.js';
+import { backupIfDue, backupNow, lastBackup, listBackups, photoBackupLocal, photoBackupFromSheet, recordPhotoBackup } from './backup.js';
 import { plainError } from './plainerr.js';
 import { canonBox, boxKey, sameBox, twoWayBoxes } from './boxlabel.js';
 import { photoBackupDue, folderSizeGB, newest, EVERY_DAYS } from './photobackup.js';
 import { LOOKUP_KIND, INBOX_KIND, FORMAT as HELPER_FORMAT, LOOKUP_ENTITIES, buildLookup, helperBoxes, boxRecords, planImport, applyPlan, unzip, fileText, photoPath, PHOTO_VARIANTS, cleanInboxRecord } from './helper.js';
 import { buildPrompt, parseAnswer, brandNote, noteParts, PROMPT_VERSION, MAX_BATCH, MAX_BATCH_COMBINED, COMBINED_SUFFIX, normaliseKeywords, buildKeywordPrompt, parseKeywordAnswer, KEYWORDS_PROMPT_VERSION, KEYWORDS_BATCH } from './ai.js';
 
-export const APP_VERSION = 's1-0.108.0';
+export const APP_VERSION = 's1-0.109.0';
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 // Line icons instead of emoji (DV-0.1: no decorative clutter). Fixed markup, no user data.
@@ -332,7 +332,8 @@ async function runSyncOnce(interactive, attempt) {
     setMsg(`Synced: ${s.photosUploaded} photo(s), ${s.rowsAppended} new row(s), ${s.rowsUpdated} update(s), ${s.pulled} pulled${s.conflicts ? `, ${s.conflicts} clash(es) to review` : ''}${s.errors.length ? `, ${s.errors.length} error(s) — will retry` : ''} · ${(s.ms / 1000).toFixed(1)} s`);
     if (s.errors.length && attempt === 1 && navigator.onLine && !document.hidden) { setMsg(`${s.errors.length} item(s) didn't go through · trying again…`); return true; }
     if (!s.errors.length) { syncDoneAt = Date.now(); setTimeout(refreshStatus, 1700); }
-    if (interactive) toast(s.errors.length ? 'Synced with some errors — will retry' : 'Synced ✓', 1800, s.errors.length ? 'warn' : 'ok');
+    if (s.restoredElsewhere) toast(`Your collection was restored from a backup on another device. This one now shows it too${s.restoredElsewhere.kept ? ', with your unsynced changes added' : ''}.`, 7000);
+    else if (interactive) toast(s.errors.length ? 'Synced with some errors — will retry' : 'Synced ✓', 1800, s.errors.length ? 'warn' : 'ok');
     refreshStatus();
     // Daily/monthly sheet backup (D25) once a sync has succeeded; a failure here never affects the sync.
     try { const cfg = await getConfig(); if (cfg && !s.errors.length) { const b = await backupIfDue(cfg); if (b.daily || b.monthly) setMsg(`${lastSyncMsg} · backup made`); } }
@@ -5333,8 +5334,7 @@ async function renderSettings(v) {
     btn.disabled = true; btn.textContent = 'Restoring…';
     try {
       if (!hasToken()) await signIn();
-      await restoreBackup(await getConfig(), b, { pending: p });
-      await seedLocal();
+      await restoreNow(b);
       restoreList = null;
       await runSync(true);
       await store.logChange('workbook', (await getConfig()).workbookId, 'restored_from', '', b.name, 'restored in app; previous sheet kept as "(replaced …)"');

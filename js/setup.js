@@ -3,7 +3,8 @@
 import { drive, sheets } from './google.js';
 import { meta, records } from './idb.js';
 import { TABS, SETTINGS_TAB, headersFor, FOLDERS, BACKUP_SUBFOLDERS, ROOT_FOLDER, WORKBOOK_NAME, SCHEMA_VERSION,
-  SEED_SCALES, SEED_CATEGORIES, SEED_BRANDS, SEED_LINES, idColOfEntity } from './schema.js';
+  SEED_SCALES, SEED_CATEGORIES, SEED_BRANDS, SEED_LINES, idColOfEntity, SYNCED_ENTITIES, tabOfEntity } from './schema.js';
+import { carryOver } from './carry.js';
 import { seedId } from './ids.js';
 import { blank, deviceId, nowIso } from './store.js';
 
@@ -40,12 +41,61 @@ async function addMissingTabs(workbookId) {
   return missing;
 }
 
-export async function ensureSetup(progress = () => {}) {
+// The sheet that took over from a replaced one: follow the notes left by each restore (there may have been several).
+// { id, at } — at = when the FIRST of those restores happened, i.e. when this device's sheet stopped being the main one.
+async function successorOf(file) {
+  let at = '', f = file;
+  for (let i = 0; i < 20 && f?.appProperties?.[TAG] === 'replaced'; i++) {
+    at ||= f.appProperties.smgReplacedAt || '';
+    const next = f.appProperties.smgReplacedBy;
+    if (!next) return { id: await findTagged('workbook'), at };
+    try { f = await drive.get(next, 'id,trashed,appProperties'); } catch (e) { if (e.status !== 404) throw e; return { id: await findTagged('workbook'), at }; }
+  }
+  if (f.trashed) return { id: await findTagged('workbook'), at };
+  if (f.appProperties?.[TAG] !== 'workbook') await drive.update(f.id, { appProperties: { [TAG]: 'workbook' } }); // the restore was cut off at its last step
+  return { id: f.id, at };
+}
+
+// Makes this device work with another main sheet (after a restore, here or on another device). What is stored here is
+// dropped and loaded again by the next sync; work the restored sheet cannot know about is kept (see carry.js).
+// Rounds waiting for a Gemini answer and "already asked" lists belong to the old state and are cleared.
+export async function switchWorkbook(cached, workbookId, { replacedAt = '', extra = {} } = {}) {
+  await addMissingTabs(workbookId);
+  const tabs = SYNCED_ENTITIES.map(tabOfEntity);
+  const res = await sheets.batchGet(workbookId, tabs.map(t => `${t}!A1:ZZ`));
+  const inSheet = new Map();
+  tabs.forEach((tab, k) => {
+    const [headers = [], ...rows] = res.valueRanges?.[k]?.values || [];
+    const at = headers.map(x => String(x ?? '')).indexOf(TABS[tab].id);
+    if (at >= 0) for (const row of rows) if (row[at]) inSheet.set(`${TABS[tab].entity}:${row[at]}`, Object.fromEntries(headers.map((x, i) => [x, String(row[i] ?? '')])));
+  });
+  const config = { ...cached, ...extra, workbookId, tabsVersion: TABS_VERSION };
+  const kept = await records.rebuild((all) => carryOver(all, inSheet, replacedAt), { config }, (k) => /(Asked|Batch)$|^(lastAudit|recheckNone_v1)$/.test(k));
+  return { config, kept: kept.filter(r => !r.seed && !['change_log', 'ai_log'].includes(r.entity)).length };
+}
+
+// Refuses work on a sheet that a restore has replaced (this device has not synced since).
+export async function assertCurrent(config) {
+  const f = await drive.get(config.workbookId, 'id,trashed,appProperties');
+  if (f.appProperties?.[TAG] === 'replaced') throw new Error('Your collection was restored from a backup on another device. Tap Sync now first.');
+}
+
+// onSwitch({ kept }) is called when a restore on another device was found and this device moved to the restored sheet.
+export async function ensureSetup(progress = () => {}, onSwitch = () => {}) {
   const cached = await getConfig();
   if (cached?.workbookId) {
     // Cheap check that the workbook still exists and isn't trashed.
     try {
-      const f = await drive.get(cached.workbookId, 'id,trashed');
+      const f = await drive.get(cached.workbookId, 'id,trashed,appProperties');
+      if (f.appProperties?.[TAG] === 'replaced') {
+        progress('Loading the restored collection…');
+        const next = await successorOf(f);
+        // Never set up an empty sheet here: a restore always leaves a main one, so not finding it is a passing problem.
+        if (!next.id) throw new Error('Your collection was restored on another device, but the restored sheet was not found yet. Try again in a minute.');
+        const r = await switchWorkbook(cached, next.id, { replacedAt: next.at });
+        onSwitch({ kept: r.kept });
+        return r.config;
+      }
       if (!f.trashed) {
         // A newer app version may need tabs an older workbook lacks (e.g. STORAGE_BOXES): add them once.
         if (cached.tabsVersion !== TABS_VERSION) {
@@ -89,6 +139,12 @@ export async function ensureSetup(progress = () => {}) {
     if (settingsEmpty) { progress('Finishing sheet setup…'); await writeHeadersAndSeeds(workbookId); }
   }
   const config = { rootId, folders, workbookId, created, setupAt: nowIso(), tabsVersion: TABS_VERSION };
+  // The sheet this device knew is gone for good and another main sheet exists: load that one (s1-0.109.0).
+  if (cached?.workbookId && !created && cached.workbookId !== workbookId) {
+    const r = await switchWorkbook(config, workbookId);
+    onSwitch({ kept: r.kept });
+    return r.config;
+  }
   await meta.set('config', config);
   return config;
 }
@@ -103,7 +159,7 @@ export async function seedLocal() {
   const add = (entity, name, fields) => {
     const idCol = idColOfEntity(entity);
     const data = { ...blank(entity), ...fields, [idCol]: seedId(entity, name), created_at: ts, updated_at: ts, version: 1, device_id: dev };
-    recs.push({ key: `${entity}:${data[idCol]}`, entity, id: data[idCol], data, dirty: 1, sync: { base: null }, seed: true });
+    recs.push({ key: `${entity}:${data[idCol]}`, entity, id: data[idCol], data, dirty: 1, sync: { base: null }, seed: true, seedData: { ...data } });
     return data[idCol];
   };
   SEED_SCALES.forEach((label, i) => add('scales', label, { label, ratio_denominator: /^1:(\d+)$/.test(label) ? label.split(':')[1] : '', sort_order: String(i + 1), active: 'yes' }));

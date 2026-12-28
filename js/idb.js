@@ -90,6 +90,21 @@ export const records = {
       });
     } finally { drop(es); }
   },
+  // The main sheet changed (a backup was restored, s1-0.109.0): replace all records with what choose(all records) returns
+  // and store the metaPairs, in ONE transaction, so nothing saved meanwhile can be lost and a cut-off leaves the old state.
+  rebuild: async (choose, metaPairs = {}, dropMeta = () => false) => {
+    drop('*');
+    try {
+      return await run(['records', 'meta'], 'readwrite', async t => {
+        const s = t.objectStore('records'), mt = t.objectStore('meta');
+        const keep = choose(await reqP(s.getAll()));
+        s.clear(); keep.forEach(r => s.put(r));
+        for (const k of await reqP(mt.getAllKeys())) if (dropMeta(k)) mt.delete(k);
+        for (const [k, v] of Object.entries(metaPairs)) mt.put({ k, v });
+        return keep;
+      });
+    } finally { drop('*'); }
+  },
   byEntity: async (entity) => {
     const hit = cache.get(entity);
     if (hit) return clone(hit);
